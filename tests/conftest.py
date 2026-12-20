@@ -19,6 +19,8 @@ fps = 30
 [gif]
 fps = 15
 width = 270
+[post]
+enabled = false
 """
 
 

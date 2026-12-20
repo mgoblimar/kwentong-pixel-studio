@@ -7,11 +7,12 @@ import argparse
 import sys
 from pathlib import Path
 
-from kpstudio import __version__, audio, make, sprites
+from kpstudio import __version__, audio, make, shorts, sprites
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError
+from kpstudio.vault import VaultError
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -19,7 +20,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"kpstudio {__version__}")
     parser.add_argument("--project", type=Path, help="content project folder (default: KP_PROJECT or search upward)")
     sub = parser.add_subparsers(dest="command")
-    for name, help_text in (("validate", "check scene.json without rendering"),
+    cmd = sub.add_parser("shorts", help="list shorts from the vault")
+    cmd.add_argument("--status", default="")
+    cmd.add_argument("--series", default="")
+    for name, help_text in (("show", "one short: note, scene.json, exports, last render"),
+                            ("new", "scaffold scene.json from the vault note"),
+                            ("post", "rewrite post.md with Haiku"),
+                            ("validate", "check scene.json without rendering"),
                             ("frames", "validate, render native frames and the contact sheet"),
                             ("golden", "store the short's current output as its golden.json")):
         sub.add_parser(name, help=help_text).add_argument("short")
@@ -31,10 +38,19 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("value", choices=make.vault.STATUSES)
     sub.add_parser("sprites", help="search the sprite index").add_argument("query", nargs="?", default="")
     sub.add_parser("sounds", help="list sound files and generated presets").add_argument("query", nargs="?", default="")
+    sub.add_parser("mcp", help="run the MCP server on stdio")
     return parser
 
 
 def dispatch(project, args) -> make.Report:
+    if args.command == "shorts":
+        return shorts.list_shorts(project, args.status, args.series)
+    if args.command == "show":
+        return shorts.get_short(project, args.short)
+    if args.command == "new":
+        return shorts.new_short(project, args.short)
+    if args.command == "post":
+        return make.write_post(project, args.short)
     if args.command == "validate":
         return make.check(project, args.short)[1]
     if args.command == "frames":
@@ -51,15 +67,21 @@ def dispatch(project, args) -> make.Report:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")   # a note's emoji must not crash a cp1252 console
     parser = build_parser()
     args = parser.parse_args(argv)
     if not args.command:
         parser.print_help()
         return 0
+    if args.command == "mcp":
+        from kpstudio import mcp_server   # loads the mcp package only when serving
+        mcp_server.main()
+        return 0
     try:
         project = load_project(args.project) if args.project else find_project()
         report = dispatch(project, args)
-    except (ProjectError, SceneError, AudioError, EncodeError) as exc:
+    except (ProjectError, SceneError, AudioError, EncodeError, VaultError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(report.text())

@@ -1,0 +1,111 @@
+"""MCP server (stdio): `kpstudio mcp`. Each tool calls the same function as the CLI
+and returns the same short text. Only render_frames/make_short return an image, and
+only when contact_sheet is true."""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from mcp.server.mcpserver import Image, MCPServer
+
+from kpstudio import audio, make, shorts, sprites
+from kpstudio.audio import AudioError
+from kpstudio.config import ProjectError, find_project
+from kpstudio.encode import EncodeError
+from kpstudio.schema import SceneError, load_scene
+from kpstudio.vault import STATUSES, VaultError
+
+ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError)
+
+server = MCPServer(
+    "kpstudio",
+    instructions="Kwentong Pixel Studio: pixel-art shorts from scene.json to MP4, GIF and post.md. "
+                 "A short is 'NN-slug' or 'series/NN-slug'. Loop: validate_scene, render_frames, make_short.",
+)
+
+
+def run(action: Callable[..., make.Report], *args) -> str:
+    try:
+        return action(find_project(), *args).text()
+    except ERRORS as exc:
+        return f"error: {exc}"
+
+
+def with_sheet(text: str, short: str, want: bool) -> str | list:
+    if not want or text.startswith("error:"):
+        return text
+    project = find_project()
+    sheet = make.Paths.of(project, load_scene(project.short_dir(short) / "scene.json")).contact
+    return [text, Image(path=sheet)] if sheet.is_file() else text
+
+
+@server.tool(structured_output=False)
+def list_shorts(status: str = "", series: str = "") -> str:
+    """Shorts from the vault: ref, status, and which of scene/mp4/post exist. Filter by status or series."""
+    return run(shorts.list_shorts, status, series)
+
+
+@server.tool(structured_output=False)
+def get_short(short: str) -> str:
+    """One short: note hook, scenes and catch, scene.json shots, exports, last render."""
+    return run(shorts.get_short, short)
+
+
+@server.tool(structured_output=False)
+def new_short(short: str) -> str:
+    """Scaffold shorts/<series>/<NN-slug>/scene.json from the vault note's timed scenes; sets slug and number."""
+    return run(shorts.new_short, short)
+
+
+@server.tool(structured_output=False)
+def list_sprites(query: str = "") -> str:
+    """Sprite and anim names (with sizes) matching query, for scene.json 'sprite' and 'anim'."""
+    return run(lambda p, q: make.Report(lines=sprites.load(p.root, p.settings).search(q)), query)
+
+
+@server.tool(structured_output=False)
+def list_sounds(query: str = "") -> str:
+    """Music presets, moods and sound effect names for scene.json audio."""
+    return run(lambda p, q: make.Report(lines=audio.library(p.root, q)), query)
+
+
+@server.tool(structured_output=False)
+def validate_scene(short: str) -> str:
+    """Check scene.json without rendering: timeline, sprites, frame bounds, overlaps, safe zone, text, audio."""
+    return run(lambda p, s: make.check(p, s)[1], short)
+
+
+@server.tool(structured_output=False)
+def render_frames(short: str, contact_sheet: bool = False) -> str | list:
+    """Validate, then render native frames and render/contact.png (~1-2 s). contact_sheet=true returns the image."""
+    return with_sheet(run(make.frames, short), short, contact_sheet)
+
+
+@server.tool(structured_output=False)
+def make_short(short: str, commit: bool = True, contact_sheet: bool = False) -> str | list:
+    """Frames, mix, loudness, MP4, GIF, export, post.md (if missing), render log and git commit."""
+    return with_sheet(run(make.make, short, commit), short, contact_sheet)
+
+
+@server.tool(structured_output=False)
+def write_post(short: str) -> str:
+    """Rewrite exports/<series>/<NN-slug>/post.md with Haiku from the vault note."""
+    return run(make.write_post, short)
+
+
+@server.tool(structured_output=False)
+def set_status(short: str, status: str) -> str:
+    """Set the note's status (idea, scripted, animated, posted) and commit the note."""
+    if status not in STATUSES:
+        return f"error: status must be one of {', '.join(STATUSES)}"
+    return run(make.set_status, short, status)
+
+
+@server.tool(structured_output=False)
+def save_golden(short: str) -> str:
+    """Lock the approved output: store frame and mix hashes in golden.json."""
+    return run(make.save_golden, short)
+
+
+def main() -> None:
+    server.run("stdio")

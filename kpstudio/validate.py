@@ -10,7 +10,8 @@ from PIL import Image
 from kpstudio.draw import Assets
 from kpstudio.config import Project
 from kpstudio.render import actor_position, load_effects, make_assets, make_context
-from kpstudio import text as captions
+from kpstudio import synth, text as captions
+from kpstudio.audio import find_sfx
 from kpstudio.schema import Actor, Canvas, Scene, Shot
 
 EPS = 1e-6
@@ -214,8 +215,21 @@ def check_text(scene: Scene, shot: Shot, project: Project) -> list[Issue]:
 def check_audio(scene: Scene, root: Path) -> list[Issue]:
     issues = []
     tracks = scene.audio.get("tracks", ())
-    if not tracks:
+    if not (tracks or scene.audio.get("music") or scene.audio.get("sfx")):
         issues.append(Issue("warning", "audio", "no tracks; the short will be silent"))
+    music = scene.audio.get("music")
+    if music and "file" not in music and (music.get("preset") not in synth.STYLES
+                                          or music.get("mood", "minor") not in synth.MOODS):
+        issues.append(Issue("error", "audio music", f"preset '{music.get('preset')}'/'{music.get('mood', 'minor')}': "
+                            f"presets {', '.join(synth.STYLES)}; moods {', '.join(synth.MOODS)}"))
+    for item in scene.audio.get("sfx", ()):
+        name = item.get("file") or item.get("name")
+        known = (root / item["file"]).is_file() if "file" in item else (
+            item.get("name") in synth.SFX_NAMES or find_sfx(root, item.get("name", "")) is not None)
+        if not known:
+            issues.append(Issue("error", f"sfx {name}", "not in assets/audio/sfx and not a generated effect; see list_sounds"))
+        elif item.get("at_s", 0) >= scene.length_s:
+            issues.append(Issue("error", f"sfx {name}", "starts after the short ends"))
     for n, track in enumerate(tracks):
         where = f"audio track {n + 1}"
         if not (root / track.get("file", "")).is_file():

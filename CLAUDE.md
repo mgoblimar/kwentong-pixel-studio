@@ -10,7 +10,7 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 
 | Path | Holds |
 | --- | --- |
-| `kpstudio/` | config, schema, validate, draw (helpers, assets, backgrounds), render (frames, effects, camera, contact sheet), sprites (auto index), text (pixel-font captions), audio (mix, loudness, library), synth (music presets, sfx), encode (ffmpeg, swap), golden, vault (note fields, render log), gitops, make (pipeline), cli. Later: post, art, mcp_server, web/ |
+| `kpstudio/` | config, schema, validate, draw (helpers, assets, backgrounds), render (frames, effects, camera, contact sheet), sprites (auto index), text (pixel-font captions), audio (mix, loudness, library), synth (music presets, sfx), encode (ffmpeg, swap), golden, vault (note fields, render log), gitops, make (pipeline), shorts (vault list, show, scaffold), post (Haiku post.md), mcp_server, cli. Later: art, web/ |
 | `docs/backlog.md` | Ideas noted but not scheduled; read before adding features |
 | `tests/` | Validator tests, the Sabit golden-frame test, one MCP smoke test |
 | `.venv/` | Python 3.12 with Pillow, numpy, fastapi, uvicorn, jinja2, mcp, pytest |
@@ -19,7 +19,8 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 
 - Setup: `python -m venv .venv` then `.venv\Scripts\python -m pip install -e ".[dev]"`
 - Tests: `.venv\Scripts\python -m pytest -q`
-- CLI, run inside the content repo: `kpstudio validate|frames|make|golden <NN-slug>`, `kpstudio status <NN-slug> <idea|scripted|animated|posted>`, `kpstudio sprites [query]`, `kpstudio sounds [query]`. `make --no-commit` skips git.
+- CLI, run inside the content repo: `kpstudio shorts`, `kpstudio show|new|validate|frames|make|post|golden <NN-slug>`, `kpstudio status <NN-slug> <idea|scripted|animated|posted>`, `kpstudio sprites [query]`, `kpstudio sounds [query]`. `make --no-commit` skips git.
+- MCP: `kpstudio mcp` (stdio), registered in the content repo's `.mcp.json`; tools mirror the CLI and return the same text.
 - Project settings live in the content repo's `kpstudio.toml` (canvas, gif, audio loudness, safe zone, sprite roots, vault notes glob, git commit). New behaviour goes behind a setting there, not a hardcoded path, so other projects can reuse the app.
 - A short's custom drawing lives in its own `effects.py` (functions `f(ctx, canvas, t, a)` plus optional `checks(ctx)`); see `shorts/tikbalang/01-sabit/effects.py` in the content repo.
 
@@ -29,7 +30,7 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 - Render native-size frames, one contact sheet, then ffmpeg nearest-neighbor upscale to 1080x1920. Encode to a temp file, then swap (the MP4 may be open in a player).
 - The app edits only vault frontmatter (status, series, number, slug, posted_youtube, posted_tiktok) and the `## Render log` section. Edit frontmatter line by line; never re-dump YAML.
 - Git: commit only the paths the app wrote (`git add <paths>`), never `-A`.
-- `post.md` is written by Haiku through `claude -p --model haiku`, run lean (no tools, no MCP).
+- `post.md` is written by Haiku through `claude -p --model haiku`, run lean from a temp folder (`--tools "" --strict-mcp-config --setting-sources ""`, no slash commands, no session). `make` writes it only if missing; `post` rewrites it. Tests never call it (`[post] enabled = false`).
 - Tools return short text, never images, except the contact sheet when asked.
 - Never post, upload, or sign in to YouTube or TikTok.
 

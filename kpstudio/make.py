@@ -1,4 +1,4 @@
-"""One short from scene.json to exports: validate, frames, contact sheet, mix, MP4, GIF.
+"""One short from scene.json to exports: validate, frames, contact sheet, mix, MP4, GIF, post.md.
 Every step returns short text so the CLI and the MCP server can print it as is."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from kpstudio import audio, encode, gitops, golden, vault
+from kpstudio import audio, encode, gitops, golden, post, vault
 from kpstudio.config import Project
 from kpstudio.render import contact_sheet, render_frames
 from kpstudio.schema import Scene, load_scene
@@ -132,6 +132,7 @@ def make(project: Project, ref: str, commit: bool = True) -> Report:
         return report
     paths = Paths.of(project, scene)
     encode_all(project, scene, paths, report)
+    report.add(post.write(project, scene, paths.exports, force=False)[1])
     diffs = golden.compare(scene, paths.frames, paths.mix)
     state = "none" if diffs is None else ("match" if not diffs else "CHANGED")
     if diffs:
@@ -140,6 +141,13 @@ def make(project: Project, ref: str, commit: bool = True) -> Report:
         report.add("golden: match")
     record(project, scene, report, state, commit)
     return report
+
+
+def write_post(project: Project, ref: str) -> Report:
+    """(Re)write exports/<series>/<id>/post.md with Haiku, even if one exists."""
+    scene = load_scene(project.short_dir(ref) / "scene.json")
+    ok, line = post.write(project, scene, Paths.of(project, scene).exports, force=True)
+    return Report(lines=[line]) if ok else Report().fail(line)
 
 
 def set_status(project: Project, ref: str, status: str) -> Report:
