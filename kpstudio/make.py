@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from kpstudio import audio, encode, golden
+from kpstudio import audio, encode, gitops, golden, vault
 from kpstudio.config import Project
 from kpstudio.render import contact_sheet, render_frames
 from kpstudio.schema import Scene, load_scene
@@ -56,7 +56,7 @@ def rel(project: Project, path: Path) -> str:
 def check(project: Project, ref: str) -> tuple[Scene, Report]:
     scene = load_scene(project.short_dir(ref) / "scene.json")
     report = Report()
-    issues = validate_scene(scene, project.root, project.canvas)
+    issues = validate_scene(scene, project)
     for issue in issues:
         report.add(str(issue))
     errors = sum(i.level == "error" for i in issues)
@@ -78,25 +78,27 @@ def _frames(project: Project, ref: str) -> tuple[Scene, Report]:
         return scene, report
     paths = Paths.of(project, scene)
     t0 = time.perf_counter()
-    count = render_frames(scene, project.root, paths.frames)
+    count = render_frames(scene, project, paths.frames)
     contact_sheet(scene, paths.frames, paths.contact)
     report.add(f"{count} frames in {time.perf_counter() - t0:.1f}s; contact sheet {rel(project, paths.contact)}")
     return scene, report
 
 
-def make(project: Project, ref: str) -> Report:
-    scene, report = _frames(project, ref)
-    if not report.ok:
-        return report
-    paths = Paths.of(project, scene)
+def encode_all(project: Project, scene: Scene, paths: Paths, report: Report) -> None:
+    """Mix, loudness pass, MP4 and GIF into the work folder, then swap into exports."""
     t0 = time.perf_counter()
-    audio.mix(scene, project.root, paths.mix)
+    audio.mix(scene, project, paths.mix)
+    target = project.settings.get("audio", {}).get("loudness_lufs", -14)
+    track = paths.mix
+    if target is not False and target is not None:
+        track = paths.mix.with_name("mix_loud.wav")
+        before, after = audio.loudness(paths.mix, track, float(target))
+        report.add(f"loudness {before:.1f} -> {after:.1f} LUFS")
     paths.work.mkdir(parents=True, exist_ok=True)
     mp4, gif = paths.work / f"{scene.id}.mp4", paths.work / f"{scene.id}_preview.gif"
-    encode.encode_mp4(paths.frames, paths.mix, mp4, scene.canvas.fps, scene.canvas.output)
+    encode.encode_mp4(paths.frames, track, mp4, scene.canvas.fps, scene.canvas.output)
     gw = project.gif["width"]
-    gh = gw * scene.canvas.h // scene.canvas.w
-    encode.encode_gif(paths.frames, gif, scene.canvas.fps, project.gif["fps"], (gw, gh))
+    encode.encode_gif(paths.frames, gif, scene.canvas.fps, project.gif["fps"], (gw, gw * scene.canvas.h // scene.canvas.w))
     report.add(f"audio + MP4 + GIF in {time.perf_counter() - t0:.1f}s")
     locked = [f.name for f in (mp4, gif) if not encode.swap_into(f, paths.exports / f.name)]
     if locked:
@@ -104,9 +106,52 @@ def make(project: Project, ref: str) -> Report:
                     f"New files wait in {rel(project, paths.work)}; close the player and run make again.")
     else:
         report.add(f"exported to {rel(project, paths.exports)}")
+
+
+def record(project: Project, scene: Scene, report: Report, golden_state: str, commit: bool) -> None:
+    """Render log line in the vault note, then commit the short's sources and the note."""
+    note = None
+    try:
+        note = vault.find_note(project, scene)
+        vault.set_fields(note, {"slug": scene.id})
+        vault.add_log(note, f"{vault.stamp()} make: {scene.length_s:g}s, {scene.frame_count} frames, golden {golden_state}"
+                            + ("" if report.ok else ", export LOCKED"))
+        report.add(f"render log: {rel(project, note)}")
+    except vault.VaultError as exc:
+        report.add(f"vault: {exc}")
+    if not commit or not project.settings.get("git", {}).get("commit", True):
+        return
+    folder = scene.folder
+    tracked = [folder / n for n in ("scene.json", "effects.py", "golden.json", "art")] + ([note] if note else [])
+    report.add(gitops.commit_paths(project.root, tracked, f"render: {scene.series}/{scene.id}"))
+
+
+def make(project: Project, ref: str, commit: bool = True) -> Report:
+    scene, report = _frames(project, ref)
+    if not report.ok:
+        return report
+    paths = Paths.of(project, scene)
+    encode_all(project, scene, paths, report)
     diffs = golden.compare(scene, paths.frames, paths.mix)
-    if diffs is not None:
-        report.add("golden: match" if not diffs else "golden: CHANGED - " + "; ".join(diffs))
+    state = "none" if diffs is None else ("match" if not diffs else "CHANGED")
+    if diffs:
+        report.add("golden: CHANGED - " + "; ".join(diffs))
+    elif diffs is not None:
+        report.add("golden: match")
+    record(project, scene, report, state, commit)
+    return report
+
+
+def set_status(project: Project, ref: str, status: str) -> Report:
+    scene = load_scene(project.short_dir(ref) / "scene.json")
+    report = Report()
+    try:
+        note = vault.find_note(project, scene)
+        changed = vault.set_fields(note, {"status": status, "slug": scene.id})
+    except vault.VaultError as exc:
+        return report.fail(f"vault: {exc}")
+    report.add(f"{rel(project, note)}: status {status}" + ("" if "status" in changed else " (unchanged)"))
+    report.add(gitops.commit_paths(project.root, [note], f"docs: {scene.id} status {status}"))
     return report
 
 
@@ -116,6 +161,6 @@ def save_golden(project: Project, ref: str) -> Report:
     if not report.ok:
         return report
     paths = Paths.of(project, scene)
-    audio.mix(scene, project.root, paths.mix)
+    audio.mix(scene, project, paths.mix)
     report.add(f"golden saved to {rel(project, golden.save(scene, paths.frames, paths.mix))}")
     return report

@@ -8,7 +8,9 @@ from pathlib import Path
 from PIL import Image
 
 from kpstudio.draw import Assets
-from kpstudio.render import actor_position, load_effects, make_context
+from kpstudio.config import Project
+from kpstudio.render import actor_position, load_effects, make_assets, make_context
+from kpstudio import text as captions
 from kpstudio.schema import Actor, Canvas, Scene, Shot
 
 EPS = 1e-6
@@ -25,16 +27,19 @@ class Issue:
         return f"{self.level.upper()} {self.where}: {self.message}"
 
 
-def validate_scene(scene: Scene, root: Path, default_canvas: dict) -> list[Issue]:
-    issues = check_canvas(scene, default_canvas)
+def validate_scene(scene: Scene, project: Project) -> list[Issue]:
+    root = project.root
+    issues = check_canvas(scene, project.canvas)
     issues += check_timeline(scene)
-    assets = Assets(root, scene.folder)
+    assets = make_assets(scene, project)
     effects = load_effects(scene)
     for shot in scene.shots:
         issues += check_shot(scene, shot, assets, effects, root)
+        issues += check_safe_zone(scene, shot, assets, project)
+        issues += check_text(scene, shot, project)
     issues += check_audio(scene, root)
     if not any(i.level == "error" for i in issues) and effects and hasattr(effects, "checks"):
-        issues += [Issue("error", "effects.checks", msg) for msg in effects.checks(make_context(scene, root))]
+        issues += [Issue("error", "effects.checks", msg) for msg in effects.checks(make_context(scene, project))]
     return issues
 
 
@@ -74,9 +79,9 @@ def check_timeline(scene: Scene) -> list[Issue]:
     return issues
 
 
-def actor_refs(actor: Actor) -> list[str]:
+def actor_refs(actor: Actor, assets: Assets) -> list[str]:
     if actor.anim:
-        return [actor.anim.frames.format(i=i) for i in range(actor.anim.count)]
+        return assets.anim_refs(actor.anim) or [actor.anim.frames]
     return [actor.sprite] if actor.sprite else []
 
 
@@ -85,8 +90,6 @@ def check_shot(scene: Scene, shot: Shot, assets: Assets, effects, root: Path) ->
     canvas = scene.canvas_for(shot)
     if shot.background and not (root / "assets" / "backgrounds" / f"{shot.background}.json").is_file():
         issues.append(Issue("error", f"shot {shot.id}", f"background '{shot.background}' has no assets/backgrounds/{shot.background}.json"))
-    if shot.text:
-        issues.append(Issue("warning", f"shot {shot.id}", "text is not drawn yet; it is kept as a note"))
     for actor in shot.actors:
         where = f"shot {shot.id} actor {actor.id}"
         kinds = sum(bool(k) for k in (actor.sprite, actor.anim, actor.effect))
@@ -95,15 +98,24 @@ def check_shot(scene: Scene, shot: Shot, assets: Assets, effects, root: Path) ->
             continue
         if actor.effect and not (effects and callable(getattr(effects, actor.effect, None))):
             issues.append(Issue("error", where, f"effect '{actor.effect}' is not in effects.py"))
-        missing = [r for r in actor_refs(actor) if not assets.exists(r)]
+        missing = [r for r in actor_refs(actor, assets) if not assets.exists(r)]
         if missing:
-            issues.append(Issue("error", where, f"missing image(s): {', '.join(missing[:3])}"))
+            issues.append(Issue("error", where, missing_message(missing, assets)))
             continue
         issues += check_path(actor, shot, where)
         if not actor.effect and not actor.offscreen_ok:
             issues += check_in_frame(actor, shot, canvas, assets, where)
     issues += check_overlaps(shot, assets)
     return issues
+
+
+def missing_message(missing: list[str], assets: Assets) -> str:
+    """Name the missing images; for sprite names, suggest close matches from the index."""
+    parts = []
+    for ref in missing[:3]:
+        hint = assets.index.suggest(ref) if assets.is_name(ref) and assets.index else []
+        parts.append(ref + (f" (did you mean {', '.join(hint)}?)" if hint else ""))
+    return "missing image(s): " + "; ".join(parts)
 
 
 def check_path(actor: Actor, shot: Shot, where: str) -> list[Issue]:
@@ -121,7 +133,7 @@ def sample_times(shot: Shot) -> list[float]:
 
 
 def actor_box(actor: Actor, shot: Shot, assets: Assets, t: float) -> tuple[int, int, int, int]:
-    ref = actor.anim.frame(t) if actor.anim else actor.sprite
+    ref = assets.anim_frame(actor.anim, t) if actor.anim else actor.sprite
     im: Image.Image = assets.img(ref, actor.flip)
     x, y = actor_position(actor, shot, t)
     x, y = int(round(x or 0)), int(round(y or 0))
@@ -141,16 +153,62 @@ def check_in_frame(actor: Actor, shot: Shot, canvas: Canvas, assets: Assets, whe
 def check_overlaps(shot: Shot, assets: Assets) -> list[Issue]:
     """Bounding boxes of character sprites must not touch, unless overlap_ok on either."""
     chars = [a for a in shot.actors if a.role == "character" and not a.effect and not a.overlap_ok
-             and all(assets.exists(r) for r in actor_refs(a))]
+             and all(assets.exists(r) for r in actor_refs(a, assets))]
     for i, a in enumerate(chars):
         for b in chars[i + 1:]:
             for t in sample_times(shot):
                 ax0, ay0, ax1, ay1 = actor_box(a, shot, assets, t)
                 bx0, by0, bx1, by1 = actor_box(b, shot, assets, t)
-                if ax0 < bx1 and bx0 < ax1 and ay0 < by1 and by0 < ay1:
+                if overlaps((ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1)):
                     return [Issue("error", f"shot {shot.id}", f"{a.id} overlaps {b.id} at {t:.2f}s; "
                                   "move one or set overlap_ok")]
     return []
+
+
+def overlaps(a: tuple, b: tuple) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def outside(box: tuple, safe: tuple) -> bool:
+    return box[0] < safe[0] or box[1] < safe[1] or box[2] > safe[2] or box[3] > safe[3]
+
+
+def check_safe_zone(scene: Scene, shot: Shot, assets: Assets, project: Project) -> list[Issue]:
+    """Warn when a character sprite sits where Shorts/TikTok UI covers the frame."""
+    canvas = scene.canvas_for(shot)
+    safe = project.safe_box(canvas.w, canvas.h)
+    for actor in shot.actors:
+        if actor.role != "character" or actor.effect or actor.offscreen_ok:
+            continue
+        if not all(assets.exists(r) for r in actor_refs(actor, assets)):
+            continue
+        for t in sample_times(shot):
+            box = actor_box(actor, shot, assets, t)
+            if overlaps(box, (0, 0, canvas.w, canvas.h)) and outside(box, safe):
+                return [Issue("warning", f"shot {shot.id} actor {actor.id}",
+                              f"in the platform UI zone at {t:.2f}s (safe area {safe})")]
+    return []
+
+
+def check_text(scene: Scene, shot: Shot, project: Project) -> list[Issue]:
+    if not shot.text:
+        return []
+    spec, where = captions.spec_of(shot.text), f"shot {shot.id} text"
+    if not spec.get("text"):
+        return [Issue("error", where, "text object needs a 'text' field")]
+    issues = []
+    bad = captions.unknown_chars(spec["text"])
+    if bad:
+        issues.append(Issue("warning", where, f"no glyph for {''.join(sorted(bad))}; shown as ?"))
+    canvas = scene.canvas_for(shot)
+    safe = project.safe_box(canvas.w, canvas.h)
+    lines, x, y, size = captions.layout(spec, safe)
+    bw, bh = captions.block_size(lines, size)
+    if outside((x - 1, y - 1, x + bw + 1, y + bh + 1), safe):
+        issues.append(Issue("warning", where, f"{len(lines)} line(s) reach outside the safe area {safe}"))
+    if any(len(w) > captions.max_chars(safe[2] - safe[0], size) for w in captions.normalize(spec["text"]).split()):
+        issues.append(Issue("warning", where, "a word is wider than the frame"))
+    return issues
 
 
 def check_audio(scene: Scene, root: Path) -> list[Issue]:

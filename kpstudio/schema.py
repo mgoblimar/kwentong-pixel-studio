@@ -26,12 +26,9 @@ class Canvas:
 
 @dataclass(frozen=True)
 class Anim:
-    frames: str          # path pattern with {i}, e.g. assets/.../hang_{i}.png
-    count: int
+    frames: str          # sprite-index group name, or a path pattern with {i}
+    count: int           # frames to use; 0 = the whole group
     fps: float
-
-    def frame(self, t: float) -> str:
-        return self.frames.format(i=int(t * self.fps) % self.count)
 
 
 @dataclass(frozen=True)
@@ -61,7 +58,7 @@ class Shot:
     camera: dict = field(default_factory=dict)
     canvas: Canvas | None = None
     actors: tuple[Actor, ...] = ()
-    text: str = ""
+    text: str | dict = ""
     note: str = ""
 
     @property
@@ -128,7 +125,7 @@ def _actor(raw: dict, index: int) -> Actor:
         id=raw.get("id", raw.get("effect") or f"actor{index}"),
         z=int(raw.get("z", 0)),
         sprite=raw.get("sprite"),
-        anim=Anim(anim["frames"], int(anim["count"]), float(anim["fps"])) if anim else None,
+        anim=Anim(anim.get("sprite") or anim["frames"], int(anim.get("count", 0)), float(anim["fps"])) if anim else None,
         effect=raw.get("effect"),
         x=raw.get("x"),
         y=raw.get("y"),

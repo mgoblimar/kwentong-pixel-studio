@@ -1,5 +1,12 @@
-"""Mix a scene's audio tracks into one 16-bit mono WAV with numpy.
+"""Mix a scene's audio into one 16-bit mono WAV with numpy, then (optionally) normalize
+loudness for the MP4 with ffmpeg.
 
+scene.json "audio" may use any of:
+  "music": {"preset": "chase", "mood": "minor", "bpm": 120, "seed": 1, "gain": 0.5, "end_s": 10}
+           or {"file": "assets/audio/music/x.wav", ...}; it loops and fades out at end_s.
+  "sfx":   [{"name": "sigh_soft", "at_s": 12.4, "gain": 0.9}, ...]; a name is a WAV in
+           assets/audio/sfx (any subfolder) or a generated effect (see synth.SFX_NAMES).
+  "tracks": low-level tracks, below.
 Track fields: file (project-relative WAV, 16-bit mono), gain (number, or [[t, gain], ...]
 keys: linear between keys, a repeated time makes a step), start_s, end_s, loop,
 fade_out_s (linear fade just before end_s)."""
@@ -11,7 +18,17 @@ from pathlib import Path
 
 import numpy as np
 
+import json
+import re
+import shutil
+import subprocess
+
+from kpstudio import synth
+from kpstudio.config import Project
 from kpstudio.schema import Scene
+
+SFX_DIR = "assets/audio/sfx"
+DEFAULT_FADE_S = 0.05
 
 
 class AudioError(Exception):
@@ -63,12 +80,54 @@ def place_track(out: np.ndarray, track: dict, root: Path, rate: int) -> None:
     out[start:start + len(seg)] += part
 
 
-def mix(scene: Scene, root: Path, out_path: Path) -> Path:
-    """Sum the tracks, scale so the peak is at most `peak` (default 0.89), write WAV."""
+def find_sfx(root: Path, name: str) -> Path | None:
+    hits = sorted((root / SFX_DIR).rglob(f"{name}.wav")) if (root / SFX_DIR).is_dir() else []
+    return hits[0] if hits else None
+
+
+def sfx_path(root: Path, item: dict) -> Path:
+    if "file" in item:
+        return root / item["file"]
+    found = find_sfx(root, item["name"])
+    if found:
+        return found
+    if item["name"] in synth.SFX_NAMES:
+        return synth.sfx_file(root, item["name"], int(item.get("seed", 1)))
+    raise AudioError(f"sound '{item['name']}' is not in {SFX_DIR} and is not a generated effect "
+                     f"({', '.join(synth.SFX_NAMES)})")
+
+
+def expand_tracks(scene: Scene, root: Path) -> list[dict]:
+    """music and sfx entries turned into low-level tracks (files relative to root)."""
+    spec, tracks = scene.audio, []
+    music = spec.get("music")
+    if music:
+        if "file" in music:
+            path = root / music["file"]
+        else:
+            try:
+                path = synth.music_file(root, music["preset"], music.get("mood", "minor"), music.get("bpm"),
+                                        scene.length_s, int(music.get("seed", 1)))
+            except KeyError as exc:
+                raise AudioError(str(exc)) from exc
+        tracks.append({"file": path.relative_to(root).as_posix(), "loop": True, "gain": music.get("gain", 0.5),
+                       "start_s": music.get("start_s", 0), "end_s": music.get("end_s", scene.length_s),
+                       "fade_out_s": music.get("fade_out_s", DEFAULT_FADE_S)})
+    for item in spec.get("sfx", ()):
+        track = {k: v for k, v in item.items() if k in ("gain", "loop", "end_s", "fade_out_s")}
+        track.update(file=sfx_path(root, item).relative_to(root).as_posix(), start_s=item.get("at_s", 0))
+        tracks.append(track)
+    return tracks + list(spec.get("tracks", ()))
+
+
+def mix(scene: Scene, project: Project, out_path: Path) -> Path:
+    """Sum the tracks, scale so the peak is at most `peak` (default 0.89), write WAV.
+    Quiet mixes are not boosted here; loudness() does that for the MP4."""
+    root = project.root
     spec = scene.audio
     rate = int(spec.get("rate", 44100))
     out = np.zeros(int(scene.length_s * rate))
-    for track in spec.get("tracks", ()):
+    for track in expand_tracks(scene, root):
         place_track(out, track, root, rate)
     peak = float(np.max(np.abs(out))) if len(out) else 0.0
     scale = min(1.0, float(spec.get("peak", 0.89)) / (peak or 1.0))
@@ -80,3 +139,39 @@ def mix(scene: Scene, root: Path, out_path: Path) -> Path:
         w.setframerate(rate)
         w.writeframes(pcm.tobytes())
     return out_path
+
+
+def loudness(src: Path, dst: Path, target_lufs: float, true_peak: float = -1.5) -> tuple[float, float]:
+    """Two-pass ffmpeg loudnorm to target_lufs (integrated). Returns (input, output) LUFS."""
+    if not shutil.which("ffmpeg"):
+        raise AudioError("ffmpeg is not on PATH")
+    base = f"loudnorm=I={target_lufs}:TP={true_peak}:LRA=11"
+    first = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(src), "-af", base + ":print_format=json",
+                            "-f", "null", "-"], capture_output=True, text=True)
+    found = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", first.stderr)
+    if first.returncode != 0 or not found:
+        raise AudioError(f"loudness measure failed: {first.stderr.strip()[-400:]}")
+    m = json.loads(found.group(0))
+    second = (f"{base}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+              f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true:print_format=json")
+    run = subprocess.run(["ffmpeg", "-y", "-hide_banner", "-i", str(src), "-af", second, "-ar", "44100",
+                          "-c:a", "pcm_s16le", str(dst)], capture_output=True, text=True)
+    out = re.search(r"\{[^{}]*\"output_i\"[^{}]*\}", run.stderr)
+    if run.returncode != 0 or not out:
+        raise AudioError(f"loudness pass failed: {run.stderr.strip()[-400:]}")
+    return float(m["input_i"]), float(json.loads(out.group(0))["output_i"])
+
+
+def library(root: Path, query: str = "") -> list[str]:
+    """Compact lines: sound files (name, seconds, folder) and the generated presets."""
+    lines = []
+    for folder in ("assets/audio/music", SFX_DIR):
+        for wav in sorted((root / folder).rglob("*.wav")) if (root / folder).is_dir() else []:
+            if "generated" in wav.parts or query.lower() not in wav.stem.lower():
+                continue
+            with wave.open(str(wav)) as w:
+                secs = w.getnframes() / w.getframerate()
+            lines.append(f"{wav.stem} {secs:.1f}s ({wav.parent.relative_to(root).as_posix()})")
+    lines.append("generated sfx: " + ", ".join(synth.SFX_NAMES))
+    lines.append("music presets: " + ", ".join(synth.STYLES) + "; moods: " + ", ".join(synth.MOODS))
+    return lines

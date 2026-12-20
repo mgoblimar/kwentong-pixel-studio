@@ -25,6 +25,6 @@ def test_cli_validate_and_unknown_short(project, make_short, capsys):
 def test_sabit_matches_golden(tmp_path):
     project = load_project(CONTENT)
     scene = load_scene(project.short_dir("tikbalang/01-sabit") / "scene.json")
-    render_frames(scene, project.root, tmp_path / "frames")
-    audio.mix(scene, project.root, tmp_path / "mix.wav")
+    render_frames(scene, project, tmp_path / "frames")
+    audio.mix(scene, project, tmp_path / "mix.wav")
     assert golden.compare(scene, tmp_path / "frames", tmp_path / "mix.wav") == []

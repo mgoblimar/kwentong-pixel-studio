@@ -8,7 +8,7 @@ from conftest import scene_dict
 
 def run(project, folder):
     scene = load_scene(folder / "scene.json")
-    return [str(i) for i in validate_scene(scene, project.root, project.canvas) if i.level == "error"]
+    return [str(i) for i in validate_scene(scene, project) if i.level == "error"]
 
 
 def test_valid_scene_has_no_errors(project, make_short):

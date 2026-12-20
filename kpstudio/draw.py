@@ -51,30 +51,60 @@ def tile_x(canvas: Image.Image, layer: Image.Image, offset: float, y: int) -> No
 
 
 class Assets:
-    """Cached image loading. Paths are relative to the project root, or to the short's
-    folder when they start with './'. 'sheet.png#frame_name' crops a frame using the
-    sheet's sibling .json ({"frames": [{"frame", "x", "y", "w", "h"}]})."""
+    """Cached image loading. A ref is a sprite name from the sprite index (no '/'),
+    a path relative to the project root, or './...' relative to the short's folder.
+    'sheet.png#frame_name' crops a frame using the sheet's sibling .json."""
 
-    def __init__(self, root: Path, short_dir: Path):
+    def __init__(self, root: Path, short_dir: Path, index_loader=None):
         self.root = root
         self.short_dir = short_dir
+        self._index_loader = index_loader
+        self._index = None
+
+    @property
+    def index(self):
+        if self._index is None and self._index_loader:
+            self._index = self._index_loader()
+        return self._index
+
+    def is_name(self, ref: str) -> bool:
+        return "/" not in ref and not ref.lower().endswith(".png")
+
+    def expand(self, ref: str) -> str:
+        """Sprite name -> its path ref; paths pass through."""
+        if self.is_name(ref) and self.index:
+            return self.index.ref(ref) or ref
+        return ref
 
     def resolve(self, ref: str) -> Path:
-        ref = ref.split("#", 1)[0]
+        ref = self.expand(ref).split("#", 1)[0]
         if ref.startswith("./"):
             return self.short_dir / ref[2:]
         return self.root / ref
 
     def exists(self, ref: str) -> bool:
-        path = self.resolve(ref)
+        full = self.expand(ref)
+        path = self.resolve(full)
         if not path.is_file():
             return False
-        if "#" in ref:
-            return ref.split("#", 1)[1] in _sheet_index(str(path.with_suffix(".json")))
+        if "#" in full:
+            return full.split("#", 1)[1] in _sheet_index(str(path.with_suffix(".json")))
         return True
 
+    def anim_refs(self, anim) -> list[str]:
+        """Frame refs of an anim: a '{i}' pattern with count, or a group name from the index."""
+        if "{i}" in anim.frames:
+            return [anim.frames.format(i=i) for i in range(anim.count)]
+        group = self.index.anims.get(anim.frames, []) if self.index else []
+        return group[: anim.count] if anim.count else group
+
+    def anim_frame(self, anim, t: float) -> str:
+        refs = self.anim_refs(anim)
+        return refs[int(t * anim.fps) % len(refs)]
+
     def img(self, ref: str, flip: bool = False) -> Image.Image:
-        return _load(str(self.resolve(ref)), ref.split("#", 1)[1] if "#" in ref else "", flip)
+        full = self.expand(ref)
+        return _load(str(self.resolve(full)), full.split("#", 1)[1] if "#" in full else "", flip)
 
 
 @lru_cache(maxsize=None)

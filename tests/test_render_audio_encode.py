@@ -37,7 +37,7 @@ def test_frames_mixed_canvas_and_contact_sheet(project, make_short):
     data["shots"][1].update(canvas={"w": 90, "h": 160, "scale": 12, "fps": 30}, note="close-up")
     folder = make_short(data)
     scene = load_scene(folder / "scene.json")
-    assert render_frames(scene, project.root, folder / "frames") == 60
+    assert render_frames(scene, project, folder / "frames") == 60
     assert Image.open(folder / "frames" / "0000.png").size == (135, 240)
     assert Image.open(folder / "frames" / "0059.png").size == (90, 160)
     sheet = contact_sheet(scene, folder / "frames", folder / "render" / "contact.png")
@@ -52,11 +52,11 @@ def read_pcm(path):
 def test_mix_length_and_limiter(project, make_short):
     data = scene_dict()
     folder = make_short(data)
-    quiet = read_pcm(mix(load_scene(folder / "scene.json"), project.root, project.root / "q.wav"))
+    quiet = read_pcm(mix(load_scene(folder / "scene.json"), project, project.root / "q.wav"))
     assert len(quiet) == 2 * 44100
     assert abs(int(np.abs(quiet).max()) - int(0.25 * 32767)) <= 1      # quiet mix is not boosted
     data["audio"]["tracks"] = [{"file": "assets/tone.wav", "gain": 3.0}]
-    loud = read_pcm(mix(load_scene(make_short(data) / "scene.json"), project.root, project.root / "l.wav"))
+    loud = read_pcm(mix(load_scene(make_short(data) / "scene.json"), project, project.root / "l.wav"))
     assert abs(int(np.abs(loud).max()) - int(0.89 * 32767)) <= 1       # loud mix is limited to 0.89
 
 

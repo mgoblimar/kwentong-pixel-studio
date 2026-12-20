@@ -10,7 +10,8 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 
 | Path | Holds |
 | --- | --- |
-| `kpstudio/` | config (find content repo), schema (scene.json), validate, draw (helpers, assets, backgrounds), render (frames, effects, contact sheet), audio (numpy mix), encode (ffmpeg, swap), golden, make (pipeline), cli. Later: sprites, vault, post, art, mcp_server, web/ |
+| `kpstudio/` | config, schema, validate, draw (helpers, assets, backgrounds), render (frames, effects, camera, contact sheet), sprites (auto index), text (pixel-font captions), audio (mix, loudness, library), synth (music presets, sfx), encode (ffmpeg, swap), golden, vault (note fields, render log), gitops, make (pipeline), cli. Later: post, art, mcp_server, web/ |
+| `docs/backlog.md` | Ideas noted but not scheduled; read before adding features |
 | `tests/` | Validator tests, the Sabit golden-frame test, one MCP smoke test |
 | `.venv/` | Python 3.12 with Pillow, numpy, fastapi, uvicorn, jinja2, mcp, pytest |
 
@@ -18,7 +19,8 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 
 - Setup: `python -m venv .venv` then `.venv\Scripts\python -m pip install -e ".[dev]"`
 - Tests: `.venv\Scripts\python -m pytest -q`
-- CLI, run inside the content repo: `kpstudio validate|frames|make|golden <NN-slug>`
+- CLI, run inside the content repo: `kpstudio validate|frames|make|golden <NN-slug>`, `kpstudio status <NN-slug> <idea|scripted|animated|posted>`, `kpstudio sprites [query]`, `kpstudio sounds [query]`. `make --no-commit` skips git.
+- Project settings live in the content repo's `kpstudio.toml` (canvas, gif, audio loudness, safe zone, sprite roots, vault notes glob, git commit). New behaviour goes behind a setting there, not a hardcoded path, so other projects can reuse the app.
 - A short's custom drawing lives in its own `effects.py` (functions `f(ctx, canvas, t, a)` plus optional `checks(ctx)`); see `shorts/tikbalang/01-sabit/effects.py` in the content repo.
 
 ## Fixed decisions

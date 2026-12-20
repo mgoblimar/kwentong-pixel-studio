@@ -9,9 +9,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 
+import numpy as np
 from PIL import Image, ImageDraw
 
+from kpstudio import sprites
+from kpstudio.config import Project
+
 from kpstudio.draw import Assets, background_spec, draw_background, ease, paste
+from kpstudio.text import draw_caption
 from kpstudio.schema import Actor, Scene, Shot
 
 EFFECTS_FILE = "effects.py"
@@ -25,6 +30,7 @@ class Context:
     scene: Scene
     assets: Assets
     root: Path
+    project: Project | None = None
     shot: Shot | None = None
     background: dict | None = None
     frame: int = 0
@@ -88,20 +94,24 @@ def draw_actor(ctx: Context, canvas: Image.Image, effects: ModuleType | None, st
     if actor.effect:
         getattr(effects, actor.effect)(ctx, canvas, t, state)
         return
-    ref = actor.anim.frame(t) if actor.anim else actor.sprite
+    ref = ctx.assets.anim_frame(actor.anim, t) if actor.anim else actor.sprite
     paste(canvas, ctx.img(ref, actor.flip), state.x or 0, state.y or 0)
 
 
 def apply_camera(world: Image.Image, camera: dict, frame: int) -> Image.Image:
-    """Shake: offset the view by up to `shake` px, held for `hold` frames. Pixels
-    exposed at the edge stay transparent (black in the final frame)."""
+    """Shake: offset the view by up to `shake` px, held for `hold` frames. The edge the
+    shake exposes repeats the outermost pixels ("edge": "repeat", the default), or
+    stays black ("edge": "black", how 01 Sabit was approved)."""
     shake = int(camera.get("shake", 0))
     if not shake:
         return world
     margin = shake + 1
     w, h = world.size
-    canvas = Image.new("RGBA", (w + margin * 2, h + margin * 2))
-    canvas.alpha_composite(world, (margin, margin))
+    if camera.get("edge", "repeat") == "repeat":
+        canvas = Image.fromarray(np.pad(np.asarray(world), ((margin, margin), (margin, margin), (0, 0)), mode="edge"))
+    else:
+        canvas = Image.new("RGBA", (w + margin * 2, h + margin * 2))
+        canvas.alpha_composite(world, (margin, margin))
     rng = random.Random(frame // int(camera.get("hold", 2)))
     dx, dy = rng.randint(-shake, shake), rng.randint(-shake, shake)
     return canvas.crop((margin + dx, margin + dy, margin + dx + w, margin + dy + h))
@@ -121,19 +131,27 @@ def render_frame(ctx: Context, effects: ModuleType | None, index: int) -> Image.
         x, y = actor_position(actor, shot, t)
         p = (t - shot.start_s) / shot.length_s
         draw_actor(ctx, world, effects, ActorState(actor, shot, x, y, p), t)
-    return apply_camera(world, shot.camera, ctx.frame).convert("RGB")
+    frame = apply_camera(world, shot.camera, ctx.frame)
+    if shot.text:
+        safe = ctx.project.safe_box(canvas_spec.w, canvas_spec.h) if ctx.project else (2, 2, canvas_spec.w - 2, canvas_spec.h - 2)
+        draw_caption(frame, shot.text, t - shot.start_s, safe)
+    return frame.convert("RGB")
 
 
-def make_context(scene: Scene, root: Path) -> Context:
-    return Context(scene=scene, assets=Assets(root, scene.folder), root=root)
+def make_assets(scene: Scene, project: Project) -> Assets:
+    return Assets(project.root, scene.folder, lambda: sprites.load(project.root, project.settings))
 
 
-def render_frames(scene: Scene, root: Path, out_dir: Path) -> int:
+def make_context(scene: Scene, project: Project) -> Context:
+    return Context(scene=scene, assets=make_assets(scene, project), root=project.root, project=project)
+
+
+def render_frames(scene: Scene, project: Project, out_dir: Path) -> int:
     """Write every native-size frame as out_dir/NNNN.png. Returns the frame count."""
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True)
-    ctx, effects = make_context(scene, root), load_effects(scene)
+    ctx, effects = make_context(scene, project), load_effects(scene)
     for i in range(scene.frame_count):
         render_frame(ctx, effects, i).save(out_dir / f"{i:04d}.png", compress_level=1)
     return scene.frame_count

@@ -28,6 +28,15 @@ class Project:
         return self.settings.get("canvas", {"w": 135, "h": 240, "scale": 8, "fps": 30})
 
     @property
+    def safe_zone(self) -> dict:
+        """Fractions of the frame that platform UI covers (captions, buttons)."""
+        return {"top": 0.10, "bottom": 0.20, "left": 0.05, "right": 0.15, **self.settings.get("safe_zone", {})}
+
+    def safe_box(self, w: int, h: int) -> tuple[int, int, int, int]:
+        z = self.safe_zone
+        return int(w * z["left"]), int(h * z["top"]), w - int(w * z["right"]), h - int(h * z["bottom"])
+
+    @property
     def gif(self) -> dict:
         return self.settings.get("gif", {"fps": 15, "width": 270})
 
