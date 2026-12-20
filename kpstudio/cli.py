@@ -39,6 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("sprites", help="search the sprite index").add_argument("query", nargs="?", default="")
     sub.add_parser("sounds", help="list sound files and generated presets").add_argument("query", nargs="?", default="")
     sub.add_parser("mcp", help="run the MCP server on stdio")
+    cmd = sub.add_parser("web", help="serve the local web page on 127.0.0.1")
+    cmd.add_argument("--port", type=int, help="default: [web] port in kpstudio.toml, else 8765")
+    cmd.add_argument("--open", action="store_true", help="open the page in the browser")
     return parser
 
 
@@ -77,6 +80,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "mcp":
         from kpstudio import mcp_server   # loads the mcp package only when serving
         mcp_server.main()
+        return 0
+    if args.command == "web":
+        try:
+            project = load_project(args.project) if args.project else find_project()
+        except ProjectError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        from kpstudio.web.app import serve   # loads fastapi and uvicorn only when serving
+        serve(project.root, args.port or int(project.settings.get("web", {}).get("port", 8765)), args.open)
         return 0
     try:
         project = load_project(args.project) if args.project else find_project()

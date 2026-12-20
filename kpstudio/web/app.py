@@ -1,0 +1,153 @@
+"""FastAPI app for the local web page. Pages read the vault and exports; each button calls
+the same function as the CLI and returns the same text. One action runs at a time.
+
+Only loopback Host headers are served, and a POST whose Origin is another site is refused,
+so a web page elsewhere cannot trigger make or a git commit (or read files via DNS rebinding).
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Callable
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
+
+from kpstudio import __version__, make, shorts
+from kpstudio.audio import AudioError
+from kpstudio.config import Project, ProjectError, load_project
+from kpstudio.encode import EncodeError
+from kpstudio.schema import SceneError
+from kpstudio.vault import STATUSES, VaultError
+
+ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError)
+HERE = Path(__file__).parent
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+log = logging.getLogger("kpstudio.web")
+
+
+def set_status(project: Project, ref: str, form: dict) -> make.Report:
+    status = form.get("status", "")
+    if status not in STATUSES:
+        return make.Report().fail(f"error: status must be one of {', '.join(STATUSES)}")
+    return make.set_status(project, ref, status)
+
+
+ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
+    "new": lambda p, ref, form: shorts.new_short(p, ref),
+    "validate": lambda p, ref, form: make.check(p, ref)[1],
+    "frames": lambda p, ref, form: make.frames(p, ref),
+    "make": lambda p, ref, form: make.make(p, ref, commit=form.get("commit") == "on"),
+    "post": lambda p, ref, form: make.write_post(p, ref),
+    "golden": lambda p, ref, form: make.save_golden(p, ref),
+    "status": set_status,
+}
+
+
+def host_name(host: str) -> str:
+    """'127.0.0.1:8765' -> '127.0.0.1'; '[::1]:8765' -> '[::1]'."""
+    return host.rsplit(":", 1)[0] if host.count(":") == 1 or host.startswith("[") and "]:" in host else host
+
+
+def create_app(root: Path) -> FastAPI:
+    """root is the content project; its kpstudio.toml is re-read on every request."""
+    app = FastAPI(title="Kwentong Pixel Studio", docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    pages = Jinja2Templates(directory=HERE / "templates")
+    pages.env.globals["version"] = __version__
+    running: dict[str, str] = {}   # the one action in progress: {"name": "make demo/01-test"}
+
+    def project() -> Project:
+        return load_project(root)
+
+    @app.middleware("http")
+    async def local_only(request: Request, call_next):
+        host = request.headers.get("host", "")
+        if host_name(host) not in LOCAL_HOSTS:
+            return PlainTextResponse("This page is served on localhost only.", status_code=403)
+        origin = request.headers.get("origin")
+        if request.method != "GET" and origin and origin != f"http://{host}":
+            return PlainTextResponse("Cross-site request refused.", status_code=403)
+        return await call_next(request)
+
+    def short_or_404(series: str, slug: str) -> shorts.Details:
+        try:
+            return shorts.details(project(), f"{series}/{slug}")
+        except ProjectError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.get("/")
+    def index(request: Request, status: str = "", series: str = ""):
+        p = project()
+        every = shorts.all_shorts(p)
+        rows = []
+        for s in every:
+            if (status and s.status != status) or (series and s.series != series):
+                continue
+            files = shorts.media(p, s)
+            rows.append({"short": s, "scene": s.scene.is_file(), "mp4": files["mp4"].is_file(),
+                         "post": files["post"].is_file()})
+        return pages.TemplateResponse(request, "index.html", {
+            "rows": rows, "status": status, "series": series, "statuses": STATUSES,
+            "all_series": sorted({s.series for s in every}), "project": p.settings.get("project", {}).get("name", "")})
+
+    @app.get("/short/{series}/{slug}")
+    def short_page(request: Request, series: str, slug: str):
+        d = short_or_404(series, slug)
+        mtime = {k: int(path.stat().st_mtime) for k, path in d.files.items()}
+        post = d.files["post"].read_text(encoding="utf-8", errors="replace") if "post" in d.files else ""
+        p = project()
+        return pages.TemplateResponse(request, "short.html", {
+            "d": d, "s": d.short, "mtime": mtime, "post": post, "statuses": STATUSES,
+            "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
+            "note": make.rel(p, d.short.note), "commit": p.settings.get("git", {}).get("commit", True)})
+
+    @app.get("/media/{series}/{slug}/{kind}")
+    def media(series: str, slug: str, kind: str):
+        if kind not in shorts.MEDIA:
+            raise HTTPException(404, "unknown media")
+        d = short_or_404(series, slug)
+        if kind not in d.files:
+            raise HTTPException(404, f"no {kind} yet")
+        media_type = "text/plain; charset=utf-8" if kind == "post" else None
+        return FileResponse(d.files[kind], media_type=media_type, headers={"Cache-Control": "no-cache"})
+
+    @app.post("/action/{series}/{slug}/{name}")
+    async def action(request: Request, series: str, slug: str, name: str):
+        if name not in ACTIONS:
+            raise HTTPException(404, f"unknown action '{name}'")
+        if running:
+            return JSONResponse({"ok": False, "text": f"busy: {running['name']} is still running"}, status_code=409)
+        form = {k: str(v) for k, v in (await request.form()).items()}
+        ref = f"{series}/{slug}"
+        running["name"] = f"{name} {ref}"
+        try:
+            report = await run_in_threadpool(ACTIONS[name], project(), ref, form)
+            ok, text = report.ok, report.text()
+        except ERRORS as exc:
+            ok, text = False, f"error: {exc}"
+        except Exception as exc:   # show it on the page too, not only in the server log
+            log.exception("%s %s failed", name, ref)
+            ok, text = False, f"error: {type(exc).__name__}: {exc} (traceback in the server window)"
+        finally:
+            running.clear()
+        return {"ok": ok, "text": text}
+
+    return app
+
+
+def serve(root: Path, port: int, open_browser: bool = False) -> None:
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    url = f"http://127.0.0.1:{port}/"
+    print(f"Kwentong Pixel Studio on {url} (Ctrl+C to stop)")
+    if open_browser:
+        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+    uvicorn.run(create_app(root), host="127.0.0.1", port=port, log_level="warning")

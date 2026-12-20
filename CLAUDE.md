@@ -10,9 +10,9 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 
 | Path | Holds |
 | --- | --- |
-| `kpstudio/` | config, schema, validate, draw (helpers, assets, backgrounds), render (frames, effects, camera, contact sheet), sprites (auto index), text (pixel-font captions), audio (mix, loudness, library), synth (music presets, sfx), encode (ffmpeg, swap), golden, vault (note fields, render log), gitops, make (pipeline), shorts (vault list, show, scaffold), post (Haiku post.md), mcp_server, cli. Later: art, web/ |
+| `kpstudio/` | config, schema, validate, draw (helpers, assets, backgrounds), render (frames, effects, camera, contact sheet), sprites (auto index), text (pixel-font captions), audio (mix, loudness, library), synth (music presets, sfx), encode (ffmpeg, swap), golden, vault (note fields, render log), gitops, make (pipeline), shorts (vault list, show, scaffold), post (Haiku post.md), mcp_server, cli, web (FastAPI page: app, templates, static). Later: art |
 | `docs/backlog.md` | Ideas noted but not scheduled; read before adding features |
-| `tests/` | Validator tests, the Sabit golden-frame test, one MCP smoke test |
+| `tests/` | Validator tests, the Sabit golden-frame test, one MCP and one web smoke test |
 | `.venv/` | Python 3.12 with Pillow, numpy, fastapi, uvicorn, jinja2, mcp, pytest |
 
 ## Commands
@@ -21,6 +21,7 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 - Tests: `.venv\Scripts\python -m pytest -q`
 - CLI, run inside the content repo: `kpstudio shorts`, `kpstudio show|new|validate|frames|make|post|golden <NN-slug>`, `kpstudio status <NN-slug> <idea|scripted|animated|posted>`, `kpstudio sprites [query]`, `kpstudio sounds [query]`. `make --no-commit` skips git.
 - MCP: `kpstudio mcp` (stdio), registered in the content repo's `.mcp.json`; tools mirror the CLI and return the same text.
+- Web: `kpstudio web [--port N] [--open]` serves 127.0.0.1 only (port from `[web] port`, default 8765). Buttons call the same functions and show the same text; one action at a time; non-local Host or cross-site Origin gets 403. `.claude/launch.json` runs it against the content repo for the browser preview.
 - Project settings live in the content repo's `kpstudio.toml` (canvas, gif, audio loudness, safe zone, sprite roots, vault notes glob, git commit). New behaviour goes behind a setting there, not a hardcoded path, so other projects can reuse the app.
 - A short's custom drawing lives in its own `effects.py` (functions `f(ctx, canvas, t, a)` plus optional `checks(ctx)`); see `shorts/tikbalang/01-sabit/effects.py` in the content repo.
 

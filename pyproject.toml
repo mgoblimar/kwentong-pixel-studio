@@ -24,3 +24,6 @@ kpstudio = "kpstudio.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["kpstudio*"]
+
+[tool.setuptools.package-data]
+kpstudio = ["web/templates/*.html", "web/static/*"]

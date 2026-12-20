@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="bar">
+  <h1>{{ project or "Shorts" }}</h1>
+  <form class="filters" method="get" action="/">
+    <label>Status
+      <select name="status" onchange="this.form.submit()">
+        <option value="">all</option>
+        {% for st in statuses %}<option{% if st == status %} selected{% endif %}>{{ st }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Series
+      <select name="series" onchange="this.form.submit()">
+        <option value="">all</option>
+        {% for se in all_series %}<option{% if se == series %} selected{% endif %}>{{ se }}</option>{% endfor %}
+      </select>
+    </label>
+    <noscript><button>Filter</button></noscript>
+  </form>
+</div>
+<table class="shorts">
+  <thead><tr><th>Short</th><th>Series</th><th>Status</th><th>scene</th><th>mp4</th><th>post</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td><a href="/short/{{ r.short.series }}/{{ r.short.slug }}">{{ r.short.title }}</a></td>
+      <td>{{ r.short.series }}</td>
+      <td><span class="status {{ r.short.status }}">{{ r.short.status }}</span></td>
+      <td class="have">{{ "●" if r.scene else "·" }}</td>
+      <td class="have">{{ "●" if r.mp4 else "·" }}</td>
+      <td class="have">{{ "●" if r.post else "·" }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="muted">No shorts match.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted">{{ rows|length }} short(s)</p>
+{% endblock %}

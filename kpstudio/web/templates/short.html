@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ s.title }} · Kwentong Pixel Studio{% endblock %}
+{% block main %}
+{% set media = "/media/" ~ s.series ~ "/" ~ s.slug %}
+<div class="bar">
+  <h1>{{ s.title }}</h1>
+  <span class="status {{ s.status }}">{{ s.status }}</span>
+  <span class="muted">{{ s.ref }} · {{ note }}</span>
+</div>
+
+<div class="cols" data-action-base="/action/{{ s.series }}/{{ s.slug }}">
+  <section class="media">
+    {% if "mp4" in d.files %}
+      <video controls preload="metadata" src="{{ media }}/mp4?v={{ mtime.mp4 }}"></video>
+    {% elif "gif" in d.files %}
+      <img class="pixel" src="{{ media }}/gif?v={{ mtime.gif }}" alt="Preview GIF">
+    {% else %}
+      <div class="empty">No export yet. Run Make.</div>
+    {% endif %}
+    <h2>Contact sheet</h2>
+    {% if "contact" in d.files %}
+      <a href="{{ media }}/contact?v={{ mtime.contact }}" target="_blank">
+        <img class="pixel sheet" src="{{ media }}/contact?v={{ mtime.contact }}" alt="Contact sheet">
+      </a>
+    {% else %}
+      <div class="empty">No contact sheet yet. Run Frames.</div>
+    {% endif %}
+  </section>
+
+  <section class="info">
+    <div class="actions">
+      {% if d.scene %}
+        <button data-action="validate">Validate</button>
+        <button data-action="frames">Frames</button>
+        <span class="group">
+          <button data-action="make">Make</button>
+          <label title="Commit the short's sources and note after make"><input type="checkbox" name="commit"{% if commit %} checked{% endif %}> commit</label>
+        </span>
+        <button data-action="post">Write post</button>
+        <button data-action="golden" data-confirm="Store this output as the short's golden.json?">Save golden</button>
+      {% else %}
+        <button data-action="new">New scene</button>
+      {% endif %}
+      <span class="group">
+        <select name="status">
+          {% for st in statuses %}<option{% if st == s.status %} selected{% endif %}>{{ st }}</option>{% endfor %}
+        </select>
+        <button data-action="status">Set status</button>
+      </span>
+    </div>
+    <pre class="output" hidden></pre>
+
+    <h2>Note</h2>
+    <p><b>Hook:</b> {{ d.brief.hook or "-" }}</p>
+    {% if d.scenes %}<ul class="plain">{% for line in d.scenes %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+    <p><b>Catch:</b> {{ d.brief.catch or "-" }}</p>
+
+    <h2>scene.json</h2>
+    {% if d.scene %}
+      <p>{{ d.scene.shots|length }} shots, {{ "%g"|format(d.scene.length_s) }}s</p>
+      <ul class="plain mono">{% for line in shots %}<li>{{ line }}</li>{% endfor %}</ul>
+    {% else %}
+      <p class="muted">None yet. New scene scaffolds it from the note's timed scenes.</p>
+    {% endif %}
+    {% if d.last_render %}<p class="muted">Last render: {{ d.last_render }}</p>{% endif %}
+
+    <h2>post.md</h2>
+    {% if post %}<pre class="post">{{ post }}</pre>{% else %}<p class="muted">None yet. Make writes it if missing.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

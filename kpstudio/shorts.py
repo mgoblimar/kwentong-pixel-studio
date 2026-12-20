@@ -112,26 +112,57 @@ def brief(text: str) -> dict:
             "sound": " ".join(section(text, "Sound"))}
 
 
-def get_short(project: Project, ref: str) -> Report:
+MEDIA = ("contact", "mp4", "gif", "post")
+
+
+def media(project: Project, short: Short) -> dict[str, Path]:
+    """The files the web page may show for a short, whether or not they exist yet."""
+    out = exports(project, short)
+    return {"contact": short.folder / "render" / "contact.png", "mp4": out / f"{short.slug}.mp4",
+            "gif": out / f"{short.slug}_preview.gif", "post": out / "post.md"}
+
+
+@dataclass(frozen=True)
+class Details:
+    short: Short
+    brief: dict
+    scenes: list[str]
+    scene: object          # Scene, or None before new_short
+    files: dict[str, Path]  # only the media that exist
+    last_render: str
+
+
+def details(project: Project, ref: str) -> Details:
+    """One short as data: note brief and scenes, scene.json, existing media, last render."""
     s = resolve(project, ref)
     text = vault.read(s.note)
-    b = brief(text)
+    log = section(text, vault.LOG_HEADING.removeprefix("## "))
+    return Details(short=s, brief=brief(text), scenes=section(text, "Scenes"),
+                   scene=load_scene(s.scene) if s.scene.is_file() else None,
+                   files={k: p for k, p in media(project, s).items() if p.is_file()},
+                   last_render=log[-1].removeprefix("- ") if log else "")
+
+
+def shot_line(shot) -> str:
+    text = shot.text if isinstance(shot.text, str) else (shot.text or {}).get("text")
+    return (f"{shot.id} {shot.start_s:g}-{shot.end_s:g}s, {len(shot.actors)} actor(s)"
+            + (f", text '{text}'" if text else ""))
+
+
+def get_short(project: Project, ref: str) -> Report:
+    d = details(project, ref)
+    s = d.short
     report = Report(lines=[f"{s.ref}  status {s.status}  note {rel(project, s.note)}",
-                           f"hook: {b['hook'] or '-'}", *section(text, "Scenes"), f"catch: {b['catch'] or '-'}"])
-    if s.scene.is_file():
-        scene = load_scene(s.scene)
-        report.add(f"scene.json: {len(scene.shots)} shots, {scene.length_s:g}s")
-        for shot in scene.shots:
-            report.add(f"  {shot.id} {shot.start_s:g}-{shot.end_s:g}s, {len(shot.actors)} actor(s)"
-                       + (f", text '{shot.text if isinstance(shot.text, str) else shot.text.get('text')}'" if shot.text else ""))
+                           f"hook: {d.brief['hook'] or '-'}", *d.scenes, f"catch: {d.brief['catch'] or '-'}"])
+    if d.scene:
+        report.add(f"scene.json: {len(d.scene.shots)} shots, {d.scene.length_s:g}s")
+        report.lines += [f"  {shot_line(shot)}" for shot in d.scene.shots]
     else:
         report.add(f"scene.json: none yet (new_short {s.slug})")
-    out = exports(project, s)
-    files = [p.name for p in (out / f"{s.slug}.mp4", out / f"{s.slug}_preview.gif", out / "post.md") if p.is_file()]
+    files = [p.name for k, p in d.files.items() if k != "contact"]
     report.add(f"exports: {', '.join(files) or 'none'}")
-    log = section(text, vault.LOG_HEADING.removeprefix("## "))
-    if log:
-        report.add("last render: " + log[-1].removeprefix("- "))
+    if d.last_render:
+        report.add("last render: " + d.last_render)
     return report
 
 
