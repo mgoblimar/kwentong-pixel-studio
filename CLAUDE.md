@@ -10,7 +10,7 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 
 | Path | Holds |
 | --- | --- |
-| `kpstudio/` | The package. Planned modules: config, schema, validate, render, audio, encode, sprites, vault, post, art, cli, mcp_server, web/ |
+| `kpstudio/` | config (find content repo), schema (scene.json), validate, draw (helpers, assets, backgrounds), render (frames, effects, contact sheet), audio (numpy mix), encode (ffmpeg, swap), golden, make (pipeline), cli. Later: sprites, vault, post, art, mcp_server, web/ |
 | `tests/` | Validator tests, the Sabit golden-frame test, one MCP smoke test |
 | `.venv/` | Python 3.12 with Pillow, numpy, fastapi, uvicorn, jinja2, mcp, pytest |
 
@@ -18,7 +18,8 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 
 - Setup: `python -m venv .venv` then `.venv\Scripts\python -m pip install -e ".[dev]"`
 - Tests: `.venv\Scripts\python -m pytest -q`
-- CLI: `.venv\Scripts\kpstudio --help`
+- CLI, run inside the content repo: `kpstudio validate|frames|make|golden <NN-slug>`
+- A short's custom drawing lives in its own `effects.py` (functions `f(ctx, canvas, t, a)` plus optional `checks(ctx)`); see `shorts/tikbalang/01-sabit/effects.py` in the content repo.
 
 ## Fixed decisions
 
