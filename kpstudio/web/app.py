@@ -17,14 +17,15 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import __version__, make, shorts
+from kpstudio import __version__, art, make, shorts
+from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError
 from kpstudio.vault import STATUSES, VaultError
 
-ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError)
+ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError)
 HERE = Path(__file__).parent
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 log = logging.getLogger("kpstudio.web")
@@ -35,6 +36,19 @@ def set_status(project: Project, ref: str, form: dict) -> make.Report:
     if status not in STATUSES:
         return make.Report().fail(f"error: status must be one of {', '.join(STATUSES)}")
     return make.set_status(project, ref, status)
+
+
+def number(form: dict, key: str, default: int) -> int:
+    value = form.get(key, "").strip()
+    try:
+        return int(value) if value else default
+    except ValueError:
+        raise ArtError(f"{key} must be a whole number") from None
+
+
+def new_art(project: Project, form: dict) -> make.Report:
+    return art.gen_art(project, form.get("prompt", ""), number(form, "count", 0), number(form, "seed", -1),
+                       number(form, "grid", 0), form.get("scene") == "on", form.get("model", ""))
 
 
 ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
@@ -116,26 +130,47 @@ def create_app(root: Path) -> FastAPI:
         media_type = "text/plain; charset=utf-8" if kind == "post" else None
         return FileResponse(d.files[kind], media_type=media_type, headers={"Cache-Control": "no-cache"})
 
-    @app.post("/action/{series}/{slug}/{name}")
-    async def action(request: Request, series: str, slug: str, name: str):
-        if name not in ACTIONS:
-            raise HTTPException(404, f"unknown action '{name}'")
+    async def run_action(request: Request, label: str, fn: Callable[[Project, dict], make.Report]):
         if running:
             return JSONResponse({"ok": False, "text": f"busy: {running['name']} is still running"}, status_code=409)
         form = {k: str(v) for k, v in (await request.form()).items()}
-        ref = f"{series}/{slug}"
-        running["name"] = f"{name} {ref}"
+        running["name"] = label
         try:
-            report = await run_in_threadpool(ACTIONS[name], project(), ref, form)
+            report = await run_in_threadpool(fn, project(), form)
             ok, text = report.ok, report.text()
         except ERRORS as exc:
             ok, text = False, f"error: {exc}"
         except Exception as exc:   # show it on the page too, not only in the server log
-            log.exception("%s %s failed", name, ref)
+            log.exception("%s failed", label)
             ok, text = False, f"error: {type(exc).__name__}: {exc} (traceback in the server window)"
         finally:
             running.clear()
         return {"ok": ok, "text": text}
+
+    @app.post("/action/{series}/{slug}/{name}")
+    async def action(request: Request, series: str, slug: str, name: str):
+        if name not in ACTIONS:
+            raise HTTPException(404, f"unknown action '{name}'")
+        ref = f"{series}/{slug}"
+        return await run_action(request, f"{name} {ref}", lambda p, form: ACTIONS[name](p, ref, form))
+
+    @app.get("/art")
+    def art_page(request: Request):
+        p = project()
+        cfg = art.settings(p)
+        return pages.TemplateResponse(request, "art.html", {
+            "runs": art.runs(p), "cfg": cfg, "models": list(art.MODELS), "out": cfg["out"]})
+
+    @app.get("/art/media/{run}/{name}")
+    def art_media(run: str, name: str):
+        path = art.run_file(project(), run, name)
+        if path is None:
+            raise HTTPException(404, "no such image")
+        return FileResponse(path, media_type="image/png")
+
+    @app.post("/art/new")
+    async def art_new(request: Request):
+        return await run_action(request, "new art", new_art)
 
     return app
 

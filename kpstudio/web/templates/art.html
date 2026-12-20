@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Art · Kwentong Pixel Studio{% endblock %}
+{% block main %}
+<div class="bar">
+  <h1>Art</h1>
+  <span class="muted">Modal GPU images, cleaned up into {{ out }}/. Copy a keeper into assets/ by hand.</span>
+</div>
+
+<div data-action-base="/art">
+  <div class="actions art-form">
+    <input name="prompt" class="prompt" placeholder="cute chibi shiba inu wearing a salakot" aria-label="Prompt">
+    <label>Count <input name="count" type="number" min="1" max="8" value="{{ cfg.count }}"></label>
+    <label>Grid <input name="grid" type="number" min="8" max="256" value="{{ cfg.grid }}"></label>
+    <label>Seed <input name="seed" type="number" min="0" placeholder="random"></label>
+    <label>Model
+      <select name="model">
+        {% for m in models %}<option{% if m == cfg.model %} selected{% endif %}>{{ m }}</option>{% endfor %}
+      </select>
+    </label>
+    <label title="Backgrounds: keep the background, no crop"><input type="checkbox" name="scene"> scene</label>
+    <button data-action="new" data-confirm="Run on a Modal GPU? It uses Modal credits.">New art</button>
+  </div>
+  <pre class="output" hidden></pre>
+</div>
+
+<h2>Recent runs</h2>
+{% for r in runs %}
+  <section class="run">
+    <p><b>{{ r.name }}</b><br><span class="muted">{{ r.prompt }}</span></p>
+    <div class="previews">
+      {% for f in r.previews %}
+        <a href="/art/media/{{ r.name }}/{{ f }}" target="_blank" title="{{ f }}">
+          <img class="pixel" src="/art/media/{{ r.name }}/{{ f }}" alt="{{ f }}" loading="lazy">
+        </a>
+      {% endfor %}
+    </div>
+  </section>
+{% else %}
+  <div class="empty">No art yet.</div>
+{% endfor %}
+{% endblock %}

@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+art = ["modal>=1.0"]   # kpstudio art: GPU image generation on Modal
 
 [project.scripts]
 kpstudio = "kpstudio.cli:main"

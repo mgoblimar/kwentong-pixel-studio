@@ -1,0 +1,88 @@
+"""The GPU half of art generation: a Modal app that returns raw PNG bytes.
+
+Imported only by kpstudio.art when generating, because `modal` is an optional
+dependency (pip install -e ".[art]", then `modal setup` once). Models: see kpstudio.art.MODELS.
+No `from __future__ import annotations`: Modal reads the parameter types at runtime.
+"""
+
+import io
+
+import modal
+
+from kpstudio.art import MODELS
+
+CACHE = "/cache"    # model weights live here (a Modal Volume), so only the first run downloads
+DEFAULT_VOLUME = "kwentong-pixel-weights"
+
+image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install(
+        "torch", "diffusers==0.43.0", "transformers", "accelerate", "peft",
+        "safetensors", "sentencepiece", "protobuf", "Pillow",
+    )
+    .env({"HF_HOME": f"{CACHE}/hf"})
+)
+app = modal.App("kpstudio-art", image=image)
+
+
+@app.cls(gpu="L4", volumes={CACHE: modal.Volume.from_name(DEFAULT_VOLUME, create_if_missing=True)},
+         timeout=30 * 60, scaledown_window=60)
+class PixelArt:
+    model: str = modal.parameter(default="klein-plain")
+    volume: str = modal.parameter(default=DEFAULT_VOLUME)
+
+    @modal.enter()
+    def load(self):
+        import torch
+
+        cfg = MODELS[self.model]
+        if self.model.startswith("klein"):
+            from diffusers import Flux2KleinPipeline
+
+            pipe = Flux2KleinPipeline.from_pretrained(
+                cfg["base"], torch_dtype=torch.bfloat16, low_cpu_mem_usage=False)
+            if cfg["lora"]:
+                pipe.load_lora_weights(cfg["lora"], adapter_name="pixel")
+                pipe.set_adapters(["pixel"], adapter_weights=[cfg["lora_scale"]])
+        else:
+            from diffusers import AutoencoderKL, LCMScheduler, StableDiffusionXLPipeline
+
+            vae = AutoencoderKL.from_pretrained("madebyollin/sdxl-vae-fp16-fix", torch_dtype=torch.float16)
+            pipe = StableDiffusionXLPipeline.from_pretrained(
+                cfg["base"], vae=vae, torch_dtype=torch.float16, variant="fp16")
+            pipe.scheduler = LCMScheduler.from_config(pipe.scheduler.config)
+            pipe.load_lora_weights("latent-consistency/lcm-lora-sdxl", adapter_name="lcm")
+            pipe.load_lora_weights(cfg["lora"], adapter_name="pixel")
+            pipe.set_adapters(["lcm", "pixel"], adapter_weights=[1.0, cfg["lora_scale"]])
+        self.pipe = pipe.to("cuda")
+        modal.Volume.from_name(self.volume).commit()   # keep downloaded weights for next time
+
+    @modal.method()
+    def generate(self, prompt: str, seeds: list[int], size: int = 0, steps: int = 0) -> list[bytes]:
+        import torch
+
+        cfg = MODELS[self.model]
+        size = size or cfg["size"]
+        out = []
+        for seed in seeds:
+            img = self.pipe(
+                prompt=prompt,
+                num_inference_steps=steps or cfg["steps"],
+                guidance_scale=cfg["guidance"],
+                width=size, height=size,
+                generator=torch.Generator("cuda").manual_seed(seed),
+            ).images[0]
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            out.append(buf.getvalue())
+        return out
+
+
+def generate(prompt: str, seeds: list[int], model: str, gpu: str, volume: str,
+             size: int = 0, steps: int = 0) -> list[bytes]:
+    """Run one ephemeral app: start (or reuse) a GPU container, return raw PNG bytes.
+    Prints nothing, so it is safe inside the MCP server's stdio."""
+    weights = modal.Volume.from_name(volume, create_if_missing=True)
+    cls = PixelArt.with_options(gpu=gpu, volumes={CACHE: weights})
+    with app.run():
+        return cls(model=model, volume=volume).generate.remote(prompt, seeds, size, steps)

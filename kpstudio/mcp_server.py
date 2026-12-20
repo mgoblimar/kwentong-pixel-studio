@@ -8,14 +8,15 @@ from typing import Callable
 
 from mcp.server.mcpserver import Image, MCPServer
 
-from kpstudio import audio, make, shorts, sprites
+from kpstudio import art, audio, make, shorts, sprites
+from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError, load_scene
 from kpstudio.vault import STATUSES, VaultError
 
-ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError)
+ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError)
 
 server = MCPServer(
     "kpstudio",
@@ -105,6 +106,14 @@ def set_status(short: str, status: str) -> str:
 def save_golden(short: str) -> str:
     """Lock the approved output: store frame and mix hashes in golden.json."""
     return run(make.save_golden, short)
+
+
+@server.tool(structured_output=False)
+def gen_art(prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: bool = False,
+            model: str = "") -> str:
+    """New pixel art on a Modal GPU (costs credits; ~1 min warm, longer cold), cleaned up into
+    [art] out/<run>/. scene=true keeps the background. Returns paths; copy a keeper into assets/."""
+    return run(art.gen_art, prompt, count, seed, grid, scene, model)
 
 
 def main() -> None:

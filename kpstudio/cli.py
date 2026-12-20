@@ -7,7 +7,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from kpstudio import __version__, audio, make, shorts, sprites
+from kpstudio import __version__, art, audio, make, shorts, sprites
+from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
 from kpstudio.encode import EncodeError
@@ -38,6 +39,20 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("value", choices=make.vault.STATUSES)
     sub.add_parser("sprites", help="search the sprite index").add_argument("query", nargs="?", default="")
     sub.add_parser("sounds", help="list sound files and generated presets").add_argument("query", nargs="?", default="")
+    cmd = sub.add_parser("art", help="new pixel art: Modal GPU images, cleaned up into [art] out")
+    cmd.add_argument("prompt")
+    cmd.add_argument("--count", type=int, default=0, help="images, 1 to 8 (default: [art] count)")
+    cmd.add_argument("--seed", type=int, default=-1, help="first seed; the rest follow (default: random)")
+    cmd.add_argument("--grid", type=int, default=0, help="width in pixels (default: [art] grid)")
+    cmd.add_argument("--scene", action="store_true", help="backgrounds: keep the background, no crop")
+    cmd.add_argument("--model", choices=list(art.MODELS), help="default: [art] model")
+    cmd.add_argument("--raw-prompt", action="store_true", help="send the prompt as is, no template")
+    cmd = sub.add_parser("pixelize", help="redo the cleanup of a raw image (no GPU), next to it")
+    cmd.add_argument("image", type=Path)
+    cmd.add_argument("--grid", type=int, default=0)
+    cmd.add_argument("--scene", action="store_true", help="keep the background, no crop")
+    cmd.add_argument("--no-clean", action="store_true", help="keep lone pixels")
+    cmd.add_argument("--bg-tol", type=int, default=40, help="how close a colour must be to count as background")
     sub.add_parser("mcp", help="run the MCP server on stdio")
     cmd = sub.add_parser("web", help="serve the local web page on 127.0.0.1")
     cmd.add_argument("--port", type=int, help="default: [web] port in kpstudio.toml, else 8765")
@@ -64,6 +79,10 @@ def dispatch(project, args) -> make.Report:
         return make.make(project, args.short, commit=not args.no_commit)
     if args.command == "status":
         return make.set_status(project, args.short, args.value)
+    if args.command == "art":
+        return art.gen_art(project, args.prompt, args.count, args.seed, args.grid, args.scene, args.model or "", args.raw_prompt)
+    if args.command == "pixelize":
+        return art.pixelize_file(project, args.image, args.grid, args.scene, not args.no_clean, args.bg_tol)
     if args.command == "sprites":
         return make.Report(lines=sprites.load(project.root, project.settings).search(args.query))
     return make.Report(lines=audio.library(project.root, args.query))
@@ -93,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         project = load_project(args.project) if args.project else find_project()
         report = dispatch(project, args)
-    except (ProjectError, SceneError, AudioError, EncodeError, VaultError) as exc:
+    except (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(report.text())

@@ -52,3 +52,11 @@ table.shorts { width: 100%; border-collapse: collapse; }
 .output.bad { border-left-color: var(--bad); }
 .post { background: var(--panel); border-radius: 6px; padding: 10px 12px; white-space: pre-wrap; }
 ul.plain { list-style: none; padding-left: 0; margin: 6px 0; }
+
+.top nav { display: flex; gap: 12px; margin-left: 8px; }
+.art-form .prompt { flex: 1 1 320px; }
+.art-form input[type="number"] { width: 5.5em; }
+.run { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.run p { margin: 12px 0 8px; }
+.previews { display: flex; flex-wrap: wrap; gap: 8px; }
+.previews img { width: 160px; height: 160px; object-fit: contain; background: #0e0d13 repeating-conic-gradient(#1a1824 0% 25%, transparent 0% 50%) 0 0 / 16px 16px; border-radius: 6px; display: block; }

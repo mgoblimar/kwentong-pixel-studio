@@ -78,5 +78,5 @@ def test_mcp_server_lists_tools_and_validates(project, make_short, monkeypatch):
         return names, result
 
     names, result = asyncio.run(go())
-    assert {"list_shorts", "new_short", "make_short", "write_post", "render_frames"} <= names
+    assert {"list_shorts", "new_short", "make_short", "write_post", "render_frames", "gen_art"} <= names
     assert "01-test: valid" in json.dumps(result.model_dump() if hasattr(result, "model_dump") else str(result))
