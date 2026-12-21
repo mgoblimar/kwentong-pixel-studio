@@ -102,7 +102,7 @@ def encode_all(project: Project, scene: Scene, paths: Paths, report: Report) -> 
     gw = project.gif["width"]
     encode.encode_gif(paths.frames, gif, scene.canvas.fps, project.gif["fps"], (gw, gw * scene.canvas.h // scene.canvas.w), mark)
     if mark:
-        report.add(f"watermark: {opts['text']} at {opts['x']:g}, {opts['y']:g}")
+        report.add(f"watermark: {opts['text']}{' + logo' if opts['logo'] else ''} at {opts['x']:g}, {opts['y']:g}")
     report.add(f"audio + MP4 + GIF in {time.perf_counter() - t0:.1f}s")
     locked = [f.name for f in (mp4, gif) if not encode.swap_into(f, paths.exports / f.name)]
     if locked:

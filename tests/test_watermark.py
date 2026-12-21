@@ -27,6 +27,19 @@ def test_overlay_stays_inside_the_frame(tmp_path):
     assert im.size == (270, 480) and im.getbbox()[2] <= 270 and im.getbbox()[3] <= 480
 
 
+def test_round_logo_sits_left_of_the_text(project, make_short, tmp_path):
+    Image.new("RGB", (16, 16), (255, 0, 0)).save(project.root / "logo.png")
+    project.settings["watermark"] = {"text": "MY SHOW", "logo": "logo.png", "logo_scale": 3, "logo_opacity": 0.4}
+    opts = watermark.options(project, load(make_short))
+    im = Image.open(watermark.write_overlay(opts, (270, 480), tmp_path / "w.png"))
+    x, y, _, y1 = im.getbbox()
+    assert im.getpixel((x + 24, (y + y1) // 2)) == (255, 0, 0, 102)      # logo color at its own opacity
+    assert im.getpixel((x, y))[3] == 0                                   # corners are cut off
+    assert y1 - y == 48
+    alone = watermark.write_overlay({**opts, "text": ""}, (270, 480), tmp_path / "l.png")
+    assert Image.open(alone).getbbox()[2] - Image.open(alone).getbbox()[0] == 48
+
+
 def test_mp4_and_gif_carry_the_mark(project, make_short, tmp_path):
     shots = scene_dict()["shots"]                        # a close-up in the middle changes the frame size
     shots[0]["end_s"], shots[1]["start_s"] = 0.5, 1.0
