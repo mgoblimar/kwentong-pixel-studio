@@ -1,3 +1,4 @@
+import json
 import wave
 
 import numpy as np
@@ -42,6 +43,34 @@ def test_frames_mixed_canvas_and_contact_sheet(project, make_short):
     assert Image.open(folder / "frames" / "0059.png").size == (90, 160)
     sheet = contact_sheet(scene, folder / "frames", folder / "render" / "contact.png")
     assert sheet.is_file()
+
+
+def test_next_render_sees_files_changed_on_disk(project, make_short):
+    """The MCP server and web page render many times in one process."""
+    assets = project.root / "assets"
+    sheet = {"frames": [{"frame": "left", "x": 0, "y": 0, "w": 10, "h": 10}]}
+    Image.new("RGBA", (20, 10), (0, 0, 250, 255)).save(assets / "sheet.png")
+    (assets / "sheet.json").write_text(json.dumps(sheet))
+    data = scene_dict(length_s=0.1)
+    data["shots"] = [{"id": "a", "start_s": 0.0, "end_s": 0.1, "background": "plain", "actors": [
+        {"id": "box", "sprite": "assets/box.png", "x": 60, "y": 100},
+        {"id": "cut", "sprite": "assets/sheet.png#left", "x": 0, "y": 0}]}]
+    folder = make_short(data)
+
+    def pixels():
+        render_frames(load_scene(folder / "scene.json"), project, folder / "frames")
+        im = Image.open(folder / "frames" / "0000.png")
+        return [im.getpixel(xy) for xy in ((65, 110), (5, 5), (100, 50))]   # sprite, sheet frame, background fill
+
+    assert pixels() == [(200, 50, 50), (0, 0, 250), (10, 10, 20)]
+    Image.new("RGBA", (10, 20), (50, 200, 50, 255)).save(assets / "box.png")
+    im = Image.new("RGBA", (20, 10), (0, 0, 250, 255))
+    im.paste((250, 250, 0, 255), (10, 0, 20, 10))
+    im.save(assets / "sheet.png")
+    sheet["frames"][0]["x"] = 10
+    (assets / "sheet.json").write_text(json.dumps(sheet))
+    (assets / "backgrounds" / "plain.json").write_text(json.dumps({"fill": [90, 80, 70, 255]}))
+    assert pixels() == [(50, 200, 50), (250, 250, 0), (90, 80, 70)]
 
 
 def read_pcm(path):

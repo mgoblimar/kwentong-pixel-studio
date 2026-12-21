@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 from kpstudio import sprites
 from kpstudio.config import Project
 
-from kpstudio.draw import Assets, background_spec, draw_background, ease, paste
+from kpstudio.draw import Assets, draw_background, ease, paste
 from kpstudio.text import draw_caption
 from kpstudio.schema import Actor, Scene, Shot
 
@@ -123,7 +123,7 @@ def render_frame(ctx: Context, effects: ModuleType | None, index: int) -> Image.
     shot = scene.shot_at(t)
     canvas_spec = scene.canvas_for(shot)
     ctx.shot, ctx.frame, ctx.state = shot, int(t * canvas_spec.fps), {}
-    ctx.background = background_spec(str(ctx.root), shot.background) if shot.background else None
+    ctx.background = ctx.assets.background(shot.background) if shot.background else None
     world = Image.new("RGBA", (canvas_spec.w, canvas_spec.h))
     if ctx.background:
         draw_background(world, ctx.assets, ctx.background, t)

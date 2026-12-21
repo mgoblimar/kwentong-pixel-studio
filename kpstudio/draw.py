@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -53,13 +52,18 @@ def tile_x(canvas: Image.Image, layer: Image.Image, offset: float, y: int) -> No
 class Assets:
     """Cached image loading. A ref is a sprite name from the sprite index (no '/'),
     a path relative to the project root, or './...' relative to the short's folder.
-    'sheet.png#frame_name' crops a frame using the sheet's sibling .json."""
+    'sheet.png#frame_name' crops a frame using the sheet's sibling .json.
+    The caches belong to the instance: each render makes its own Assets, so a long-running
+    server picks up files changed on disk since the last render."""
 
     def __init__(self, root: Path, short_dir: Path, index_loader=None):
         self.root = root
         self.short_dir = short_dir
         self._index_loader = index_loader
         self._index = None
+        self._images: dict[tuple[str, bool], Image.Image] = {}
+        self._sheets: dict[Path, dict[str, tuple[int, int, int, int]]] = {}
+        self._backgrounds: dict[str, dict] = {}
 
     @property
     def index(self):
@@ -88,7 +92,7 @@ class Assets:
         if not path.is_file():
             return False
         if "#" in full:
-            return full.split("#", 1)[1] in _sheet_index(str(path.with_suffix(".json")))
+            return full.split("#", 1)[1] in self._sheet(path.with_suffix(".json"))
         return True
 
     def anim_refs(self, anim) -> list[str]:
@@ -103,32 +107,35 @@ class Assets:
         return refs[int(t * anim.fps) % len(refs)]
 
     def img(self, ref: str, flip: bool = False) -> Image.Image:
+        key = (ref, flip)
+        if key not in self._images:
+            self._images[key] = self._load(ref, flip)
+        return self._images[key]
+
+    def background(self, name: str) -> dict:
+        """assets/backgrounds/<name>.json: fill color, scroll speed (px/s) and layers."""
+        if name not in self._backgrounds:
+            path = self.root / "assets" / "backgrounds" / f"{name}.json"
+            self._backgrounds[name] = json.loads(path.read_text(encoding="utf-8"))
+        return self._backgrounds[name]
+
+    def _sheet(self, path: Path) -> dict[str, tuple[int, int, int, int]]:
+        if path not in self._sheets:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self._sheets[path] = {f["frame"]: (f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"]) for f in data["frames"]}
+        return self._sheets[path]
+
+    def _load(self, ref: str, flip: bool) -> Image.Image:
         full = self.expand(ref)
-        return _load(str(self.resolve(full)), full.split("#", 1)[1] if "#" in full else "", flip)
-
-
-@lru_cache(maxsize=None)
-def _sheet_index(json_path: str) -> dict[str, tuple[int, int, int, int]]:
-    data = json.loads(Path(json_path).read_text(encoding="utf-8"))
-    return {f["frame"]: (f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"]) for f in data["frames"]}
-
-
-@lru_cache(maxsize=None)
-def _load(path: str, frame: str, flip: bool) -> Image.Image:
-    im = Image.open(path).convert("RGBA")
-    if frame:
-        box = _sheet_index(str(Path(path).with_suffix(".json"))).get(frame)
-        if box is None:
-            raise KeyError(f"Frame '{frame}' not in {Path(path).with_suffix('.json').name}")
-        im = im.crop(box)
-    return ImageOps.mirror(im) if flip else im
-
-
-@lru_cache(maxsize=None)
-def background_spec(root: str, name: str) -> dict:
-    """assets/backgrounds/<name>.json: fill color, scroll speed (px/s) and layers."""
-    path = Path(root) / "assets" / "backgrounds" / f"{name}.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+        path = self.resolve(full)
+        im = Image.open(path).convert("RGBA")
+        if "#" in full:
+            frame, sheet = full.split("#", 1)[1], path.with_suffix(".json")
+            box = self._sheet(sheet).get(frame)
+            if box is None:
+                raise KeyError(f"Frame '{frame}' not in {sheet.name}")
+            im = im.crop(box)
+        return ImageOps.mirror(im) if flip else im
 
 
 def draw_background(canvas: Image.Image, assets: Assets, spec: dict, t: float) -> None:
