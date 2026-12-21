@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from kpstudio import audio, encode, gitops, golden, post, vault, watermark
+from kpstudio import audio, encode, gitops, golden, hook, post, vault, watermark
 from kpstudio.config import Project
 from kpstudio.render import contact_sheet, render_frames
 from kpstudio.schema import Scene, load_scene
@@ -69,12 +69,15 @@ def check(project: Project, ref: str) -> tuple[Scene, Report]:
 
 def frames(project: Project, ref: str) -> Report:
     """Validate, render native frames and the contact sheet. The fast loop while animating."""
-    return _frames(project, ref)[1]
+    return _frames(project, ref, hook_check="warn")[1]
 
 
-def _frames(project: Project, ref: str) -> tuple[Scene, Report]:
+def _frames(project: Project, ref: str, hook_check: str = "") -> tuple[Scene, Report]:
+    """hook_check: 'warn' reports the hook verdict, 'block' also stops on a fail, '' skips it."""
     scene, report = check(project, ref)
     if not report.ok:
+        return scene, report
+    if hook_check and not hook.gate(project, scene, report, block=hook_check == "block"):
         return scene, report
     paths = Paths.of(project, scene)
     t0 = time.perf_counter()
@@ -126,12 +129,12 @@ def record(project: Project, scene: Scene, report: Report, golden_state: str, co
     if not commit or not project.settings.get("git", {}).get("commit", True):
         return
     folder = scene.folder
-    tracked = [folder / n for n in ("scene.json", "effects.py", "golden.json", "art")] + ([note] if note else [])
+    tracked = [folder / n for n in ("scene.json", "effects.py", "golden.json", hook.HOOK_FILE, "art")] + ([note] if note else [])
     report.add(gitops.commit_paths(project.root, tracked, f"render: {scene.series}/{scene.id}"))
 
 
-def make(project: Project, ref: str, commit: bool = True) -> Report:
-    scene, report = _frames(project, ref)
+def make(project: Project, ref: str, commit: bool = True, skip_hook: bool = False) -> Report:
+    scene, report = _frames(project, ref, hook_check="" if skip_hook else "block")
     if not report.ok:
         return report
     paths = Paths.of(project, scene)

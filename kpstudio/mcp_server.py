@@ -8,7 +8,7 @@ from typing import Callable
 
 from mcp.server.mcpserver import Image, MCPServer
 
-from kpstudio import art, audio, make, shorts, sprites
+from kpstudio import art, audio, hook, make, shorts, sprites
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project
@@ -59,6 +59,12 @@ def new_short(short: str) -> str:
 
 
 @server.tool(structured_output=False)
+def check_hook(short: str) -> str:
+    """Haiku checks the note's hook line (frame 1) against the hook rules. Works before scene.json exists."""
+    return run(hook.check_hook, short)
+
+
+@server.tool(structured_output=False)
 def list_sprites(query: str = "") -> str:
     """Sprite and anim names (with sizes) matching query, for scene.json 'sprite' and 'anim'."""
     return run(lambda p, q: make.Report(lines=sprites.load(p.root, p.settings).search(q)), query)
@@ -83,9 +89,10 @@ def render_frames(short: str, contact_sheet: bool = False) -> str | list:
 
 
 @server.tool(structured_output=False)
-def make_short(short: str, commit: bool = True, contact_sheet: bool = False) -> str | list:
-    """Frames, mix, loudness, MP4, GIF, export, post.md (if missing), render log and git commit."""
-    return with_sheet(run(make.make, short, commit), short, contact_sheet)
+def make_short(short: str, commit: bool = True, contact_sheet: bool = False, skip_hook: bool = False) -> str | list:
+    """Frames, mix, loudness, MP4, GIF, export, post.md (if missing), render log and git commit.
+    A failed hook check stops it before rendering; skip_hook=true overrides, only when the owner says so."""
+    return with_sheet(run(make.make, short, commit, skip_hook), short, contact_sheet)
 
 
 @server.tool(structured_output=False)

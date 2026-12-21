@@ -10,17 +10,17 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 
 | Path | Holds |
 | --- | --- |
-| `kpstudio/` | config, schema, validate, draw (helpers, assets, backgrounds), render (frames, effects, camera, contact sheet), sprites (auto index), text (pixel-font captions), audio (mix, loudness, library), synth (music presets, sfx), encode (ffmpeg, swap), watermark (channel name and MP4 owner tags, added while encoding), golden, vault (note fields, render log), gitops, make (pipeline), shorts (vault list, show, scaffold), post (Haiku post.md), art (pixel-art cleanup, runs) and art_modal (Modal GPU app), mcp_server, cli, web (FastAPI page: app, templates, static) |
+| `kpstudio/` | config, schema, validate, draw (helpers, assets, backgrounds), render (frames, effects, camera, contact sheet), sprites (auto index), text (pixel-font captions), audio (mix, loudness, library), synth (music presets, sfx), encode (ffmpeg, swap), watermark (channel name and MP4 owner tags, added while encoding), golden, vault (note fields, render log), gitops, make (pipeline), shorts (vault list, show, scaffold), post (Haiku post.md), hook (Haiku check of the note's frame 1 line), art (pixel-art cleanup, runs) and art_modal (Modal GPU app), mcp_server, cli, web (FastAPI page: app, templates, static) |
 | `docs/backlog.md` | Ideas noted but not scheduled; read before adding features |
 | `docs/art.md` | Modal setup, models, licenses and costs for `kpstudio art` |
-| `tests/` | Validator tests, the Sabit golden-frame test, one MCP and one web smoke test, art with a fake GPU |
+| `tests/` | Validator tests, the Sabit golden-frame test, one MCP and one web smoke test, hook check with a fake Haiku, art with a fake GPU |
 | `.venv/` | Python 3.12 with Pillow, numpy, fastapi, uvicorn, jinja2, mcp, pytest; modal (optional `[art]` extra) |
 
 ## Commands
 
 - Setup: `python -m venv .venv` then `.venv\Scripts\python -m pip install -e ".[dev,art]"`; `modal setup` once for art
 - Tests: `.venv\Scripts\python -m pytest -q`
-- CLI, run inside the content repo: `kpstudio shorts`, `kpstudio show|new|validate|frames|make|post|golden <NN-slug>`, `kpstudio status <NN-slug> <idea|scripted|animated|posted>`, `kpstudio sprites [query]`, `kpstudio sounds [query]`, `kpstudio art "<prompt>" [--count --seed --grid --scene --model]`, `kpstudio pixelize <raw.png>`. `make --no-commit` skips git.
+- CLI, run inside the content repo: `kpstudio shorts`, `kpstudio show|new|hook|validate|frames|make|post|golden <NN-slug>`, `kpstudio status <NN-slug> <idea|scripted|animated|posted>`, `kpstudio sprites [query]`, `kpstudio sounds [query]`, `kpstudio art "<prompt>" [--count --seed --grid --scene --model]`, `kpstudio pixelize <raw.png>`. `make --no-commit` skips git, `--skip-hook` ignores a failed hook check.
 - MCP: `kpstudio mcp` (stdio), registered in the content repo's `.mcp.json`; tools mirror the CLI and return the same text.
 - Art: runs land in `[art] out` (default `art-out/`, not in git); nothing is written to `assets/`. Tests never call Modal (fake generator).
 - Web: `kpstudio web [--port N] [--open]` serves 127.0.0.1 only (port from `[web] port`, default 8765); `/art` has the New art form. Buttons call the same functions and show the same text; one action at a time; non-local Host or cross-site Origin gets 403. `.claude/launch.json` runs it against the content repo for the browser preview.
@@ -34,6 +34,7 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 - The app edits only vault frontmatter (status, series, number, slug, posted_youtube, posted_tiktok) and the `## Render log` section. Edit frontmatter line by line; never re-dump YAML.
 - Git: commit only the paths the app wrote (`git add <paths>`), never `-A`.
 - `post.md` is written by Haiku through `claude -p --model haiku`, run lean from a temp folder (`--tools "" --strict-mcp-config --setting-sources ""`, no slash commands, no session). `make` writes it only if missing; `post` rewrites it. Tests never call it (`[post] enabled = false`).
+- Hook check: `[hook] mode` is off, warn or block (default off). `frames` only warns; `make` stops on a fail in block mode. The verdict is kept in the short's `hook.json` until the hook line or rules change; shorts with `golden.json` are skipped; a missing Haiku never blocks.
 - Tools return short text, never images, except the contact sheet when asked.
 - Never post, upload, or sign in to YouTube or TikTok.
 

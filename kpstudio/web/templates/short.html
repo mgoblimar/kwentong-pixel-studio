@@ -29,12 +29,14 @@
 
   <section class="info">
     <div class="actions">
+      <button data-action="hook">Check hook</button>
       {% if d.scene %}
         <button data-action="validate">Validate</button>
         <button data-action="frames">Frames</button>
         <span class="group">
           <button data-action="make">Make</button>
           <label title="Commit the short's sources and note after make"><input type="checkbox" name="commit"{% if commit %} checked{% endif %}> commit</label>
+          <label title="Render even if the hook check fails"><input type="checkbox" name="skip_hook"> skip hook</label>
         </span>
         <button data-action="post">Write post</button>
         <button data-action="golden" data-confirm="Store this output as the short's golden.json?">Save golden</button>

@@ -13,7 +13,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from kpstudio import gitops, vault
+from kpstudio import gitops, hook, vault
 from kpstudio.config import Project, ProjectError
 from kpstudio.make import Report, check, rel
 from kpstudio.schema import load_scene
@@ -211,5 +211,5 @@ def new_short(project: Project, ref: str, commit: bool = True) -> Report:
                            "next: fill actors, background, text and audio, then validate_scene"])
     report.lines += checked.lines
     if commit and project.settings.get("git", {}).get("commit", True):
-        report.add(gitops.commit_paths(project.root, [s.scene, s.note], f"feat: scaffold {s.ref}"))
+        report.add(gitops.commit_paths(project.root, [s.scene, s.note, s.folder / hook.HOOK_FILE], f"feat: scaffold {s.ref}"))
     return report

@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import __version__, art, make, shorts
+from kpstudio import __version__, art, hook, make, shorts
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
@@ -55,7 +55,9 @@ ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
     "new": lambda p, ref, form: shorts.new_short(p, ref),
     "validate": lambda p, ref, form: make.check(p, ref)[1],
     "frames": lambda p, ref, form: make.frames(p, ref),
-    "make": lambda p, ref, form: make.make(p, ref, commit=form.get("commit") == "on"),
+    "make": lambda p, ref, form: make.make(p, ref, commit=form.get("commit") == "on",
+                                         skip_hook=form.get("skip_hook") == "on"),
+    "hook": lambda p, ref, form: hook.check_hook(p, ref),
     "post": lambda p, ref, form: make.write_post(p, ref),
     "golden": lambda p, ref, form: make.save_golden(p, ref),
     "status": set_status,

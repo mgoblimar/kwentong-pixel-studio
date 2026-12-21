@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from kpstudio import __version__, art, audio, make, shorts, sprites
+from kpstudio import __version__, art, audio, hook, make, shorts, sprites
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
@@ -26,6 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--series", default="")
     for name, help_text in (("show", "one short: note, scene.json, exports, last render"),
                             ("new", "scaffold scene.json from the vault note"),
+                            ("hook", "check the note's hook line against the hook rules (Haiku)"),
                             ("post", "rewrite post.md with Haiku"),
                             ("validate", "check scene.json without rendering"),
                             ("frames", "validate, render native frames and the contact sheet"),
@@ -34,6 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     cmd = sub.add_parser("make", help="frames, mix, loudness, MP4, GIF, export, render log, git commit")
     cmd.add_argument("short")
     cmd.add_argument("--no-commit", action="store_true", help="skip the git commit")
+    cmd.add_argument("--skip-hook", action="store_true", help="render even if the hook check fails")
     cmd = sub.add_parser("status", help="set the short's status in its vault note")
     cmd.add_argument("short")
     cmd.add_argument("value", choices=make.vault.STATUSES)
@@ -67,6 +69,8 @@ def dispatch(project, args) -> make.Report:
         return shorts.get_short(project, args.short)
     if args.command == "new":
         return shorts.new_short(project, args.short)
+    if args.command == "hook":
+        return hook.check_hook(project, args.short)
     if args.command == "post":
         return make.write_post(project, args.short)
     if args.command == "validate":
@@ -76,7 +80,7 @@ def dispatch(project, args) -> make.Report:
     if args.command == "golden":
         return make.save_golden(project, args.short)
     if args.command == "make":
-        return make.make(project, args.short, commit=not args.no_commit)
+        return make.make(project, args.short, commit=not args.no_commit, skip_hook=args.skip_hook)
     if args.command == "status":
         return make.set_status(project, args.short, args.value)
     if args.command == "art":

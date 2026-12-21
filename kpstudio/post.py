@@ -59,12 +59,12 @@ def build_prompt(scene: Scene, note_text: str, cfg: dict) -> str:
     return "\n".join(lines)
 
 
-def run_claude(prompt: str, cfg: dict) -> str:
+def run_claude(prompt: str, cfg: dict, system: str = SYSTEM) -> str:
     exe = shutil.which("claude")
     if not exe:
         raise RuntimeError("claude CLI not found on PATH")
     cmd = [exe, "-p", "--model", cfg["model"], "--tools", "", "--strict-mcp-config", "--setting-sources", "",
-           "--disable-slash-commands", "--no-session-persistence", "--system-prompt", SYSTEM]
+           "--disable-slash-commands", "--no-session-persistence", "--system-prompt", system]
     with tempfile.TemporaryDirectory(prefix="kpstudio-post-") as cwd:
         done = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
                               cwd=cwd, timeout=float(cfg["timeout_s"]))
