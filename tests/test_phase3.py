@@ -3,7 +3,7 @@
 import asyncio
 import json
 
-from kpstudio import post, shorts
+from kpstudio import make, post, shorts
 from kpstudio.config import Project, load_project
 from kpstudio.schema import load_scene
 from kpstudio.validate import validate_scene
@@ -37,6 +37,15 @@ def test_list_resolve_and_scaffold(project):
     assert "slug: 02-lost-in-the-mall\r\n" in raw and "number: 2\r\n" in raw and "series: Demo\r\n" in raw
     assert not shorts.new_short(project, "02-lost-in-the-mall", commit=False).ok      # never overwrites
     assert "3 shots, 12.5s" in shorts.get_short(project, "demo/02-lost-in-the-mall").text()
+
+
+def test_status_is_set_before_scaffold(project):
+    note = add_note(project.root)
+    report = make.set_status(project, "02-lost-in-the-mall", "scripted")   # no scene.json yet
+    assert report.ok, report.text()
+    assert shorts.new_short(project, "02-lost-in-the-mall", commit=False).ok
+    raw = note.read_bytes().decode()
+    assert "status: scripted\r\n" in raw and raw.count("slug:") == 1
 
 
 def test_post_uses_runner_and_falls_back(project, make_short):

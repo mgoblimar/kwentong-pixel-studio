@@ -155,15 +155,16 @@ def write_post(project: Project, ref: str) -> Report:
 
 
 def set_status(project: Project, ref: str, status: str) -> Report:
-    scene = load_scene(project.short_dir(ref) / "scene.json")
+    """Works from the note alone: 'scripted' is set before new_short writes scene.json."""
+    from kpstudio import shorts   # shorts imports this module
+    short = shorts.resolve(project, ref)
     report = Report()
     try:
-        note = vault.find_note(project, scene)
-        changed = vault.set_fields(note, {"status": status, "slug": scene.id})
+        changed = vault.set_fields(short.note, {"status": status, "slug": short.slug})
     except vault.VaultError as exc:
         return report.fail(f"vault: {exc}")
-    report.add(f"{rel(project, note)}: status {status}" + ("" if "status" in changed else " (unchanged)"))
-    report.add(gitops.commit_paths(project.root, [note], f"docs: {scene.id} status {status}"))
+    report.add(f"{rel(project, short.note)}: status {status}" + ("" if "status" in changed else " (unchanged)"))
+    report.add(gitops.commit_paths(project.root, [short.note], f"docs: {short.slug} status {status}"))
     return report
 
 
