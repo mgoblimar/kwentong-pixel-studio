@@ -20,7 +20,7 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 
 - Setup: `python -m venv .venv` then `.venv\Scripts\python -m pip install -e ".[dev,art]"`; `modal setup` once for art
 - Tests: `.venv\Scripts\python -m pytest -q`
-- CLI, run inside the content repo: `kpstudio shorts`, `kpstudio show|new|hook|validate|frames|make|post|golden <NN-slug>`, `kpstudio status <NN-slug> <idea|scripted|animated|posted>`, `kpstudio sprites [query]`, `kpstudio sounds [query]`, `kpstudio art "<prompt>" [--count --seed --grid --scene --model]`, `kpstudio pixelize <raw.png>`. `make --no-commit` skips git, `--skip-hook` ignores a failed hook check.
+- CLI, run inside the content repo: `kpstudio shorts`, `kpstudio show|new|hook|validate|frames|make|post|golden <NN-slug>`, `kpstudio status <NN-slug> <idea|scripted|animated|posted>`, `kpstudio sprites [query]`, `kpstudio sounds [query]`, `kpstudio art "<prompt>" [--count --seed --grid --scene --model]`, `kpstudio art-batch <file.toml> [--dry-run]`, `kpstudio pixelize <raw.png>`. `make --no-commit` skips git, `--skip-hook` ignores a failed hook check.
 - MCP: `kpstudio mcp` (stdio), registered in the content repo's `.mcp.json`; tools mirror the CLI and return the same text.
 - Art: runs land in `[art] out` (default `art-out/`, not in git); nothing is written to `assets/`. Tests never call Modal (fake generator).
 - Web: `kpstudio web [--port N] [--open]` serves 127.0.0.1 only (port from `[web] port`, default 8765); `/art` has the New art form. Buttons call the same functions and show the same text; one action at a time; non-local Host or cross-site Origin gets 403. `.claude/launch.json` runs it against the content repo for the browser preview.

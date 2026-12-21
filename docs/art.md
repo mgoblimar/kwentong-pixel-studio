@@ -32,6 +32,22 @@ A run folder `art-out/<date>-<slug>/` holds `seedN_raw.png` (what the model made
 
 `pixelize` redoes the cleanup for free: `--no-clean` keeps single-pixel details like eye shines, `--bg-tol 60` removes more background.
 
+## Batch: many prompts, one Modal run
+
+`kpstudio art-batch <file.toml>` (MCP `gen_art_batch`, or the web page's Art tab) takes prompts for any number of shorts. The model loads once, so only the first prompt waits for it: in a test on 2026-12-21 the first prompt took 49 s and the next two 2 s each.
+
+```toml
+# shorts/tikbalang/art-06-10.toml; an optional model = "klein" goes above the first table
+[[art]]
+short = "06-bayad-po"      # short and name make the run folder's name
+name = "interior"
+prompt = "inside of an empty jeepney, ..."
+scene = true               # the rest is optional: count, seed, grid, scene, raw_prompt
+count = 4
+```
+
+The file must be inside the content project. It is checked in full before the GPU starts; `--dry-run` does only that. Raw images are saved as each prompt finishes, so a failure keeps the earlier ones and names what is missing. For a long batch use the CLI, since an MCP client may time out.
+
 ## Models, licenses, cost
 
 - **FLUX.2 [klein] 4B** and **Limbicnation/pixel-art-lora**: Apache 2.0, fine for a monetized channel. 4 steps per image.

@@ -174,6 +174,11 @@ def create_app(root: Path) -> FastAPI:
     async def art_new(request: Request):
         return await run_action(request, "new art", new_art)
 
+    @app.post("/art/batch")
+    async def art_batch(request: Request):
+        return await run_action(request, "art batch", lambda p, form: art.gen_batch(
+            p, form.get("batch", ""), form.get("dry_run") == "on"))
+
     return app
 
 

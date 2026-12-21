@@ -123,5 +123,13 @@ def gen_art(prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: b
     return run(art.gen_art, prompt, count, seed, grid, scene, model)
 
 
+@server.tool(structured_output=False)
+def gen_art_batch(file: str, dry_run: bool = False) -> str:
+    """Many gen_art prompts, for several shorts, in one Modal run (the model loads once). file: a .toml
+    in the project with [[art]] tables: short, name, prompt, count, grid, scene, seed. dry_run=true
+    checks it for free. For a long batch run `kpstudio art-batch` in the background instead."""
+    return run(art.gen_batch, file, dry_run)
+
+
 def main() -> None:
     server.run("stdio")

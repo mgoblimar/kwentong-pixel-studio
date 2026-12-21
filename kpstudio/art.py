@@ -16,10 +16,11 @@ import io
 import random
 import re
 import time
+import tomllib
 from collections import Counter, deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 from PIL import Image
 
@@ -61,6 +62,8 @@ PALETTE = [tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) for h in ENDESGA32]
 
 # (prompt, seeds, model, gpu, volume) -> raw PNG bytes, one per seed
 Generator = Callable[[str, list[int], str, str, str], list[bytes]]
+# ([(prompt, seeds)], model, gpu, volume) -> the same per job, in order
+BatchGenerator = Callable[[list[tuple[str, list[int]]], str, str, str], Iterator[list[bytes]]]
 
 
 class ArtError(Exception):
@@ -210,7 +213,7 @@ def check_options(count: int, grid: int, scale: int, model: str) -> None:
         raise ArtError("scale must be 1 to 32")
 
 
-def modal_generate(prompt: str, seeds: list[int], model: str, gpu: str, volume: str) -> list[bytes]:
+def modal_generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str, volume: str) -> Iterator[list[bytes]]:
     try:
         from kpstudio import art_modal
     except ImportError as exc:
@@ -218,11 +221,15 @@ def modal_generate(prompt: str, seeds: list[int], model: str, gpu: str, volume: 
     import modal.exception
 
     try:
-        return art_modal.generate(prompt, seeds, model, gpu, volume)
+        yield from art_modal.generate_many(jobs, model, gpu, volume)
     except modal.exception.AuthError as exc:
         raise ArtError("Modal is not signed in: run `modal setup` once") from exc
     except modal.exception.Error as exc:
         raise ArtError(f"Modal: {type(exc).__name__}: {exc}") from exc
+
+
+def modal_generate(prompt: str, seeds: list[int], model: str, gpu: str, volume: str) -> list[bytes]:
+    return list(modal_generate_many([(prompt, seeds)], model, gpu, volume))[0]
 
 
 def save_set(raw: Image.Image, folder: Path, stem: str, grid: int, scale: int, scene: bool,
@@ -233,37 +240,141 @@ def save_set(raw: Image.Image, folder: Path, stem: str, grid: int, scale: int, s
     return folder / f"{stem}_{grid}px.png", art
 
 
-def gen_art(project, prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: bool = False,
-            model: str = "", raw_prompt: bool = False, generate: Generator | None = None):
-    """Make `count` images on Modal, clean each one up and save the run folder."""
-    from kpstudio.make import Report, rel
+@dataclass(frozen=True)
+class Job:
+    """One prompt with its options checked and its seeds chosen."""
+    label: str      # names the run folder
+    prompt: str     # as sent to the model
+    seeds: list[int]
+    grid: int
+    scale: int
+    scene: bool
+    model: str
 
-    cfg = settings(project)
+
+def plan(cfg: dict, prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: bool = False,
+         model: str = "", raw_prompt: bool = False, label: str = "") -> Job:
     prompt = " ".join(prompt.split())
     if not prompt:
         raise ArtError("prompt is empty")
     count, grid, scale, model = int(count or cfg["count"]), int(grid or cfg["grid"]), int(cfg["scale"]), model or cfg["model"]
     check_options(count, grid, scale, model)
     first = seed if seed >= 0 else random.randint(0, 2**31 - 1)
-    seeds = [first + i for i in range(count)]
     full = prompt if raw_prompt else MODELS[model]["scene" if scene else "sprite"].format(p=prompt)
+    return Job(label or slug(prompt)[:40] or "art", full, [first + i for i in range(count)], grid, scale, scene, model)
 
-    started = time.time()
-    pngs = (generate or modal_generate)(full, seeds, model, cfg["gpu"], cfg["volume"])
-    took = time.time() - started
 
-    slug = re.sub(r"[^a-z0-9]+", "-", prompt.lower()).strip("-")[:40] or "art"
-    run = out_dir(project) / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}"
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def save_raws(project, job: Job, pngs: list[bytes]) -> Path:
+    """The run folder with prompt.txt and the raw images; quick, so it can run while the GPU waits."""
+    run = out_dir(project) / f"{time.strftime('%Y%m%d-%H%M%S')}-{job.label}"
     run.mkdir(parents=True, exist_ok=True)
-    (run / "prompt.txt").write_text(
-        f"model: {model}\nseeds: {seeds}\ngrid: {grid}\nscene: {scene}\nprompt: {full}\n", encoding="utf-8")
-    report = Report(lines=[f"{model} on {cfg['gpu']}: {len(pngs)} image(s) in {took:.0f}s", f"prompt: {full}"])
-    for s, png in zip(seeds, pngs):
-        raw = Image.open(io.BytesIO(png))
-        raw.save(run / f"seed{s}_raw.png")
-        path, art = save_set(raw, run, f"seed{s}", grid, scale, scene)
+    (run / "prompt.txt").write_text(f"model: {job.model}\nseeds: {job.seeds}\ngrid: {job.grid}\nscene: {job.scene}\n"
+                                    f"prompt: {job.prompt}\n", encoding="utf-8")
+    for s, png in zip(job.seeds, pngs):
+        Image.open(io.BytesIO(png)).save(run / f"seed{s}_raw.png")
+    return run
+
+
+def clean_run(project, job: Job, run: Path, report) -> None:
+    from kpstudio.make import rel
+    for s in job.seeds:
+        path, art = save_set(Image.open(run / f"seed{s}_raw.png"), run, f"seed{s}", job.grid, job.scale, job.scene)
         report.add(f"seed {s}: {rel(project, path)} ({art.width}x{art.height})")
+
+
+def gen_art(project, prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: bool = False,
+            model: str = "", raw_prompt: bool = False, generate: Generator | None = None):
+    """Make `count` images on Modal, clean each one up and save the run folder."""
+    from kpstudio.make import Report, rel
+
+    cfg = settings(project)
+    job = plan(cfg, prompt, count, seed, grid, scene, model, raw_prompt)
+    started = time.time()
+    pngs = (generate or modal_generate)(job.prompt, job.seeds, job.model, cfg["gpu"], cfg["volume"])
+    report = Report(lines=[f"{job.model} on {cfg['gpu']}: {len(pngs)} image(s) in {time.time() - started:.0f}s",
+                           f"prompt: {job.prompt}"])
+    run = save_raws(project, job, pngs)
+    clean_run(project, job, run, report)
     report.add(f"saved to {rel(project, run)}; copy a keeper into assets/ by hand")
+    return report
+
+
+# ---------- batches ----------
+
+BATCH_KEYS = {"short": str, "name": str, "prompt": str, "count": int, "seed": int, "grid": int,
+              "scene": bool, "raw_prompt": bool}
+
+
+def load_batch(project, file: str | Path) -> list[Job]:
+    """A TOML file in the project: optional `model`, then one [[art]] table per prompt. Everything
+    is checked here, before a GPU starts."""
+    path = (project.root / file).resolve()
+    if not str(file).strip() or path.suffix != ".toml" or not path.is_relative_to(project.root.resolve()):
+        raise ArtError("the batch must be a .toml file inside the project")
+    if not path.is_file():
+        raise ArtError(f"no batch file at {file}")
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise ArtError(f"{path.name} is not valid TOML: {exc}") from exc
+    rows = data.get("art")
+    if set(data) - {"model", "art"} or not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
+        raise ArtError(f"{path.name} needs [[art]] tables, and only 'model' above them")
+    cfg, jobs = settings(project), []
+    for n, row in enumerate(rows, 1):
+        where = f"[[art]] {n} ({row.get('name', '?')})"
+        bad = [k for k, v in row.items() if k not in BATCH_KEYS or type(v) is not BATCH_KEYS[k]]
+        if bad:
+            raise ArtError(f"{where}: unknown key or wrong type: {', '.join(bad)}")
+        label = slug(f"{row.get('short', '')} {row.get('name', '')}")
+        if not slug(row.get("short", "")) or not slug(row.get("name", "")):
+            raise ArtError(f"{where}: short and name are required")
+        if label in [j.label for j in jobs]:
+            raise ArtError(f"{where}: '{label}' is used twice")
+        options = {k: v for k, v in row.items() if k not in ("short", "name", "prompt")}
+        try:
+            jobs.append(plan(cfg, row.get("prompt", ""), model=data.get("model", ""), label=label, **options))
+        except ArtError as exc:
+            raise ArtError(f"{where}: {exc}") from exc
+    return jobs
+
+
+def gen_batch(project, file: str | Path, dry_run: bool = False, generate: BatchGenerator | None = None):
+    """Many prompts, for any number of shorts, in one Modal app so the model loads once. Raw images
+    are saved as each prompt finishes; the cleanup waits until the GPU is released."""
+    from kpstudio.make import Report, rel
+
+    cfg, jobs = settings(project), load_batch(project, file)
+    images, model = sum(len(j.seeds) for j in jobs), jobs[0].model
+    if dry_run:
+        return Report(lines=[f"{len(jobs)} prompt(s), {images} image(s), {model} on {cfg['gpu']}; nothing generated",
+                             *[f"{j.label}: {len(j.seeds)} x {j.grid}px{' scene' if j.scene else ''} - {j.prompt}" for j in jobs]])
+    done: list[tuple[Job, Path, float]] = []
+    report, error = Report(), None
+    started = last = time.time()
+    results = (generate or modal_generate_many)([(j.prompt, j.seeds) for j in jobs], model, cfg["gpu"], cfg["volume"])
+    try:
+        for job, pngs in zip(jobs, results):
+            done.append((job, save_raws(project, job, pngs), time.time() - last))
+            last = time.time()
+    except ArtError as exc:
+        error = exc
+    finally:
+        if hasattr(results, "close"):
+            results.close()   # stops the Modal app before the cleanup
+    report.add(f"{model} on {cfg['gpu']}: {len(done)} of {len(jobs)} prompt(s), "
+               f"{sum(len(j.seeds) for j, _, _ in done)} image(s) in {time.time() - started:.0f}s")
+    for job, run, took in done:
+        clean_run(project, job, run, Report())
+        report.add(f"{job.label}: {len(job.seeds)} image(s) in {took:.0f}s, {rel(project, run)}")
+    if error:
+        left = ", ".join(j.label for j in jobs[len(done):])
+        return report.fail(f"stopped: {error}. Not made: {left}")
+    report.add("copy keepers into assets/ or a short's art/ by hand")
     return report
 
 
@@ -292,7 +403,7 @@ class Run:
     previews: list[str]   # file names of the upscaled previews
 
 
-def runs(project, limit: int = 12) -> list[Run]:
+def runs(project, limit: int = 24) -> list[Run]:
     """Newest art runs first, for the web page."""
     root = out_dir(project)
     if not root.is_dir():

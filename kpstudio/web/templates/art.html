@@ -20,6 +20,11 @@
     <label title="Backgrounds: keep the background, no crop"><input type="checkbox" name="scene"> scene</label>
     <button data-action="new" data-confirm="Run on a Modal GPU? It uses Modal credits.">New art</button>
   </div>
+  <div class="actions art-form">
+    <input name="batch" class="prompt" placeholder="shorts/tikbalang/art-06-10.toml" aria-label="Batch file">
+    <label title="Check the file and list the prompts, no GPU"><input type="checkbox" name="dry_run" checked> dry run</label>
+    <button data-action="batch" data-confirm="Run this batch? Without dry run it uses Modal credits.">Art batch</button>
+  </div>
   <pre class="output" hidden></pre>
 </div>
 

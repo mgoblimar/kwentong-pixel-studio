@@ -50,6 +50,64 @@ def test_gen_art_writes_a_run_and_checks_options(project):
         art.gen_art(project, "   ", generate=fake_gpu)
 
 
+BATCH = """[[art]]
+short = "06-bayad-po"
+name = "interior"
+prompt = "jeepney interior"
+scene = true
+count = 1
+[[art]]
+short = "08-unli-rice"
+name = "plate"
+prompt = "plate of rice"
+count = 2
+seed = 5
+grid = 16
+"""
+
+
+def test_batch_runs_every_prompt_once_and_keeps_partial_work(project):
+    file = project.root / "batch.toml"
+    file.write_text(BATCH)
+    calls = []
+
+    def many(jobs, model, gpu, volume):
+        calls.append(jobs)
+        for _, seeds in jobs:
+            yield [raw_png() for _ in seeds]
+
+    dry = art.gen_batch(project, "batch.toml", dry_run=True, generate=many)
+    assert "2 prompt(s), 3 image(s)" in dry.text() and not calls and not (project.root / "art-out").exists()
+
+    report = art.gen_batch(project, "batch.toml", generate=many)
+    assert report.ok and len(calls) == 1 and calls[0][1][1] == [5, 6]
+    names = {p.name.split("-", 2)[2]: p for p in (project.root / "art-out").iterdir()}
+    assert set(names) == {"06-bayad-po-interior", "08-unli-rice-plate"}
+    assert (names["08-unli-rice-plate"] / "seed6_16px_x8.png").is_file()
+
+    def breaks(jobs, model, gpu, volume):
+        yield [raw_png()]
+        raise art.ArtError("Modal: gone")
+
+    report = art.gen_batch(project, "batch.toml", generate=breaks)
+    assert not report.ok and "1 of 2 prompt(s)" in report.text() and "Not made: 08-unli-rice-plate" in report.text()
+
+
+def test_batch_file_is_checked_before_the_gpu(project):
+    def never(*args):
+        raise AssertionError("generated")
+
+    file = project.root / "batch.toml"
+    for text in ("", "nope", BATCH.replace("prompt =", "promt =", 1), BATCH.replace("count = 1", "count = 9"),
+                 BATCH.replace('name = "plate"', ""), BATCH + BATCH, 'model = "nope"\n' + BATCH):
+        file.write_text(text)
+        with pytest.raises(art.ArtError):
+            art.gen_batch(project, "batch.toml", generate=never)
+    for path in ("missing.toml", "../outside.toml", "kpstudio.txt", ""):
+        with pytest.raises(art.ArtError):
+            art.gen_batch(project, path, generate=never)
+
+
 def test_web_art_page(project, monkeypatch):
     monkeypatch.setattr(art, "modal_generate", fake_gpu)
     client = TestClient(create_app(project.root), base_url="http://127.0.0.1:8765")

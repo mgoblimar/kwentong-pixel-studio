@@ -49,6 +49,9 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--scene", action="store_true", help="backgrounds: keep the background, no crop")
     cmd.add_argument("--model", choices=list(art.MODELS), help="default: [art] model")
     cmd.add_argument("--raw-prompt", action="store_true", help="send the prompt as is, no template")
+    cmd = sub.add_parser("art-batch", help="many prompts for many shorts in one Modal run, from a .toml file")
+    cmd.add_argument("file", help="path in the project, see docs/art.md")
+    cmd.add_argument("--dry-run", action="store_true", help="check the file and list the prompts, no GPU")
     cmd = sub.add_parser("pixelize", help="redo the cleanup of a raw image (no GPU), next to it")
     cmd.add_argument("image", type=Path)
     cmd.add_argument("--grid", type=int, default=0)
@@ -85,6 +88,8 @@ def dispatch(project, args) -> make.Report:
         return make.set_status(project, args.short, args.value)
     if args.command == "art":
         return art.gen_art(project, args.prompt, args.count, args.seed, args.grid, args.scene, args.model or "", args.raw_prompt)
+    if args.command == "art-batch":
+        return art.gen_batch(project, args.file, args.dry_run)
     if args.command == "pixelize":
         return art.pixelize_file(project, args.image, args.grid, args.scene, not args.no_clean, args.bg_tol)
     if args.command == "sprites":

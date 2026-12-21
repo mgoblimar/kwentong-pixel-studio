@@ -78,11 +78,14 @@ class PixelArt:
         return out
 
 
-def generate(prompt: str, seeds: list[int], model: str, gpu: str, volume: str,
-             size: int = 0, steps: int = 0) -> list[bytes]:
-    """Run one ephemeral app: start (or reuse) a GPU container, return raw PNG bytes.
+def generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str, volume: str,
+                  size: int = 0, steps: int = 0):
+    """Run one ephemeral app and yield raw PNG bytes per (prompt, seeds) job, in order. Calls go
+    one after another, so they share one warm container and the model loads once.
     Prints nothing, so it is safe inside the MCP server's stdio."""
     weights = modal.Volume.from_name(volume, create_if_missing=True)
     cls = PixelArt.with_options(gpu=gpu, volumes={CACHE: weights})
     with app.run():
-        return cls(model=model, volume=volume).generate.remote(prompt, seeds, size, steps)
+        worker = cls(model=model, volume=volume)
+        for prompt, seeds in jobs:
+            yield worker.generate.remote(prompt, seeds, size, steps)
