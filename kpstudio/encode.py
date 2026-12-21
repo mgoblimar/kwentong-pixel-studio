@@ -23,21 +23,35 @@ def ffmpeg(*args: str) -> None:
         raise EncodeError(f"ffmpeg failed: {result.stderr.strip()[-800:]}")
 
 
-def encode_mp4(frames_dir: Path, audio: Path, out: Path, fps: int, size: tuple[int, int]) -> Path:
+def still(overlay: Path | None, fps: int) -> list[str]:
+    """Input arguments that repeat the image for every frame. A single image would vanish
+    after a shot with another canvas size, because ffmpeg then rebuilds the filters."""
+    return ["-loop", "1", "-framerate", str(fps), "-i", str(overlay)] if overlay else []
+
+
+def encode_mp4(frames_dir: Path, audio: Path, out: Path, fps: int, size: tuple[int, int],
+               overlay: Path | None = None, tags: dict[str, str] | None = None) -> Path:
     """Frames may change size between shots; the scale filter re-initialises on each change
-    and upscales nearest-neighbor, so every shot lands on the same output size."""
+    and upscales nearest-neighbor, so every shot lands on the same output size.
+    overlay is a transparent PNG of that size (the watermark)."""
     w, h = size
-    ffmpeg("-framerate", str(fps), "-i", str(frames_dir / "%04d.png"), "-i", str(audio),
-           "-vf", f"scale={w}:{h}:flags=neighbor,format=yuv420p",
+    mark = still(overlay, fps)
+    chain = f"[0:v]scale={w}:{h}:flags=neighbor" + ("[v];[v][2:v]overlay=0:0:shortest=1" if overlay else "") + ",format=yuv420p[out]"
+    meta = [arg for key, value in (tags or {}).items() for arg in ("-metadata", f"{key}={value}")]
+    ffmpeg("-framerate", str(fps), "-i", str(frames_dir / "%04d.png"), "-i", str(audio), *mark,
+           "-filter_complex", chain, "-map", "[out]", "-map", "1:a", *meta,
            "-c:v", "libx264", "-preset", "slow", "-crf", "16",
            "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out))
     return out
 
 
-def encode_gif(frames_dir: Path, out: Path, fps: int, gif_fps: int, size: tuple[int, int]) -> Path:
+def encode_gif(frames_dir: Path, out: Path, fps: int, gif_fps: int, size: tuple[int, int],
+               overlay: Path | None = None) -> Path:
     w, h = size
-    ffmpeg("-framerate", str(fps), "-i", str(frames_dir / "%04d.png"),
-           "-vf", f"fps={gif_fps},scale={w}:{h}:flags=neighbor,split[a][b];"
+    mark = still(overlay, fps)
+    stamp = f"[v];[1:v]scale={w}:{h}:flags=neighbor[m];[v][m]overlay=0:0:shortest=1" if overlay else ""
+    ffmpeg("-framerate", str(fps), "-i", str(frames_dir / "%04d.png"), *mark,
+           "-filter_complex", f"[0:v]fps={gif_fps},scale={w}:{h}:flags=neighbor{stamp},split[a][b];"
                   "[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none",
            "-loop", "0", str(out))
     return out

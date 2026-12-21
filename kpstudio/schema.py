@@ -77,6 +77,7 @@ class Scene:
     audio: dict
     params: dict
     source: Path
+    watermark: dict | bool | None = None       # overrides [watermark]; False = off
 
     @property
     def folder(self) -> Path:
@@ -164,4 +165,5 @@ def _scene(raw: dict, path: Path) -> Scene:
         audio=raw.get("audio", {}),
         params=raw.get("params", {}),
         source=path.resolve(),
+        watermark=raw.get("watermark"),
     )

@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from kpstudio import audio, encode, gitops, golden, post, vault
+from kpstudio import audio, encode, gitops, golden, post, vault, watermark
 from kpstudio.config import Project
 from kpstudio.render import contact_sheet, render_frames
 from kpstudio.schema import Scene, load_scene
@@ -96,9 +96,13 @@ def encode_all(project: Project, scene: Scene, paths: Paths, report: Report) -> 
         report.add(f"loudness {before:.1f} -> {after:.1f} LUFS")
     paths.work.mkdir(parents=True, exist_ok=True)
     mp4, gif = paths.work / f"{scene.id}.mp4", paths.work / f"{scene.id}_preview.gif"
-    encode.encode_mp4(paths.frames, track, mp4, scene.canvas.fps, scene.canvas.output)
+    opts = watermark.options(project, scene)
+    mark = watermark.write_overlay(opts, scene.canvas.output, paths.work / "watermark.png")
+    encode.encode_mp4(paths.frames, track, mp4, scene.canvas.fps, scene.canvas.output, mark, watermark.tags(opts))
     gw = project.gif["width"]
-    encode.encode_gif(paths.frames, gif, scene.canvas.fps, project.gif["fps"], (gw, gw * scene.canvas.h // scene.canvas.w))
+    encode.encode_gif(paths.frames, gif, scene.canvas.fps, project.gif["fps"], (gw, gw * scene.canvas.h // scene.canvas.w), mark)
+    if mark:
+        report.add(f"watermark: {opts['text']} at {opts['x']:g}, {opts['y']:g}")
     report.add(f"audio + MP4 + GIF in {time.perf_counter() - t0:.1f}s")
     locked = [f.name for f in (mp4, gif) if not encode.swap_into(f, paths.exports / f.name)]
     if locked:
