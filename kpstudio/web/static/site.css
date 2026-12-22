@@ -60,3 +60,5 @@ ul.plain { list-style: none; padding-left: 0; margin: 6px 0; }
 .run p { margin: 12px 0 8px; }
 .previews { display: flex; flex-wrap: wrap; gap: 8px; }
 .previews img { width: 160px; height: 160px; object-fit: contain; background: #0e0d13 repeating-conic-gradient(#1a1824 0% 25%, transparent 0% 50%) 0 0 / 16px 16px; border-radius: 6px; display: block; }
+.pair { display: flex; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.pair a { text-align: center; text-decoration: none; font-size: 12px; }

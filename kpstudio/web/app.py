@@ -48,7 +48,8 @@ def number(form: dict, key: str, default: int) -> int:
 
 def new_art(project: Project, form: dict) -> make.Report:
     return art.gen_art(project, form.get("prompt", ""), number(form, "count", 0), number(form, "seed", -1),
-                       number(form, "grid", 0), form.get("scene") == "on", form.get("model", ""))
+                       number(form, "grid", 0), form.get("scene") == "on", form.get("model", ""),
+                       strength=number(form, "strength", 0), lock_scene=form.get("lock_scene") == "on")
 
 
 ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {

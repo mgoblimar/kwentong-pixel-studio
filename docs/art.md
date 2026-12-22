@@ -19,30 +19,43 @@ kpstudio art "jeepney on a manila street at night" --scene --grid 64
 kpstudio pixelize art-out\<run>\seed7_raw.png --grid 64 --no-clean
 ```
 
-A run folder `art-out/<date>-<slug>/` holds `seedN_raw.png` (what the model made), `seedN_<grid>px.png` (the sprite, transparent background), `seedN_<grid>px_x<scale>.png` (preview) and `prompt.txt` (model, seeds, prompt, to remake a good one). Copy a keeper into `assets/` or a short's `art/` by hand.
+A run folder `art-out/<date>-<slug>/` holds `seedN_raw.png` (what the model made), `seedN_<width>px.png` (the sprite, transparent background), `seedN_<width>px_x<scale>.png` (preview) and `prompt.txt` (model, seeds, prompt, to remake a good one). Copy a keeper into `assets/` or a short's `art/` by hand.
 
 | Option | What it does |
 | --- | --- |
 | `--count` | images per run, 1 to 8 |
 | `--seed` | repeat a result; seeds go N, N+1, ... |
-| `--grid` | sprite width in pixels (default `[art] grid`, 48) |
+| `--grid` | sprite width in pixels (default `[art] grid`, 48; `kwentong` keeps its own pixels, so leave it out) |
 | `--scene` | backgrounds: keep the background, no crop |
-| `--model` | `klein-plain` (default), `klein` (with pixel LoRA), `sdxl` |
+| `--model` | `kwentong` (the channel's trained style), `klein-plain` (default), `klein` (with pixel LoRA), `sdxl` |
+| `--strength` | percent of a trained style, 10 to 150 (default 100); not for `klein-plain` |
+| `--lock-scene` | lock a scene to the palette too; leave it off for night scenes, where greys shift |
 | `--raw-prompt` | send the prompt as is, no "pixel art sprite, ..." template |
 
 `pixelize` redoes the cleanup for free: `--no-clean` keeps single-pixel details like eye shines, `--bg-tol 60` removes more background.
+
+## Cleanup
+
+`[art] cleanup` in the content repo's `kpstudio.toml`:
+
+- `"proper"`: the proper-pixel-art package (MIT, in the `[art]` extra) samples one colour per drawn pixel. Props lose their background, are cropped and locked to the `[art] palette` file; scenes keep their colours unless `--lock-scene`. `--no-clean` has no effect, since lone pixels are always kept.
+- `"classic"` (default): the built-in Pillow cleanup in the Endesga 32 palette.
+
+## Kwentong style
+
+`kwentong` is FLUX.2 klein 4B with a LoRA trained on 2026-12-22 on 30 frames of shorts 01 to 11 (version "light", 2000 steps). It draws at 1024 px on an 8 px grid, so a scene comes out about 128 px wide. The file is `lora/kwentong-v1.safetensors` in the `[art] volume`; to replace it, upload a new one with `modal volume put`. Training, comparison and dataset scripts are in the content repo's `tools/` (`build_lora_dataset.py`, `train_lora_modal.py`, `compare_lora_modal.py`). With `--raw-prompt`, start the prompt with `kwpx, pixel art,`.
 
 ## Batch: many prompts, one Modal run
 
 `kpstudio art-batch <file.toml>` (MCP `gen_art_batch`, or the web page's Art tab) takes prompts for any number of shorts. The model loads once, so only the first prompt waits for it: in a test on 2026-12-21 the first prompt took 49 s and the next two 2 s each.
 
 ```toml
-# shorts/tikbalang/art-06-10.toml; an optional model = "klein" goes above the first table
+# shorts/tikbalang/art-06-10.toml; optional model = "kwentong" and strength = 80 go above the first table
 [[art]]
 short = "06-bayad-po"      # short and name make the run folder's name
 name = "interior"
 prompt = "inside of an empty jeepney, ..."
-scene = true               # the rest is optional: count, seed, grid, scene, raw_prompt
+scene = true               # the rest is optional: count, seed, grid, scene, raw_prompt, lock_scene
 count = 4
 ```
 

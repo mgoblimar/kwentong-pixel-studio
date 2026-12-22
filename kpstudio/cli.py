@@ -45,10 +45,12 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("prompt")
     cmd.add_argument("--count", type=int, default=0, help="images, 1 to 8 (default: [art] count)")
     cmd.add_argument("--seed", type=int, default=-1, help="first seed; the rest follow (default: random)")
-    cmd.add_argument("--grid", type=int, default=0, help="width in pixels (default: [art] grid)")
+    cmd.add_argument("--grid", type=int, default=0, help="width in pixels (default: [art] grid, or kwentong's own pixels)")
     cmd.add_argument("--scene", action="store_true", help="backgrounds: keep the background, no crop")
     cmd.add_argument("--model", choices=list(art.MODELS), help="default: [art] model")
     cmd.add_argument("--raw-prompt", action="store_true", help="send the prompt as is, no template")
+    cmd.add_argument("--strength", type=int, default=0, help="percent of a trained style, 10 to 150 (default: 100)")
+    cmd.add_argument("--lock-scene", action="store_true", help="lock a scene to the palette too; props always are")
     cmd = sub.add_parser("art-batch", help="many prompts for many shorts in one Modal run, from a .toml file")
     cmd.add_argument("file", help="path in the project, see docs/art.md")
     cmd.add_argument("--dry-run", action="store_true", help="check the file and list the prompts, no GPU")
@@ -58,6 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--scene", action="store_true", help="keep the background, no crop")
     cmd.add_argument("--no-clean", action="store_true", help="keep lone pixels")
     cmd.add_argument("--bg-tol", type=int, default=40, help="how close a colour must be to count as background")
+    cmd.add_argument("--lock-scene", action="store_true", help="lock a scene to the palette too; props always are")
     sub.add_parser("mcp", help="run the MCP server on stdio")
     cmd = sub.add_parser("web", help="serve the local web page on 127.0.0.1")
     cmd.add_argument("--port", type=int, help="default: [web] port in kpstudio.toml, else 8765")
@@ -87,11 +90,12 @@ def dispatch(project, args) -> make.Report:
     if args.command == "status":
         return make.set_status(project, args.short, args.value)
     if args.command == "art":
-        return art.gen_art(project, args.prompt, args.count, args.seed, args.grid, args.scene, args.model or "", args.raw_prompt)
+        return art.gen_art(project, args.prompt, args.count, args.seed, args.grid, args.scene, args.model or "", args.raw_prompt,
+                           args.strength, args.lock_scene)
     if args.command == "art-batch":
         return art.gen_batch(project, args.file, args.dry_run)
     if args.command == "pixelize":
-        return art.pixelize_file(project, args.image, args.grid, args.scene, not args.no_clean, args.bg_tol)
+        return art.pixelize_file(project, args.image, args.grid, args.scene, not args.no_clean, args.bg_tol, args.lock_scene)
     if args.command == "sprites":
         return make.Report(lines=sprites.load(project.root, project.settings).search(args.query))
     return make.Report(lines=audio.library(project.root, args.query))

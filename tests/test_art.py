@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from kpstudio import art
+from kpstudio.config import load_project
 from kpstudio.web.app import create_app
 
 
@@ -19,7 +20,7 @@ def raw_png(size: int = 128) -> bytes:
     return buf.getvalue()
 
 
-def fake_gpu(prompt, seeds, model, gpu, volume):
+def fake_gpu(prompt, seeds, model, gpu, volume, strength):
     return [raw_png() for _ in seeds]
 
 
@@ -50,6 +51,61 @@ def test_gen_art_writes_a_run_and_checks_options(project):
         art.gen_art(project, "   ", generate=fake_gpu)
 
 
+def grid_png(cell: int = 8, cells: int = 128) -> bytes:
+    """A sprite drawn on a real pixel grid, off-palette red with one lone white pixel, on white."""
+    img = Image.new("RGB", (cells, cells), (255, 255, 255))
+    img.paste((220, 60, 70), (40, 30, 90, 110))
+    img.paste((20, 20, 30), (40, 30, 90, 32))
+    img.putpixel((60, 60), (255, 255, 255))
+    buf = io.BytesIO()
+    img.resize((cells * cell,) * 2, Image.Resampling.NEAREST).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_kwentong_style_keeps_its_own_pixels_and_locks_props(project):
+    pytest.importorskip("proper_pixel_art")
+    toml = project.root / "kpstudio.toml"
+    base = toml.read_text()
+    (project.root / "pal.hex").write_text("ffffff\ne43b44\n181425\n")
+    toml.write_text(base + '[art]\ncleanup = "proper"\npalette = "pal.hex"\n')
+    p = load_project(project.root)
+    sent = []
+
+    def gpu(prompt, seeds, model, gpu, volume, strength):
+        sent.append((prompt, model, strength))
+        return [grid_png() for _ in seeds]
+
+    art.gen_art(p, "a red box", count=1, seed=1, model="kwentong", strength=80, generate=gpu)
+    assert sent == [("kwpx, pixel art, a red box, centered, plain white background", "kwentong", 80)]
+    run = next((p.root / "art-out").iterdir())
+    sprite = Image.open(run / "seed1_50px.png")
+    assert sprite.size == (50, 80) and sprite.getpixel((20, 30)) == (255, 255, 255, 255)   # lone pixel kept
+    assert {c[:3] for _, c in sprite.getcolors()} == {(255, 255, 255), (228, 59, 68), (24, 20, 37)}
+
+    art.pixelize_file(p, run / "seed1_raw.png", scene=True)          # model comes from prompt.txt; scene not locked
+    assert (220, 60, 70, 255) in {c for _, c in Image.open(run / "seed1_128px.png").getcolors()}
+    art.pixelize_file(p, run / "seed1_raw.png", scene=True, lock_scene=True)
+    assert (228, 59, 68, 255) in {c for _, c in Image.open(run / "seed1_128px.png").getcolors()}
+    art.pixelize_file(p, run / "seed1_raw.png", grid=25)             # a chosen width still works
+    assert (run / "seed1_25px.png").is_file()
+
+    rice = Image.new("RGBA", (256, 256), (255, 255, 255, 0))         # white object, already cut out: must stay whole
+    rice.paste((255, 255, 255, 255), (64, 64, 192, 192))
+    assert art.proper_pixelize(rice, grid=16).getcolors() == [(256, (255, 255, 255, 255))]
+    specks = Image.open(io.BytesIO(grid_png())).convert("RGB")
+    specks.paste((90, 90, 90), (8, 8, 24, 24))                       # leftover background, not the object
+    assert art.object_width(art.remove_background(specks)) == 50 * 8
+
+    for bad in ({"model": "klein-plain", "strength": 80}, {"model": "kwentong", "strength": 500}):
+        with pytest.raises(art.ArtError):
+            art.gen_art(p, "x", generate=gpu, **bad)
+    for line in ('cleanup = "nope"', 'cleanup = "proper"\npalette = "missing.hex"'):
+        toml.write_text(base + f"[art]\n{line}\n")
+        with pytest.raises(art.ArtError):
+            art.gen_art(load_project(project.root), "x", generate=gpu)
+    assert len(sent) == 1                                            # bad options never reach the GPU
+
+
 BATCH = """[[art]]
 short = "06-bayad-po"
 name = "interior"
@@ -71,7 +127,7 @@ def test_batch_runs_every_prompt_once_and_keeps_partial_work(project):
     file.write_text(BATCH)
     calls = []
 
-    def many(jobs, model, gpu, volume):
+    def many(jobs, model, gpu, volume, strength):
         calls.append(jobs)
         for _, seeds in jobs:
             yield [raw_png() for _ in seeds]
@@ -85,7 +141,7 @@ def test_batch_runs_every_prompt_once_and_keeps_partial_work(project):
     assert set(names) == {"06-bayad-po-interior", "08-unli-rice-plate"}
     assert (names["08-unli-rice-plate"] / "seed6_16px_x8.png").is_file()
 
-    def breaks(jobs, model, gpu, volume):
+    def breaks(jobs, model, gpu, volume, strength):
         yield [raw_png()]
         raise art.ArtError("Modal: gone")
 
@@ -118,7 +174,7 @@ def test_web_art_page(project, monkeypatch):
     page = client.get("/art").text
     run = next((project.root / "art-out").iterdir()).name
     preview = next(name for name in (project.root / "art-out" / run).iterdir() if name.name.endswith("_x8.png")).name
-    assert f"/art/media/{run}/{preview}" in page
+    assert f"/art/media/{run}/{preview}" in page and "_raw.png" in page and "Kwentong style" in page
     assert client.get(f"/art/media/{run}/{preview}").status_code == 200
     assert client.get(f"/art/media/{run}/..%2Fprompt.txt").status_code == 404
     assert client.get(f"/art/media/..%2F..%2Fkpstudio.toml/x.png").status_code == 404

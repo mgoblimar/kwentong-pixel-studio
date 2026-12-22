@@ -3,15 +3,18 @@ real pixel art (flat background removed, cropped, snapped to a small grid in the
 Endesga 32 palette, lone pixels cleared, whole-number preview).
 
 Runs land in [art] out (default art-out/) as <date>-<slug>/ with seedN_raw.png,
-seedN_<grid>px.png, seedN_<grid>px_x<scale>.png and prompt.txt. Nothing goes into
+seedN_<width>px.png, seedN_<width>px_x<scale>.png and prompt.txt. Nothing goes into
 assets/: pick a result and copy it there by hand.
 
 The GPU half (kpstudio.art_modal) needs the optional `modal` package and a one-time
-`modal setup`. The cleanup needs only Pillow, so `pixelize` redoes it for free.
+`modal setup`. The cleanup runs locally, so `pixelize` redoes it for free. Two kinds, set by
+[art] cleanup: "classic" (above, Pillow only) and "proper" (the proper-pixel-art package finds
+the pixel grid, then props are locked to the [art] palette file; scenes only with lock_scene).
 """
 
 from __future__ import annotations
 
+import importlib.util
 import io
 import random
 import re
@@ -22,10 +25,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterator
 
+import numpy as np
 from PIL import Image
 
-# Prompt templates per model; also read by the GPU side (kpstudio.art_modal).
+# Prompt templates per model; also read by the GPU side (kpstudio.art_modal). A lora starting with
+# /cache is a file in the [art] volume. pixel: the size in image pixels of one drawn pixel, when the
+# model keeps to a grid; the "proper" cleanup then uses it instead of a chosen sprite width.
 MODELS = {
+    "kwentong": dict(      # the channel's own style, trained on shorts 01-11 (docs/art.md)
+        base="black-forest-labs/FLUX.2-klein-4B",
+        lora="/cache/lora/kwentong-v1.safetensors",
+        steps=4, guidance=1.0, size=1024, lora_scale=1.0, pixel=8,
+        sprite="kwpx, pixel art, {p}, centered, plain white background",
+        scene="kwpx, pixel art, {p}",
+    ),
     "klein": dict(
         base="black-forest-labs/FLUX.2-klein-4B",
         lora="Limbicnation/pixel-art-lora",
@@ -50,7 +63,7 @@ MODELS = {
 }
 
 DEFAULTS = {"out": "art-out", "model": "klein-plain", "count": 2, "grid": 48, "scale": 8,
-            "gpu": "L4", "volume": "kwentong-pixel-weights"}
+            "gpu": "L4", "volume": "kwentong-pixel-weights", "cleanup": "classic", "palette": ""}
 
 ENDESGA32 = [
     "be4a2f", "d77643", "ead4aa", "e4a672", "b86f50", "733e39", "3e2731", "a22633",
@@ -60,10 +73,10 @@ ENDESGA32 = [
 ]
 PALETTE = [tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) for h in ENDESGA32]
 
-# (prompt, seeds, model, gpu, volume) -> raw PNG bytes, one per seed
-Generator = Callable[[str, list[int], str, str, str], list[bytes]]
-# ([(prompt, seeds)], model, gpu, volume) -> the same per job, in order
-BatchGenerator = Callable[[list[tuple[str, list[int]]], str, str, str], Iterator[list[bytes]]]
+# (prompt, seeds, model, gpu, volume, strength) -> raw PNG bytes, one per seed
+Generator = Callable[[str, list[int], str, str, str, int], list[bytes]]
+# ([(prompt, seeds)], model, gpu, volume, strength) -> the same per job, in order
+BatchGenerator = Callable[[list[tuple[str, list[int]]], str, str, str, int], Iterator[list[bytes]]]
 
 
 class ArtError(Exception):
@@ -192,6 +205,71 @@ def pixelize(img: Image.Image, grid: int = 48, remove_bg: bool = True, crop: boo
     return despeckle(art) if clean else art
 
 
+# ---------- the "proper" cleanup ----------
+
+def oklab(rgb, hue: float = 2.0) -> np.ndarray:
+    """OKLab, where distance is close to what the eye sees; hue counts double so teal stays teal."""
+    c = np.asarray(rgb, float) / 255
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    lms = np.cbrt(c @ np.array([[.4122214708, .2119034982, .0883024619],
+                                [.5363325363, .6806995451, .2817188376],
+                                [.0514459929, .1073969566, .6299787005]]))
+    return lms @ np.array([[.2104542553, 1.9779984951, .0259040371],
+                           [.7936177850, -2.4285922050, .7827717662],
+                           [-.0040720468, .4505937099, -.8086757660]]) * (1, hue, hue)
+
+
+def lock_palette(img: Image.Image, palette) -> Image.Image:
+    """Every visible pixel becomes its nearest palette colour."""
+    a = np.asarray(img.convert("RGBA"))
+    colours, inverse = np.unique(a[..., :3].reshape(-1, 3), axis=0, return_inverse=True)
+    pal, pal_lab = np.asarray(palette, np.uint8), oklab(palette)
+    near = np.concatenate([((oklab(part)[:, None] - pal_lab[None]) ** 2).sum(-1).argmin(1)
+                           for part in np.array_split(colours, max(1, len(colours) // 4096))])
+    out = a.copy()
+    out[..., :3] = pal[near][inverse.reshape(-1)].reshape(a.shape[:2] + (3,))
+    out[out[..., 3] == 0] = 0
+    return Image.fromarray(out)
+
+
+def load_palette(project) -> list[tuple[int, ...]]:
+    """The [art] palette file, one RRGGBB per line; Endesga 32 when none is set."""
+    name = settings(project)["palette"]
+    if not name:
+        return PALETTE
+    try:
+        colours = [tuple(bytes.fromhex(line.lstrip("#"))) for line in (project.root / name).read_text(encoding="utf-8").split()]
+    except (OSError, ValueError) as exc:
+        raise ArtError(f"[art] palette: cannot read {name}: {exc}") from exc
+    if not colours or any(len(c) != 3 for c in colours):
+        raise ArtError(f"[art] palette: {name} needs one RRGGBB colour per line")
+    return colours
+
+
+def object_width(cut: Image.Image) -> int:
+    """Width of the object on a cut-out image; near-empty columns are leftover background specks."""
+    alpha = np.asarray(cut.getchannel("A")) >= 128
+    columns = np.flatnonzero(alpha.sum(0) > cut.height * 0.04)
+    return int(columns[-1] - columns[0] + 1) if len(columns) else cut.width
+
+
+def proper_pixelize(img: Image.Image, grid: int = 0, scene: bool = False, palette=PALETTE, lock_scene: bool = False,
+                    bg_tol: int = 40, pixel: int = 0) -> Image.Image:
+    """One output pixel per drawn pixel. Its size in the raw image is `grid` sprite pixels across the
+    object (or the whole scene) when grid is set, else the model's own `pixel` size."""
+    from proper_pixel_art import PixelateConfig, pixelate
+
+    img = img.convert("RGB") if scene else img.convert("RGBA")
+    if not scene and img.getchannel("A").getextrema()[0] == 255:   # not cut out yet
+        img = remove_background(img, bg_tol)
+    if grid:
+        pixel = max(1, round((img.width if scene else object_width(img)) / grid))
+    art = pixelate(img, PixelateConfig.from_dict({"pixel_width": pixel})).image.convert("RGBA")
+    if not scene:
+        art = art.crop(art.getchannel("A").getbbox())
+    return art if scene and not lock_scene else lock_palette(art, palette)
+
+
 # ---------- settings and runs ----------
 
 def settings(project) -> dict:
@@ -202,18 +280,39 @@ def out_dir(project) -> Path:
     return project.root / settings(project)["out"]
 
 
-def check_options(count: int, grid: int, scale: int, model: str) -> None:
+def check_cleanup(project) -> None:
+    """Fail on a bad [art] cleanup or palette before a GPU starts."""
+    kind = settings(project)["cleanup"]
+    if kind not in ("classic", "proper"):
+        raise ArtError('[art] cleanup must be "classic" or "proper"')
+    if kind == "proper":
+        load_palette(project)
+        if importlib.util.find_spec("proper_pixel_art") is None:
+            raise ArtError('proper-pixel-art is not installed: run .venv\\Scripts\\python -m pip install -e ".[art]"')
+
+
+def default_grid(cfg: dict, model: str) -> int:
+    """0 means the model's own pixel size, which only the "proper" cleanup can use."""
+    return 0 if cfg["cleanup"] == "proper" and MODELS.get(model, {}).get("pixel") else int(cfg["grid"])
+
+
+def check_options(count: int, grid: int, scale: int, model: str, strength: int = 0) -> None:
     if model not in MODELS:
         raise ArtError(f"model must be one of {', '.join(MODELS)}")
+    if strength and not MODELS[model]["lora"]:
+        raise ArtError(f"{model} has no trained style, so strength does nothing; leave it empty")
+    if strength and not 10 <= strength <= 150:
+        raise ArtError("strength must be 10 to 150 (percent)")
     if not 1 <= count <= 8:
         raise ArtError("count must be 1 to 8")
-    if not 8 <= grid <= 256:
+    if grid and not 8 <= grid <= 256:
         raise ArtError("grid must be 8 to 256")
     if not 1 <= scale <= 32:
         raise ArtError("scale must be 1 to 32")
 
 
-def modal_generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str, volume: str) -> Iterator[list[bytes]]:
+def modal_generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str, volume: str,
+                        strength: int = 0) -> Iterator[list[bytes]]:
     try:
         from kpstudio import art_modal
     except ImportError as exc:
@@ -221,23 +320,28 @@ def modal_generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str,
     import modal.exception
 
     try:
-        yield from art_modal.generate_many(jobs, model, gpu, volume)
+        yield from art_modal.generate_many(jobs, model, gpu, volume, strength)
     except modal.exception.AuthError as exc:
         raise ArtError("Modal is not signed in: run `modal setup` once") from exc
     except modal.exception.Error as exc:
         raise ArtError(f"Modal: {type(exc).__name__}: {exc}") from exc
 
 
-def modal_generate(prompt: str, seeds: list[int], model: str, gpu: str, volume: str) -> list[bytes]:
-    return list(modal_generate_many([(prompt, seeds)], model, gpu, volume))[0]
+def modal_generate(prompt: str, seeds: list[int], model: str, gpu: str, volume: str, strength: int = 0) -> list[bytes]:
+    return list(modal_generate_many([(prompt, seeds)], model, gpu, volume, strength))[0]
 
 
-def save_set(raw: Image.Image, folder: Path, stem: str, grid: int, scale: int, scene: bool,
-             clean: bool = True, bg_tol: int = 40) -> tuple[Path, Image.Image]:
-    art = pixelize(raw, grid=grid, remove_bg=not scene, crop=not scene, bg_tol=bg_tol, clean=clean)
-    art.save(folder / f"{stem}_{grid}px.png")
-    upscale(art, scale).save(folder / f"{stem}_{grid}px_x{scale}.png")
-    return folder / f"{stem}_{grid}px.png", art
+def save_set(project, raw: Image.Image, folder: Path, stem: str, grid: int, scale: int, scene: bool, model: str,
+             lock_scene: bool = False, clean: bool = True, bg_tol: int = 40) -> tuple[Path, Image.Image]:
+    if settings(project)["cleanup"] == "proper":
+        art = proper_pixelize(raw, grid, scene, load_palette(project), lock_scene, bg_tol,
+                              MODELS.get(model, {}).get("pixel", 0))
+    else:
+        art = pixelize(raw, grid=grid, remove_bg=not scene, crop=not scene, bg_tol=bg_tol, clean=clean)
+    path = folder / f"{stem}_{art.width}px.png"
+    art.save(path)
+    upscale(art, scale).save(folder / f"{stem}_{art.width}px_x{scale}.png")
+    return path, art
 
 
 @dataclass(frozen=True)
@@ -246,22 +350,27 @@ class Job:
     label: str      # names the run folder
     prompt: str     # as sent to the model
     seeds: list[int]
-    grid: int
+    grid: int       # 0: the model's own pixel size
     scale: int
     scene: bool
     model: str
+    strength: int = 0           # percent of the trained style; 0: the model's default
+    lock_scene: bool = False
 
 
 def plan(cfg: dict, prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: bool = False,
-         model: str = "", raw_prompt: bool = False, label: str = "") -> Job:
+         model: str = "", raw_prompt: bool = False, label: str = "", strength: int = 0,
+         lock_scene: bool = False) -> Job:
     prompt = " ".join(prompt.split())
     if not prompt:
         raise ArtError("prompt is empty")
-    count, grid, scale, model = int(count or cfg["count"]), int(grid or cfg["grid"]), int(cfg["scale"]), model or cfg["model"]
-    check_options(count, grid, scale, model)
+    model = model or cfg["model"]
+    count, grid, scale = int(count or cfg["count"]), int(grid or default_grid(cfg, model)), int(cfg["scale"])
+    check_options(count, grid, scale, model, strength)
     first = seed if seed >= 0 else random.randint(0, 2**31 - 1)
     full = prompt if raw_prompt else MODELS[model]["scene" if scene else "sprite"].format(p=prompt)
-    return Job(label or slug(prompt)[:40] or "art", full, [first + i for i in range(count)], grid, scale, scene, model)
+    return Job(label or slug(prompt)[:40] or "art", full, [first + i for i in range(count)], grid, scale, scene, model,
+               strength, lock_scene)
 
 
 def slug(text: str) -> str:
@@ -272,7 +381,8 @@ def save_raws(project, job: Job, pngs: list[bytes]) -> Path:
     """The run folder with prompt.txt and the raw images; quick, so it can run while the GPU waits."""
     run = out_dir(project) / f"{time.strftime('%Y%m%d-%H%M%S')}-{job.label}"
     run.mkdir(parents=True, exist_ok=True)
-    (run / "prompt.txt").write_text(f"model: {job.model}\nseeds: {job.seeds}\ngrid: {job.grid}\nscene: {job.scene}\n"
+    (run / "prompt.txt").write_text(f"model: {job.model}\nstrength: {job.strength or 'default'}\nseeds: {job.seeds}\n"
+                                    f"grid: {job.grid or 'own'}\nscene: {job.scene}\n"
                                     f"prompt: {job.prompt}\n", encoding="utf-8")
     for s, png in zip(job.seeds, pngs):
         Image.open(io.BytesIO(png)).save(run / f"seed{s}_raw.png")
@@ -282,19 +392,22 @@ def save_raws(project, job: Job, pngs: list[bytes]) -> Path:
 def clean_run(project, job: Job, run: Path, report) -> None:
     from kpstudio.make import rel
     for s in job.seeds:
-        path, art = save_set(Image.open(run / f"seed{s}_raw.png"), run, f"seed{s}", job.grid, job.scale, job.scene)
+        path, art = save_set(project, Image.open(run / f"seed{s}_raw.png"), run, f"seed{s}", job.grid, job.scale,
+                             job.scene, job.model, job.lock_scene)
         report.add(f"seed {s}: {rel(project, path)} ({art.width}x{art.height})")
 
 
 def gen_art(project, prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: bool = False,
-            model: str = "", raw_prompt: bool = False, generate: Generator | None = None):
+            model: str = "", raw_prompt: bool = False, strength: int = 0, lock_scene: bool = False,
+            generate: Generator | None = None):
     """Make `count` images on Modal, clean each one up and save the run folder."""
     from kpstudio.make import Report, rel
 
     cfg = settings(project)
-    job = plan(cfg, prompt, count, seed, grid, scene, model, raw_prompt)
+    check_cleanup(project)
+    job = plan(cfg, prompt, count, seed, grid, scene, model, raw_prompt, strength=strength, lock_scene=lock_scene)
     started = time.time()
-    pngs = (generate or modal_generate)(job.prompt, job.seeds, job.model, cfg["gpu"], cfg["volume"])
+    pngs = (generate or modal_generate)(job.prompt, job.seeds, job.model, cfg["gpu"], cfg["volume"], job.strength)
     report = Report(lines=[f"{job.model} on {cfg['gpu']}: {len(pngs)} image(s) in {time.time() - started:.0f}s",
                            f"prompt: {job.prompt}"])
     run = save_raws(project, job, pngs)
@@ -306,11 +419,11 @@ def gen_art(project, prompt: str, count: int = 0, seed: int = -1, grid: int = 0,
 # ---------- batches ----------
 
 BATCH_KEYS = {"short": str, "name": str, "prompt": str, "count": int, "seed": int, "grid": int,
-              "scene": bool, "raw_prompt": bool}
+              "scene": bool, "raw_prompt": bool, "lock_scene": bool}
 
 
 def load_batch(project, file: str | Path) -> list[Job]:
-    """A TOML file in the project: optional `model`, then one [[art]] table per prompt. Everything
+    """A TOML file in the project: optional `model` and `strength`, then one [[art]] table per prompt. Everything
     is checked here, before a GPU starts."""
     path = (project.root / file).resolve()
     if not str(file).strip() or path.suffix != ".toml" or not path.is_relative_to(project.root.resolve()):
@@ -322,8 +435,11 @@ def load_batch(project, file: str | Path) -> list[Job]:
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
         raise ArtError(f"{path.name} is not valid TOML: {exc}") from exc
     rows = data.get("art")
-    if set(data) - {"model", "art"} or not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
-        raise ArtError(f"{path.name} needs [[art]] tables, and only 'model' above them")
+    if set(data) - {"model", "strength", "art"} or not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
+        raise ArtError(f"{path.name} needs [[art]] tables, and only 'model' and 'strength' above them")
+    if type(data.get("strength", 0)) is not int or type(data.get("model", "")) is not str:
+        raise ArtError(f"{path.name}: strength must be a whole number and model a name in quotes")
+    check_cleanup(project)
     cfg, jobs = settings(project), []
     for n, row in enumerate(rows, 1):
         where = f"[[art]] {n} ({row.get('name', '?')})"
@@ -337,7 +453,8 @@ def load_batch(project, file: str | Path) -> list[Job]:
             raise ArtError(f"{where}: '{label}' is used twice")
         options = {k: v for k, v in row.items() if k not in ("short", "name", "prompt")}
         try:
-            jobs.append(plan(cfg, row.get("prompt", ""), model=data.get("model", ""), label=label, **options))
+            jobs.append(plan(cfg, row.get("prompt", ""), model=data.get("model", ""), label=label,
+                             strength=data.get("strength", 0), **options))
         except ArtError as exc:
             raise ArtError(f"{where}: {exc}") from exc
     return jobs
@@ -352,11 +469,11 @@ def gen_batch(project, file: str | Path, dry_run: bool = False, generate: BatchG
     images, model = sum(len(j.seeds) for j in jobs), jobs[0].model
     if dry_run:
         return Report(lines=[f"{len(jobs)} prompt(s), {images} image(s), {model} on {cfg['gpu']}; nothing generated",
-                             *[f"{j.label}: {len(j.seeds)} x {j.grid}px{' scene' if j.scene else ''} - {j.prompt}" for j in jobs]])
+                             *[f"{j.label}: {len(j.seeds)} x {j.grid or 'own '}px{' scene' if j.scene else ''} - {j.prompt}" for j in jobs]])
     done: list[tuple[Job, Path, float]] = []
     report, error = Report(), None
     started = last = time.time()
-    results = (generate or modal_generate_many)([(j.prompt, j.seeds) for j in jobs], model, cfg["gpu"], cfg["volume"])
+    results = (generate or modal_generate_many)([(j.prompt, j.seeds) for j in jobs], model, cfg["gpu"], cfg["volume"], jobs[0].strength)
     try:
         for job, pngs in zip(jobs, results):
             done.append((job, save_raws(project, job, pngs), time.time() - last))
@@ -379,7 +496,7 @@ def gen_batch(project, file: str | Path, dry_run: bool = False, generate: BatchG
 
 
 def pixelize_file(project, path: str | Path, grid: int = 0, scene: bool = False, clean: bool = True,
-                  bg_tol: int = 40):
+                  bg_tol: int = 40, lock_scene: bool = False):
     """Redo the cleanup of a raw image (no GPU); writes next to it."""
     from kpstudio.make import Report, rel
 
@@ -389,9 +506,12 @@ def pixelize_file(project, path: str | Path, grid: int = 0, scene: bool = False,
         src = project.root / src
     if not src.is_file():
         raise ArtError(f"no image at {path}")
-    grid, scale = int(grid or cfg["grid"]), int(cfg["scale"])
+    check_cleanup(project)
+    model = run_info(src.parent).get("model", "")
+    grid, scale = int(grid or default_grid(cfg, model)), int(cfg["scale"])
     check_options(1, grid, scale, cfg["model"])
-    out, art = save_set(Image.open(src), src.parent, src.stem.removesuffix("_raw"), grid, scale, scene, clean, bg_tol)
+    out, art = save_set(project, Image.open(src), src.parent, src.stem.removesuffix("_raw"), grid, scale, scene, model,
+                        lock_scene, clean, bg_tol)
     shown = rel(project, out) if out.is_relative_to(project.root) else str(out)
     return Report(lines=[f"{src.name} -> {shown} ({art.width}x{art.height})"])
 
@@ -400,7 +520,15 @@ def pixelize_file(project, path: str | Path, grid: int = 0, scene: bool = False,
 class Run:
     name: str
     prompt: str
-    previews: list[str]   # file names of the upscaled previews
+    model: str
+    pairs: list[tuple[str, list[str]]]   # per seed: the raw image and its upscaled previews
+
+
+def run_info(folder: Path) -> dict[str, str]:
+    """prompt.txt as {"model": ..., "prompt": ...}; empty when there is none."""
+    info = folder / "prompt.txt"
+    lines = info.read_text(encoding="utf-8", errors="replace").splitlines() if info.is_file() else []
+    return dict(line.split(": ", 1) for line in lines if ": " in line)
 
 
 def runs(project, limit: int = 24) -> list[Run]:
@@ -409,12 +537,12 @@ def runs(project, limit: int = 24) -> list[Run]:
     if not root.is_dir():
         return []
     found = []
-    for folder in sorted((p for p in root.iterdir() if p.is_dir()), reverse=True)[:limit]:
-        info = folder / "prompt.txt"
-        text = info.read_text(encoding="utf-8", errors="replace") if info.is_file() else ""
-        prompt = next((line[8:] for line in text.splitlines() if line.startswith("prompt: ")), "")
-        previews = sorted(p.name for p in folder.glob("*_x*.png"))
-        found.append(Run(folder.name, prompt, previews))
+    folders = sorted((p for p in root.iterdir() if p.is_dir() and any(p.glob("*_raw.png"))), reverse=True)
+    for folder in folders[:limit]:
+        info = run_info(folder)
+        pairs = [(raw.name, sorted(p.name for p in folder.glob(f"{raw.stem.removesuffix('_raw')}_*px_x*.png")))
+                 for raw in sorted(folder.glob("*_raw.png"))]
+        found.append(Run(folder.name, info.get("prompt", ""), info.get("model", ""), pairs))
     return found
 
 

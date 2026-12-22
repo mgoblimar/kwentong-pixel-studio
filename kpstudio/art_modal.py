@@ -30,20 +30,22 @@ app = modal.App("kpstudio-art", image=image)
 class PixelArt:
     model: str = modal.parameter(default="klein-plain")
     volume: str = modal.parameter(default=DEFAULT_VOLUME)
+    strength: int = modal.parameter(default=0)   # percent of the LoRA; 0 keeps the model's lora_scale
 
     @modal.enter()
     def load(self):
         import torch
 
         cfg = MODELS[self.model]
-        if self.model.startswith("klein"):
+        scale = self.strength / 100 or cfg["lora_scale"]
+        if "klein" in cfg["base"]:
             from diffusers import Flux2KleinPipeline
 
             pipe = Flux2KleinPipeline.from_pretrained(
                 cfg["base"], torch_dtype=torch.bfloat16, low_cpu_mem_usage=False)
             if cfg["lora"]:
                 pipe.load_lora_weights(cfg["lora"], adapter_name="pixel")
-                pipe.set_adapters(["pixel"], adapter_weights=[cfg["lora_scale"]])
+                pipe.set_adapters(["pixel"], adapter_weights=[scale])
         else:
             from diffusers import AutoencoderKL, LCMScheduler, StableDiffusionXLPipeline
 
@@ -53,7 +55,7 @@ class PixelArt:
             pipe.scheduler = LCMScheduler.from_config(pipe.scheduler.config)
             pipe.load_lora_weights("latent-consistency/lcm-lora-sdxl", adapter_name="lcm")
             pipe.load_lora_weights(cfg["lora"], adapter_name="pixel")
-            pipe.set_adapters(["lcm", "pixel"], adapter_weights=[1.0, cfg["lora_scale"]])
+            pipe.set_adapters(["lcm", "pixel"], adapter_weights=[1.0, scale])
         self.pipe = pipe.to("cuda")
         modal.Volume.from_name(self.volume).commit()   # keep downloaded weights for next time
 
@@ -79,13 +81,13 @@ class PixelArt:
 
 
 def generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str, volume: str,
-                  size: int = 0, steps: int = 0):
+                  strength: int = 0, size: int = 0, steps: int = 0):
     """Run one ephemeral app and yield raw PNG bytes per (prompt, seeds) job, in order. Calls go
     one after another, so they share one warm container and the model loads once.
     Prints nothing, so it is safe inside the MCP server's stdio."""
     weights = modal.Volume.from_name(volume, create_if_missing=True)
     cls = PixelArt.with_options(gpu=gpu, volumes={CACHE: weights})
     with app.run():
-        worker = cls(model=model, volume=volume)
+        worker = cls(model=model, volume=volume, strength=strength)
         for prompt, seeds in jobs:
             yield worker.generate.remote(prompt, seeds, size, steps)

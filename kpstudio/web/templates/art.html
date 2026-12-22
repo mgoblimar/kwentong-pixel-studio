@@ -10,14 +10,16 @@
   <div class="actions art-form">
     <input name="prompt" class="prompt" placeholder="cute chibi shiba inu wearing a salakot" aria-label="Prompt">
     <label>Count <input name="count" type="number" min="1" max="8" value="{{ cfg.count }}"></label>
-    <label>Grid <input name="grid" type="number" min="8" max="256" value="{{ cfg.grid }}"></label>
+    <label>Grid <input name="grid" type="number" min="8" max="256" placeholder="auto" title="Sprite width in pixels. Empty: {{ cfg.grid }}, or the model's own pixels for kwentong"></label>
     <label>Seed <input name="seed" type="number" min="0" placeholder="random"></label>
-    <label>Model
+    <label>Style
       <select name="model">
-        {% for m in models %}<option{% if m == cfg.model %} selected{% endif %}>{{ m }}</option>{% endfor %}
+        {% for m in models %}<option value="{{ m }}"{% if m == cfg.model %} selected{% endif %}>{{ "Kwentong style" if m == "kwentong" else m }}</option>{% endfor %}
       </select>
     </label>
+    <label title="How much of the trained style, in percent. Empty: 100">Strength <input name="strength" type="number" min="10" max="150" step="10" placeholder="100"></label>
     <label title="Backgrounds: keep the background, no crop"><input type="checkbox" name="scene"> scene</label>
+    <label title="Scenes only: also lock the colours to the palette. Leave off for night scenes"><input type="checkbox" name="lock_scene"> lock colours</label>
     <button data-action="new" data-confirm="Run on a Modal GPU? It uses Modal credits.">New art</button>
   </div>
   <div class="actions art-form">
@@ -31,12 +33,19 @@
 <h2>Recent runs</h2>
 {% for r in runs %}
   <section class="run">
-    <p><b>{{ r.name }}</b><br><span class="muted">{{ r.prompt }}</span></p>
+    <p><b>{{ r.name }}</b><br><span class="muted">{{ r.model }}{% if r.model %} · {% endif %}{{ r.prompt }}</span></p>
     <div class="previews">
-      {% for f in r.previews %}
-        <a href="/art/media/{{ r.name }}/{{ f }}" target="_blank" title="{{ f }}">
-          <img class="pixel" src="/art/media/{{ r.name }}/{{ f }}" alt="{{ f }}" loading="lazy">
-        </a>
+      {% for raw, cleaned in r.pairs %}
+        <div class="pair">
+          <a href="/art/media/{{ r.name }}/{{ raw }}" target="_blank" title="{{ raw }}">
+            <img src="/art/media/{{ r.name }}/{{ raw }}" alt="{{ raw }}" loading="lazy"><span class="muted">raw</span>
+          </a>
+          {% for f in cleaned %}
+          <a href="/art/media/{{ r.name }}/{{ f }}" target="_blank" title="{{ f }}">
+            <img class="pixel" src="/art/media/{{ r.name }}/{{ f }}" alt="{{ f }}" loading="lazy"><span class="muted">cleaned</span>
+          </a>
+          {% endfor %}
+        </div>
       {% endfor %}
     </div>
   </section>

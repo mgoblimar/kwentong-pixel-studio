@@ -117,16 +117,19 @@ def save_golden(short: str) -> str:
 
 @server.tool(structured_output=False)
 def gen_art(prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: bool = False,
-            model: str = "") -> str:
+            model: str = "", strength: int = 0, lock_scene: bool = False) -> str:
     """New pixel art on a Modal GPU (costs credits; ~1 min warm, longer cold), cleaned up into
-    [art] out/<run>/. scene=true keeps the background. Returns paths; copy a keeper into assets/."""
-    return run(art.gen_art, prompt, count, seed, grid, scene, model)
+    [art] out/<run>/. scene=true keeps the background. model="kwentong" is the channel's own trained style (leave grid out);
+    strength is its percent, 10-150. lock_scene=true locks a scene to the palette too (not for night).
+    Returns paths; copy a keeper into assets/."""
+    return run(art.gen_art, prompt, count, seed, grid, scene, model, False, strength, lock_scene)
 
 
 @server.tool(structured_output=False)
 def gen_art_batch(file: str, dry_run: bool = False) -> str:
     """Many gen_art prompts, for several shorts, in one Modal run (the model loads once). file: a .toml
-    in the project with [[art]] tables: short, name, prompt, count, grid, scene, seed. dry_run=true
+    in the project with [[art]] tables: short, name, prompt, count, grid, scene, seed, lock_scene;
+    optional model and strength above them. dry_run=true
     checks it for free. For a long batch run `kpstudio art-batch` in the background instead."""
     return run(art.gen_batch, file, dry_run)
 
