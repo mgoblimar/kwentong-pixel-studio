@@ -1,0 +1,174 @@
+// Art tab: review marks on the tiles, and the large view (?open=<run>/<image> in the URL).
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const box = $("viewer"), NAMES = { keep: "Kept", fix: "Marked fix later", reject: "Rejected", "": "Mark removed" };
+  const params = () => new URLSearchParams(location.search);
+  let items = [], at = -1, raw = false, zoom = 0, opened = "";     // zoom 0: fit
+
+  const read = () => (items = JSON.parse($("items").textContent));
+  const current = () => items[at];
+  const tile = (id) => document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`);
+  const file = (it, name) => `/art/media/${encodeURIComponent(it.run)}/${encodeURIComponent(name)}`;
+
+  function matches(mark) {
+    const review = params().get("review") || "";
+    return review === "" ? mark !== "reject" : review === "none" ? !mark : mark === review;
+  }
+
+  // ---------- marks ----------
+  async function setMark(it, mark, quiet = false) {
+    const old = it.mark, form = new FormData();
+    form.set("run", it.run); form.set("image", it.image); form.set("mark", mark);
+    let data;
+    try {
+      data = await (await fetch("/art/mark", { method: "POST", body: form })).json();
+    } catch {
+      data = { ok: false, text: "The studio did not answer. Is `kpstudio web` still running?" };
+    }
+    if (!data.ok) {
+      say("Mark not saved. " + data.text, true);
+      return false;
+    }
+    it.mark = mark;
+    count(old, -1);
+    count(mark, 1);
+    paintTile(it);
+    if (!quiet) say(`${NAMES[mark]}: ${it.label}, seed ${it.seed}`, false, () => { setMark(it, old, true); $("toast").hidden = true; });
+    return true;
+  }
+  function count(mark, by) {
+    const add = (key) => { const el = document.querySelector(`[data-count="${key}"]`); if (el) el.textContent = +el.textContent + by; };
+    add(mark || "none");
+    if (mark !== "reject") add("");
+  }
+  function say(text, bad = false, undo = null) {
+    if (box.open) $("v-status").textContent = text;               // the toast sits under the dialog
+    else kp.toast(text, "", bad ? "bad" : "good", { undo, brief: !bad });
+  }
+  function paintTile(it) {
+    const el = tile(it.id);
+    if (!el) return;
+    el.className = "tile " + it.mark;
+    paintMarks(el, it.mark);
+    el.hidden = !matches(it.mark);
+    const run = el.closest(".run");
+    run.hidden = !run.querySelector(".tile:not([hidden])");
+  }
+  const paintMarks = (el, mark) => el.querySelectorAll("[data-mark]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mark === mark));
+
+  document.addEventListener("click", async (e) => {
+    const button = e.target.closest(".tile [data-mark]");
+    if (!button) return;
+    const el = button.closest(".tile"), it = items.find((i) => i.id === el.dataset.id);
+    const near = [...document.querySelectorAll(".tile:not([hidden])")], next = near[near.indexOf(el) + 1] || near[near.indexOf(el) - 1];
+    if (await setMark(it, it.mark === button.dataset.mark ? "" : button.dataset.mark) && el.hidden)
+      next?.querySelector(`[data-mark="${button.dataset.mark}"]`)?.focus({ preventScroll: true });
+  });
+
+  // ---------- large view ----------
+  function urlFor(id) {
+    const q = params();
+    id ? q.set("open", id) : q.delete("open");
+    return location.pathname + (q.size ? "?" + q : "");
+  }
+  function shape(it) {
+    const [w, h] = raw ? it.rawSize : it.cleanedSize;
+    const room = $("v-stage").getBoundingClientRect();
+    const fit = Math.max(1, Math.floor(Math.min((room.width - 32) / w, (room.height - 32) / h)));
+    return { w, h, z: zoom || fit };
+  }
+  function paint() {
+    const it = current();
+    if (!it) return;
+    const { w, h, z } = shape(it), img = $("v-img"), src = file(it, raw ? it.raw : it.cleaned);
+    if (img.getAttribute("src") !== src) img.src = src;
+    img.width = w * z;
+    img.height = h * z;
+    img.alt = it.prompt;
+    $("v-place").textContent = `${at + 1} of ${items.length}`;
+    $("v-zoom").textContent = z + "x";
+    $("v-clean").setAttribute("aria-pressed", !raw);
+    $("v-raw").setAttribute("aria-pressed", raw);
+    $("v-clean").disabled = !it.cleaned;
+    $("v-none").hidden = !!it.cleaned;
+    $("v-prompt").textContent = it.prompt;
+    $("v-reuse").href = "/art?form=" + encodeURIComponent(it.id);
+    paintMarks($("v-marks"), it.mark);
+    const facts = [["Seed", it.seed], ["Style", it.style === "kwentong" ? "Kwentong style" : it.style], ["Type", it.kind],
+      ["Strength", it.strength], ["Width", it.width === "own" ? "the model's own pixels" : it.width],
+      ["Size", (it.cleaned ? it.cleanedSize.join(" x ") + " cleaned, " : "") + it.rawSize.join(" x ") + " raw"],
+      ["Short", it.short || "not linked"], ["Date", it.day], ["Folder", it.run]];
+    $("v-facts").replaceChildren(...facts.flatMap(([k, v]) => [Object.assign(document.createElement("dt"), { textContent: k }), Object.assign(document.createElement("dd"), { textContent: v })]));
+    if (it.preview) {
+      const dd = document.createElement("dd"), a = Object.assign(document.createElement("a"), { href: it.preview, target: "_blank", rel: "noopener", textContent: "open the upscaled PNG" });
+      dd.append(a);
+      $("v-facts").append(Object.assign(document.createElement("dt"), { textContent: "Preview" }), dd);
+    }
+  }
+  function show(id) {
+    at = items.findIndex((i) => i.id === id);
+    if (at < 0) return hide();
+    if (opened !== id) { raw = !current().cleaned; zoom = 0; $("v-status").textContent = ""; }
+    opened = id;
+    if (!box.open) { box.showModal(); $("v-stage").focus(); }
+    $("v-stage").scrollTo(0, 0);
+    paint();
+  }
+  function hide() {
+    if (!box.open) return;
+    box.close();
+    $("v-img").removeAttribute("src");                               // frees the decoded image
+    tile(opened)?.querySelector(".thumb").focus();
+    opened = "";
+  }
+  function go(step) {
+    at = (at + step + items.length) % items.length;
+    history.replaceState(history.state, "", urlFor(current().id));
+    show(current().id);
+  }
+  function close() {
+    if (history.state?.viewer) history.back();                       // popstate hides it
+    else { history.replaceState(null, "", urlFor("")); hide(); }
+  }
+  async function mark(value) {
+    const it = current(), next = it.mark === value ? "" : value;
+    if (!(await setMark(it, next, true)) || current() !== it) return;
+    if (next && items.length > 1) go(1);
+    else paint();
+    $("v-status").textContent = `${NAMES[next]}: seed ${it.seed}`;
+  }
+  const doing = {
+    prev: () => go(-1), next: () => go(1), close,
+    raw: () => { raw = true; zoom = 0; paint(); }, clean: () => { if (current().cleaned) { raw = false; zoom = 0; paint(); } },
+    in: () => { zoom = Math.min(32, shape(current()).z + 1); paint(); }, out: () => { zoom = Math.max(1, shape(current()).z - 1); paint(); },
+    fit: () => { zoom = 0; paint(); },
+  };
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b?.dataset.do) doing[b.dataset.do]();
+    else if (b?.dataset.mark) mark(b.dataset.mark);
+  });
+  box.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  document.addEventListener("keydown", (e) => {
+    if (!box.open || e.ctrlKey || e.metaKey || e.altKey) return;
+    const does = { ArrowLeft: "prev", ArrowRight: "next", "+": "in", "=": "in", "-": "out", 0: "fit" }[e.key];
+    const marks = { k: "keep", f: "fix", r: "reject" }[e.key.toLowerCase()];
+    if (does) { e.preventDefault(); doing[does](); }
+    else if (e.repeat) return;
+    else if (marks) mark(marks);
+    else if (e.key.toLowerCase() === "t") doing[raw ? "clean" : "raw"]();
+  });
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-open]");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    history.pushState({ viewer: true }, "", urlFor(a.dataset.open));
+    show(a.dataset.open);
+  });
+  addEventListener("resize", () => box.open && paint());
+
+  const sync = () => { const id = params().get("open"); id ? show(id) : hide(); };
+  document.addEventListener("kp:loaded", () => { read(); sync(); });
+  read();
+  sync();
+})();

@@ -14,7 +14,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
@@ -23,7 +23,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, hook, make, shorts, workflow
+from kpstudio import art, gallery, hook, make, shorts, workflow
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
@@ -55,6 +55,7 @@ def number(form: dict, key: str, default: int) -> int:
 def new_art(project: Project, form: dict) -> make.Report:
     return art.gen_art(project, form.get("prompt", ""), number(form, "count", 0), number(form, "seed", -1),
                        number(form, "grid", 0), form.get("scene") == "on", form.get("model", ""),
+                       raw_prompt=form.get("raw_prompt") == "on",
                        strength=number(form, "strength", 0), lock_scene=form.get("lock_scene") == "on")
 
 
@@ -77,6 +78,14 @@ def querystring(values: dict) -> str:
     return f"?{query}" if query else ""
 
 
+def viewer_items(listed: list) -> list[dict]:
+    """What the large view needs per image, as JSON in the page."""
+    return [{"id": i.id, "run": run.name, "image": i.stem, "raw": i.raw, "rawSize": i.raw_size, "cleaned": i.cleaned,
+             "cleanedSize": i.cleaned_size, "preview": f"/art/media/{quote(run.name)}/{quote(i.preview)}" if i.preview else "", "mark": i.mark, "seed": i.seed, "style": run.model, "kind": run.kind,
+             "strength": run.strength, "width": run.width, "short": run.short, "day": run.day, "prompt": run.prompt, "label": run.label}
+            for run, i in listed]
+
+
 @lru_cache(maxsize=64)
 def still_png(gif: Path, mtime: float) -> bytes:
     """One frame of a preview GIF at its own size, so the board does not decode dozens of animations."""
@@ -97,7 +106,8 @@ def create_app(root: Path) -> FastAPI:
     app = FastAPI(title="Kwentong Pixel Studio", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     pages = Jinja2Templates(directory=HERE / "templates")
-    pages.env.filters["querystring"] = querystring
+    pages.env.filters.update(querystring=querystring, viewer_items=viewer_items,
+                             options=lambda values, names={}: [(v, names.get(v, v)) for v in values])
     pages.env.globals["assets_version"] = int(max(f.stat().st_mtime for f in (HERE / "static").iterdir()))
     busy = threading.Lock()        # held by the one action in progress
     job: dict = {}                 # what /status shows: running, since, last
@@ -214,18 +224,45 @@ def create_app(root: Path) -> FastAPI:
         return await run_action(request, f"{name} {ref}", lambda p, form: ACTIONS[name](p, ref, form))
 
     @app.get("/art")
-    def art_page(request: Request):
+    def art_page(request: Request, q: str = "", style: str = "", kind: str = "", short: str = "", day: str = "",
+                 review: str = "", form: str = "", open: str = ""):
         p = project()
+        every = gallery.runs(p, [s.slug for s in shorts.all_shorts(p)])
+        found = [run for run in every if gallery.matches(run, style, kind, short, day, q)]
+        items = [item for run in found for item in run.items]
+        groups = [(run, [i for i in run.items if gallery.shown(i, review)]) for run in found]
+        groups = [(run, some) for run, some in groups if some]
+        by_id = {item.id: (run, item) for run in every for item in run.items}
+        listed = [(run, item) for run, some in groups for item in some]
+        if open in by_id and open not in {item.id for _, item in listed}:
+            listed.append(by_id[open])     # a link to an image the filters hide still opens
         cfg = art.settings(p)
+        values = {"count": cfg["count"], "model": cfg["model"]}
+        if form in by_id:
+            values = gallery.reuse(by_id[form][0], by_id[form][1].seed)
         return pages.TemplateResponse(request, "art.html", {
-            "runs": art.runs(p), "cfg": cfg, "models": list(art.MODELS), "out": cfg["out"]})
+            "groups": groups, "listed": listed, "total": len(by_id), "found": len(items), "cfg": cfg, "models": list(art.MODELS),
+            "counts": {r: sum(gallery.shown(i, r) for i in items) for r in ("", "none", *gallery.MARKS)},
+            "f": {"q": q, "style": style, "kind": kind, "short": short, "day": day, "review": review}, "form": form, "values": values,
+            "styles": sorted({run.model for run in every} | set(art.MODELS)), "days": sorted({run.day for run in every}, reverse=True),
+            "linked": sorted({run.short for run in every if run.short})})
+
+    @app.post("/art/mark")
+    async def art_mark(request: Request):
+        """Quick and separate from the actions, so drafts can be reviewed while the GPU works."""
+        form = {k: str(v) for k, v in (await request.form()).items()}
+        try:
+            report = await run_in_threadpool(gallery.set_mark, project(), form.get("run", ""), form.get("image", ""), form.get("mark", ""))
+        except (OSError, *ERRORS) as exc:
+            return {"ok": False, "text": str(exc)}
+        return {"ok": report.ok, "text": report.text()}
 
     @app.get("/art/media/{run}/{name}")
     def art_media(run: str, name: str):
         path = art.run_file(project(), run, name)
         if path is None:
             raise HTTPException(404, "no such image")
-        return FileResponse(path, media_type="image/png")
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
     @app.post("/art/new")
     async def art_new(request: Request):

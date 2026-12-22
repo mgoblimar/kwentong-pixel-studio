@@ -2,54 +2,115 @@
 {% block title %}Art · Kwentong Pixel Studio{% endblock %}
 {% block tab %}art{% endblock %}
 {% block main %}
+{% set names = {"kwentong": "Kwentong style"} %}
+{% macro link(changes) %}/art{{ dict(f, **changes)|querystring }}{% endmacro %}
+{% macro choose(name, label, options) %}
+  <select name="{{ name }}" id="f-{{ name }}" aria-label="{{ label }}">
+    <option value="">{{ label }}: all</option>
+    {% for value, text in options %}<option value="{{ value }}"{% if f[name] == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select>
+{% endmacro %}
 <div class="bar">
   <h1>Art</h1>
-  <span class="muted">Modal GPU images, cleaned up into {{ out }}/. Copy a keeper into assets/ by hand.</span>
+  <span class="seg" role="group" aria-label="Review">
+    {% for value, label in (("", "Not rejected"), ("none", "Not reviewed"), ("keep", "Keep"), ("fix", "Fix later"), ("reject", "Rejected")) %}
+    <a data-soft data-key="review-{{ value }}" href="{{ link({'review': value}) }}"{% if f.review == value %} aria-current="true"{% endif %}>{{ label }} <span class="count" data-count="{{ value }}">{{ counts[value] }}</span></a>
+    {% endfor %}
+  </span>
+  <a class="button push{% if not form %} primary{% endif %}" data-soft data-key="form" href="{{ link({'form': '' if form else 'new'}) }}">{{ "Close form" if form else "New art" }}</a>
 </div>
 
-<div data-action-base="/art">
-  <div class="actions art-form" data-fields>
-    <input name="prompt" class="prompt" placeholder="cute chibi shiba inu wearing a salakot" aria-label="Prompt">
-    <label>Count <input name="count" type="number" min="1" max="8" value="{{ cfg.count }}"></label>
-    <label>Grid <input name="grid" type="number" min="8" max="256" placeholder="auto" title="Sprite width in pixels. Empty: {{ cfg.grid }}, or the model's own pixels for kwentong"></label>
-    <label>Seed <input name="seed" type="number" min="0" placeholder="random"></label>
-    <label>Style
-      <select name="model">
-        {% for m in models %}<option value="{{ m }}"{% if m == cfg.model %} selected{% endif %}>{{ "Kwentong style" if m == "kwentong" else m }}</option>{% endfor %}
-      </select>
-    </label>
-    <label title="How much of the trained style, in percent. Empty: 100">Strength <input name="strength" type="number" min="10" max="150" step="10" placeholder="100"></label>
-    <label title="Backgrounds: keep the background, no crop"><input type="checkbox" name="scene"> scene</label>
-    <label title="Scenes only: also lock the colours to the palette. Leave off for night scenes"><input type="checkbox" name="lock_scene"> lock colours</label>
-    <button data-action="new" data-confirm="Run on a Modal GPU? It uses Modal credits.">New art</button>
-  </div>
-  <div class="actions art-form" data-fields>
-    <input name="batch" class="prompt" placeholder="shorts/tikbalang/art-06-10.toml" aria-label="Batch file">
-    <label title="Check the file and list the prompts, no GPU"><input type="checkbox" name="dry_run" checked> dry run</label>
-    <button data-action="batch" data-confirm="Run this batch on a Modal GPU? It uses Modal credits." data-confirm-unless="dry_run">Art batch</button>
-  </div>
-</div>
-
-<h2>Recent runs</h2>
-{% for r in runs %}
-  <section class="run">
-    <p><b>{{ r.name }}</b><br><span class="muted">{{ r.model }}{% if r.model %} · {% endif %}{{ r.prompt }}</span></p>
-    <div class="previews">
-      {% for raw, cleaned in r.pairs %}
-        <div class="pair">
-          <a href="/art/media/{{ r.name }}/{{ raw }}" target="_blank" title="{{ raw }}">
-            <img src="/art/media/{{ r.name }}/{{ raw }}" alt="{{ raw }}" loading="lazy"><span class="muted">raw</span>
-          </a>
-          {% for f in cleaned %}
-          <a href="/art/media/{{ r.name }}/{{ f }}" target="_blank" title="{{ f }}">
-            <img class="pixel" src="/art/media/{{ r.name }}/{{ f }}" alt="{{ f }}" loading="lazy"><span class="muted">cleaned</span>
-          </a>
-          {% endfor %}
-        </div>
-      {% endfor %}
+{% if form %}
+<section class="panel art-form" data-action-base="/art" aria-label="New art">
+  <div data-fields data-keep>
+    <label class="field grow">Prompt <textarea name="prompt" rows="3" placeholder="cute chibi shiba inu wearing a salakot">{{ values.prompt }}</textarea></label>
+    <div class="fields">
+      <label class="field">Style
+        <select name="model">{% for m in models %}<option value="{{ m }}"{% if m == values.model %} selected{% endif %}>{{ names.get(m, m) }}</option>{% endfor %}</select></label>
+      <label class="field">Images <input name="count" type="number" min="1" max="8" value="{{ values.count }}"></label>
+      <label class="field">Seed <input name="seed" type="number" min="0" placeholder="random" value="{{ values.seed }}"></label>
+      <label class="field">Width, px <input name="grid" type="number" min="8" max="256" placeholder="auto" value="{{ values.grid }}" title="Sprite width in pixels. Empty: {{ cfg.grid }}, or the model's own pixels for kwentong"></label>
+      <label class="field">Strength, % <input name="strength" type="number" min="10" max="150" step="10" placeholder="100" value="{{ values.strength }}" title="How much of the trained style. Empty: 100. Not for klein-plain"></label>
+      <label class="check" title="Backgrounds: keep the background, no crop"><input type="checkbox" name="scene"{% if values.scene %} checked{% endif %}> Scene</label>
+      <label class="check" title="Scenes only: also lock the colours to the palette. Leave off for night scenes"><input type="checkbox" name="lock_scene"> Lock colours</label>
+      <label class="check" title="No style wording is added around the prompt"><input type="checkbox" name="raw_prompt"{% if values.raw_prompt %} checked{% endif %}> Send prompt as is</label>
+      <button class="primary" data-action="new" data-label="New art" data-confirm="Run on a Modal GPU? It uses Modal credits.">Generate</button>
     </div>
-  </section>
+    <p class="small muted">Generate runs on a Modal GPU and uses credits. Images land in {{ cfg.out }}/.{% if form != "new" %} Settings come from {{ form }}; runs do not record "Lock colours", so check it yourself.{% endif %}</p>
+  </div>
+  <details id="batch">
+    <summary>Run a batch file</summary>
+    <div class="fields" data-fields data-keep>
+      <label class="field grow">File in the project <input name="batch" placeholder="shorts/tikbalang/art-06-10.toml"></label>
+      <label class="check"><input type="checkbox" name="dry_run" checked> Check only, no GPU</label>
+      <button data-action="batch" data-label="Art batch" data-confirm="Run this batch on a Modal GPU? It uses Modal credits." data-confirm-unless="dry_run">Run batch</button>
+    </div>
+  </details>
+</section>
+{% endif %}
+
+<form class="bar" method="get" action="/art" data-soft>
+  <input id="q" type="search" name="q" value="{{ f.q }}" placeholder="Search prompts" aria-label="Search prompts">
+  {{ choose("style", "Style", styles|options(names)) }}
+  {{ choose("kind", "Type", (("prop", "Prop"), ("scene", "Scene"), ("unknown", "Unknown"))) }}
+  {{ choose("short", "Short", linked|options + [("none", "Not linked")]) }}
+  {{ choose("day", "Date", days|options) }}
+  {% if f.review %}<input type="hidden" name="review" value="{{ f.review }}">{% endif %}
+  {% if f.values()|select|list %}<a data-soft href="/art">Clear filters</a>{% endif %}
+</form>
+
+{% for run, items in groups %}
+<section class="run" aria-label="{{ run.label }}">
+  <h2>{{ run.label }}</h2>
+  <p class="small muted line" title="{{ run.prompt }}">{{ run.day }} · {{ names.get(run.model, run.model) }} · {{ run.kind if run.kind != "unknown" else "type unknown" }} · {{ run.short or "not linked to a short" }} · {{ run.prompt }}</p>
+  <div class="tiles">
+    {% for i in items %}
+    <div class="tile {{ i.mark }}" data-id="{{ i.id }}">
+      {% set w, h = i.cleaned_size if i.cleaned else i.raw_size %}
+      {% set zoom = [208 // (w or 1), 192 // (h or 1)]|min %}
+      <a class="thumb checker" href="{{ link({'open': i.id}) }}" data-open="{{ i.id }}" aria-label="Open {{ run.label }}, seed {{ i.seed }}">
+        <img class="pixel{% if zoom < 1 %} fit{% endif %}" loading="lazy" alt="" src="/art/media/{{ run.name }}/{{ i.cleaned or i.raw }}"
+          {% if zoom >= 1 %}width="{{ w * zoom }}" height="{{ h * zoom }}"{% endif %}>
+        {% if not i.cleaned %}<span class="tag">raw only</span>{% endif %}
+      </a>
+      <div class="marks" role="group" aria-label="Review seed {{ i.seed }}">
+        {% for m, label in (("keep", "Keep"), ("fix", "Fix later"), ("reject", "Reject")) %}<button type="button" data-mark="{{ m }}" aria-pressed="{{ 'true' if i.mark == m else 'false' }}">{{ label }}</button>{% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
 {% else %}
-  <div class="empty">No art yet.</div>
+<div class="empty">
+  {% if not total %}<b>No art yet.</b>Choose New art and describe a prop or a scene. The drafts show up here.
+  {% elif f.review and found %}<b>Nothing here</b>{{ "Every image has a mark." if f.review == "none" else "No image has this mark. Mark drafts with the buttons under each image." }}
+  {% else %}<b>No images match</b>Try another word, or clear the filters.{% endif %}
+</div>
 {% endfor %}
+<script type="application/json" id="items">{{ listed|viewer_items|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<dialog id="viewer" class="viewer" aria-label="Image">
+  <div class="stage checker" id="v-stage" tabindex="0" aria-label="Image, scrolls when zoomed"><img id="v-img" class="pixel" alt=""></div>
+  <div class="side">
+    <div class="actions">
+      <button type="button" data-do="prev" aria-label="Previous image">←</button><button type="button" data-do="next" aria-label="Next image">→</button>
+      <span class="small muted" id="v-place"></span><button type="button" class="push" data-do="close">Close</button>
+    </div>
+    <div class="marks" id="v-marks" role="group" aria-label="Review">
+      <button type="button" data-mark="keep">Keep</button><button type="button" data-mark="fix">Fix later</button><button type="button" data-mark="reject">Reject</button>
+    </div>
+    <div class="actions">
+      <span class="seg"><button type="button" data-do="clean" id="v-clean">Cleaned</button><button type="button" data-do="raw" id="v-raw">Raw</button></span>
+      <span class="seg"><button type="button" data-do="out" aria-label="Zoom out">−</button><button type="button" data-do="fit" id="v-zoom" title="Fit"></button><button type="button" data-do="in" aria-label="Zoom in">+</button></span>
+    </div>
+    <p class="small muted" id="v-none" hidden>This image has no cleaned version yet. Run kpstudio pixelize on the raw file to make one.</p>
+    <div><h2>Prompt</h2><p class="small" id="v-prompt"></p></div>
+    <div class="actions"><button type="button" data-copy="v-prompt">Copy prompt</button><a class="button" id="v-reuse" href="/art?form=new">Reuse settings</a></div>
+    <dl id="v-facts" class="facts"></dl>
+    <p class="small muted" id="v-status" role="status"></p>
+    <p class="small muted">Keys: ← → move, K keep, F fix later, R reject, T raw or cleaned, + − zoom, 0 fit, Esc close.</p>
+  </div>
+</dialog>
+<script src="/static/art.js?v={{ assets_version }}"></script>
 {% endblock %}
