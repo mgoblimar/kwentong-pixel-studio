@@ -8,7 +8,7 @@ Markdown note ──> scene.json ──> validate ──> frames ──> audio m
         sprites ◄── pixel cleanup ◄── raw images from a Modal GPU
 ```
 
-- **Built for agents.** 14 MCP tools cover the whole loop. They return short text, not images, so a session stays cheap; the agent can ask for one contact sheet when it needs to look.
+- **Built for agents.** 15 MCP tools cover the whole loop. They return short text, not images, so a session stays cheap; the agent can ask for one contact sheet when it needs to look.
 - **Checked before rendering.** The validator finds timeline gaps, missing sprites (with "did you mean" hints), actors out of frame, overlapping characters, text under the platform's buttons, and unknown sounds.
 - **Real pixel art.** Frames render at native size (135x240 by default) and are upscaled with nearest-neighbor to 1080x1920. Generated images are snapped to a pixel grid and a fixed palette.
 - **Sound included.** Seeded chiptune music and retro effects are generated locally, then the mix is normalized to a loudness target.
