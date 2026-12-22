@@ -2,6 +2,11 @@
 
 Turn a scene plan into a finished vertical pixel-art video. An AI agent (or you) writes a small `scene.json`; `kpstudio` checks it, renders it, mixes the sound and encodes the MP4. New art comes from a GPU on [Modal](https://modal.com).
 
+<p align="center">
+  <img src="docs/demo.gif" width="270" height="480" alt="A Tikbalang, a horse-headed creature of Filipino folklore, chases a full jeepney at night and ends up hanging off the back">
+</p>
+<p align="center"><em>"01 Sabit", a 14-second short made with kpstudio.</em></p>
+
 ```
 Markdown note ──> scene.json ──> validate ──> frames ──> audio mix ──> MP4 + GIF
                       ▲
@@ -207,4 +212,4 @@ The tests never call Modal or Claude. One test compares a render with a private 
 
 ## License
 
-[MIT](LICENSE). The image models have their own licenses; see [docs/art.md](docs/art.md).
+The code is [MIT](LICENSE). The demo GIF is from the Kwentong Pixel shorts and is not covered by it: all rights reserved. The image models have their own licenses; see [docs/art.md](docs/art.md).
