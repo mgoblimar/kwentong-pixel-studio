@@ -4,6 +4,9 @@ outline so they read on any background. Drawn after the camera, so they never sh
 Shot "text" is a string, or {"text", "y", "size", "color", "outline", "in_s", "out_s"}:
 y in native pixels (default: just inside the top safe zone), size a whole-number
 pixel multiple, in_s/out_s seconds into the shot.
+
+A scene's "label" (series part, such as "PART 1/10") is the same kind of spec, drawn on
+every frame of the short, above the captions; its y defaults to [series] label_y.
 """
 
 from __future__ import annotations
@@ -115,3 +118,22 @@ def draw_caption(canvas: Image.Image, text, local_t: float, safe: tuple[int, int
     outline = spec.get("outline", INK)
     block = render_text(tuple(lines), size, tuple(spec.get("color", WHITE)), tuple(outline) if outline else None)
     canvas.alpha_composite(block, (max(0, x - 1), max(0, y - 1)))
+
+
+def label_box(spec: dict, safe: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    """Native-pixel box of a caption or label, outline included."""
+    lines, x, y, size = layout(spec, safe)
+    bw, bh = block_size(lines, size)
+    return x - 1, y - 1, x + bw + 1, y + bh + 1
+
+
+def scaled(spec: dict, ratio: float) -> dict:
+    """The label spec for a shot whose canvas has a different scale (ratio = scene scale / shot scale)."""
+    if ratio == 1:
+        return spec
+    return {**spec, "y": round(spec["y"] * ratio), "size": max(1, round(int(spec.get("size", 1)) * ratio))}
+
+
+def draw_label(canvas: Image.Image, spec: dict, safe: tuple[int, int, int, int]) -> None:
+    if spec.get("text"):
+        draw_caption(canvas, spec, 0.0, safe)

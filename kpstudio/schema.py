@@ -78,6 +78,7 @@ class Scene:
     params: dict
     source: Path
     watermark: dict | bool | None = None       # overrides [watermark]; False = off
+    label: str | dict = ""                     # series part label, on every frame (see text.draw_label)
 
     @property
     def folder(self) -> Path:
@@ -166,4 +167,5 @@ def _scene(raw: dict, path: Path) -> Scene:
         params=raw.get("params", {}),
         source=path.resolve(),
         watermark=raw.get("watermark"),
+        label=raw.get("label", ""),
     )

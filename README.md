@@ -13,7 +13,7 @@ Markdown note ──> scene.json ──> validate ──> frames ──> audio m
         sprites ◄── pixel cleanup ◄── raw images from a Modal GPU
 ```
 
-- **Built for agents.** 15 MCP tools cover the whole loop. They return short text, not images, so a session stays cheap; the agent can ask for one contact sheet when it needs to look.
+- **Built for agents.** 18 MCP tools cover the whole loop. They return short text, not images, so a session stays cheap; the agent can ask for one contact sheet when it needs to look.
 - **Checked before rendering.** The validator finds timeline gaps, missing sprites (with "did you mean" hints), actors out of frame, overlapping characters, text under the platform's buttons, and unknown sounds.
 - **Real pixel art.** Frames render at native size (135x240 by default) and are upscaled with nearest-neighbor to 1080x1920. Generated images are snapped to a pixel grid and a fixed palette.
 - **Sound included.** Seeded chiptune music and retro effects are generated locally, then the mix is normalized to a loudness target.
@@ -170,6 +170,7 @@ On macOS/Linux the command is in `.venv/bin/`.
 | `copy_art` | Copy a cleaned draft into a short's `art/` folder |
 | `check_hook`, `write_post` | Check the opening line; write the post draft |
 | `set_status`, `save_golden` | Mark progress; lock an approved render |
+| `list_series`, `get_series`, `set_fields` | Series parts and warnings; set episode fields in a note |
 
 The usual loop is: `new_short`, edit `scene.json`, `validate_scene`, `render_frames`, `make_short`. No tool uploads or posts anything.
 

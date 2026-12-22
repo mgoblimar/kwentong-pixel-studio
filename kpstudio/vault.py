@@ -6,6 +6,7 @@ endings stay as they were. Only FIELDS may be written, plus the "## Render log" 
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +14,8 @@ from pathlib import Path
 from kpstudio.config import Project
 from kpstudio.schema import Scene
 
-FIELDS = ("status", "series", "number", "slug", "posted_youtube", "posted_tiktok")
+EPISODE_FIELDS = ("creature", "teaser", "planned_date", "pinned_youtube", "pinned_tiktok", "lore_check")
+FIELDS = ("status", "series", "number", "slug", "posted_youtube", "posted_tiktok", *EPISODE_FIELDS)
 STATUSES = ("idea", "scripted", "animated", "posted")
 LOG_HEADING = "## Render log"
 LOG_KEEP = 12
@@ -39,14 +41,62 @@ def split_frontmatter(text: str) -> tuple[list[str], list[str], str]:
     return [], lines, nl
 
 
+KEY = re.compile(r"^([A-Za-z_][\w-]*):\s*(.*)$")
+
+
+def unquote(value: str) -> str:
+    value = value.strip()
+    if len(value) > 1 and value[0] == value[-1] == '"':
+        try:
+            return json.loads(value)
+        except ValueError:
+            pass
+    return value.strip('"\'')
+
+
 def fields(text: str) -> dict[str, str]:
     front, _, _ = split_frontmatter(text)
     out = {}
     for line in front:
-        m = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
+        m = KEY.match(line)
         if m:
-            out[m.group(1)] = m.group(2).strip().strip('"\'')
+            out[m.group(1)] = unquote(m.group(2))
     return out
+
+
+def list_field(text: str, key: str) -> list[str]:
+    """A list in frontmatter: 'key: [a, b]', 'key: a, b' or a block of '  - a' lines."""
+    front, _, _ = split_frontmatter(text)
+    for i, line in enumerate(front):
+        m = KEY.match(line)
+        if not m or m.group(1) != key:
+            continue
+        value = m.group(2).strip()
+        if value:
+            items = value.strip("[]").split(",")
+        else:
+            items = [l.strip()[1:] for l in front[i + 1:i + 1 + len(continuation(front, i))] if l.strip().startswith("-")]
+        return [v for v in (unquote(x) for x in items) if v]
+    return []
+
+
+def continuation(front: list[str], i: int) -> list[str]:
+    """The lines after front[i] that belong to its value (indented, or '- ' list items)."""
+    out = []
+    for line in front[i + 1:]:
+        if not line.strip() or not (line[0] in " \t" or line.startswith("- ")):
+            break
+        out.append(line)
+    return out
+
+
+def scalar(value: str) -> str:
+    """A one-line YAML value: plain when safe, else double-quoted."""
+    if "\n" in value or "\r" in value:
+        raise VaultError("a field value must be one line")
+    if value and (value != value.strip() or re.search(r"[:#\[\]{}\"',&*!|>%@`]", value) or value[0] in "-?"):
+        return json.dumps(value, ensure_ascii=False)
+    return value
 
 
 def notes(project: Project) -> list[Path]:
@@ -84,13 +134,15 @@ def set_fields(path: Path, values: dict[str, str]) -> list[str]:
         front = []
     changed, front = [], list(front)
     for key, value in values.items():
-        line = f"{key}: {value}"
+        line = f"{key}: {value}" if value else f"{key}:"
         idx = next((i for i, l in enumerate(front) if re.match(rf"^{re.escape(key)}:", l)), None)
         if idx is None:
             front.append(line)
             changed.append(key)
-        elif front[idx] != line:
-            front[idx] = line
+            continue
+        extra = len(continuation(front, idx))   # a block list's '  - item' lines go with the key
+        if front[idx] != line or extra:
+            front[idx:idx + 1 + extra] = [line]
             changed.append(key)
     if changed:
         path.write_text(nl.join(["---", *front, "---", *body]), encoding="utf-8", newline="")

@@ -8,7 +8,7 @@ from typing import Callable
 
 from mcp.server.mcpserver import Image, MCPServer
 
-from kpstudio import art, audio, gallery, hook, make, shorts, sprites
+from kpstudio import art, audio, gallery, hook, make, series, shorts, sprites
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project
@@ -107,6 +107,29 @@ def set_status(short: str, status: str) -> str:
     if status not in STATUSES:
         return f"error: status must be one of {', '.join(STATUSES)}"
     return run(make.set_status, short, status)
+
+
+@server.tool(structured_output=False)
+def set_fields(short: str, creature: str | None = None, teaser: str | None = None, planned_date: str | None = None,
+               pinned_youtube: str | None = None, pinned_tiktok: str | None = None, lore_check: str | None = None) -> str:
+    """Set episode fields in the short's note and commit it; only the fields given change, "" clears one.
+    creature: "a, b"; teaser: auto, none, a shot id of the next part, or <NN-slug>/<shot>; planned_date: YYYY-MM-DD."""
+    values = {k: v for k, v in {"creature": creature, "teaser": teaser, "planned_date": planned_date,
+                                "pinned_youtube": pinned_youtube, "pinned_tiktok": pinned_tiktok,
+                                "lore_check": lore_check}.items() if v is not None}
+    return run(series.set_fields, short, values)
+
+
+@server.tool(structured_output=False)
+def list_series() -> str:
+    """Series notes (kind: series): parts with notes, posted count, warnings."""
+    return run(series.list_series)
+
+
+@server.tool(structured_output=False)
+def get_series(name: str) -> str:
+    """One series: warnings (planning order, missing planned_date, teasers), then one line per part."""
+    return run(series.get_series, name)
 
 
 @server.tool(structured_output=False)

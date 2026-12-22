@@ -9,7 +9,7 @@ from PIL import Image
 
 from kpstudio.draw import Assets
 from kpstudio.config import Project
-from kpstudio.render import actor_position, load_effects, make_assets, make_context
+from kpstudio.render import actor_position, label_spec, load_effects, make_assets, make_context
 from kpstudio import synth, text as captions
 from kpstudio.audio import find_sfx
 from kpstudio.schema import Actor, Canvas, Scene, Shot
@@ -38,6 +38,7 @@ def validate_scene(scene: Scene, project: Project) -> list[Issue]:
         issues += check_shot(scene, shot, assets, effects, root)
         issues += check_safe_zone(scene, shot, assets, project)
         issues += check_text(scene, shot, project)
+    issues += check_label(scene, project)
     issues += check_audio(scene, root)
     if not any(i.level == "error" for i in issues) and effects and hasattr(effects, "checks"):
         issues += [Issue("error", "effects.checks", msg) for msg in effects.checks(make_context(scene, project))]
@@ -209,6 +210,48 @@ def check_text(scene: Scene, shot: Shot, project: Project) -> list[Issue]:
         issues.append(Issue("warning", where, f"{len(lines)} line(s) reach outside the safe area {safe}"))
     if any(len(w) > captions.max_chars(safe[2] - safe[0], size) for w in captions.normalize(spec["text"]).split()):
         issues.append(Issue("warning", where, "a word is wider than the frame"))
+    return issues
+
+
+def check_label(scene: Scene, project: Project) -> list[Issue]:
+    """The part label: inside the safe zone, in the [series] label_band, clear of captions,
+    and the text the series note's label gives for this short's part."""
+    from kpstudio import series   # series imports make, which imports this module
+    from kpstudio.config import ProjectError
+    try:
+        found = series.episode_for(project, scene.series, scene.id)
+    except (ProjectError, OSError):
+        found = None
+    issues, spec = [], label_spec(scene, project) if scene.label else {}
+    if scene.label and not spec.get("text"):
+        return [Issue("error", "label", "label object needs a 'text' field")]
+    if found and found[1].part is not None:
+        s, e = found
+        want = s.label_for(e.part)
+        if not scene.label:
+            issues.append(Issue("warning", "label", f"part {e.part} of {s.key} has no label; add \"label\": \"{want}\""))
+        elif captions.normalize(spec["text"]) != captions.normalize(want):
+            issues.append(Issue("error", "label", f"'{spec['text']}' does not match the note: part {e.part} of "
+                                                  f"{s.parts or '?'} is '{want}'"))
+    elif scene.label and not found:
+        issues.append(Issue("warning", "label", f"no series note with 'kind: series' for {scene.series}, so the part is not checked"))
+    if not scene.label:
+        return issues
+    bad = captions.unknown_chars(spec["text"])
+    if bad:
+        issues.append(Issue("warning", "label", f"no glyph for {''.join(sorted(bad))}; shown as ?"))
+    safe = project.safe_box(scene.canvas.w, scene.canvas.h)
+    box = captions.label_box(spec, safe)
+    if outside(box, safe):
+        issues.append(Issue("error", "label", f"box {box} reaches outside the safe area {safe}"))
+    scale, (top, bottom) = scene.canvas.scale, series.label_settings(project)[1]
+    if box[1] * scale < top or box[3] * scale > bottom:
+        issues.append(Issue("warning", "label", f"sits at {box[1] * scale}-{box[3] * scale} px of the "
+                                                f"{scene.canvas.output[1]} px frame, not within {top}-{bottom} px"))
+    for shot in scene.shots:
+        text = captions.spec_of(shot.text) if shot.text else {}
+        if text.get("text") and scene.canvas_for(shot) == scene.canvas and overlaps(captions.label_box(text, safe), box):
+            issues.append(Issue("warning", f"shot {shot.id} text", "overlaps the part label; give the caption a lower y"))
     return issues
 
 

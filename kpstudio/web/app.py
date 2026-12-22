@@ -23,7 +23,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, assets, gallery, hook, make, shorts, workflow
+from kpstudio import art, assets, gallery, hook, make, series, shorts, workflow
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
@@ -263,6 +263,25 @@ def create_app(root: Path) -> FastAPI:
     async def art_copy(request: Request):
         return await run_action(request, "copy draft", lambda p, form: gallery.copy_draft(
             p, form.get("image", ""), form.get("short", ""), form.get("name", "")))
+
+    @app.get("/series")
+    def series_list(request: Request):
+        p = project()
+        listed = []
+        for s in series.series_notes(p):
+            eps = series.episodes(p, s)
+            listed.append((s, eps, series.warnings(p, s, eps)))
+        return pages.TemplateResponse(request, "series.html", {"o": None, "listed": listed})
+
+    @app.get("/series/{name}")
+    def series_page(request: Request, name: str):
+        p = project()
+        try:
+            o = series.overview(p, name)
+        except ProjectError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return pages.TemplateResponse(request, "series.html", {
+            "o": o, "rows": [series.row(p, e) for e in o.episodes], "note": make.rel(p, o.series.note)})
 
     @app.get("/assets")
     def assets_page(request: Request, q: str = "", group: str = "", used: str = ""):

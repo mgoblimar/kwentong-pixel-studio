@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from kpstudio import __version__, art, audio, gallery, hook, make, shorts, sprites
+from kpstudio import __version__, art, audio, gallery, hook, make, series, shorts, sprites
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
@@ -39,6 +39,11 @@ def build_parser() -> argparse.ArgumentParser:
     cmd = sub.add_parser("status", help="set the short's status in its vault note")
     cmd.add_argument("short")
     cmd.add_argument("value", choices=make.vault.STATUSES)
+    cmd = sub.add_parser("set", help="set episode fields in the short's vault note: key=value ...")
+    cmd.add_argument("short")
+    cmd.add_argument("pairs", nargs="+", metavar="key=value",
+                     help=f"keys: {', '.join(make.vault.EPISODE_FIELDS)}; creature takes 'a, b'; an empty value clears")
+    sub.add_parser("series", help="series notes, or one series part by part with warnings").add_argument("name", nargs="?", default="")
     sub.add_parser("sprites", help="search the sprite index").add_argument("query", nargs="?", default="")
     sub.add_parser("sounds", help="list sound files and generated presets").add_argument("query", nargs="?", default="")
     cmd = sub.add_parser("art", help="new pixel art: Modal GPU images, cleaned up into [art] out")
@@ -93,6 +98,13 @@ def dispatch(project, args) -> make.Report:
         return make.make(project, args.short, commit=not args.no_commit, skip_hook=args.skip_hook)
     if args.command == "status":
         return make.set_status(project, args.short, args.value)
+    if args.command == "set":
+        bad = [p for p in args.pairs if "=" not in p]
+        if bad:
+            return make.Report().fail(f"expected key=value, got: {' '.join(bad)}")
+        return series.set_fields(project, args.short, dict(p.split("=", 1) for p in args.pairs))
+    if args.command == "series":
+        return series.get_series(project, args.name) if args.name else series.list_series(project)
     if args.command == "art":
         return art.gen_art(project, args.prompt, args.count, args.seed, args.grid, args.scene, args.model or "", args.raw_prompt,
                            args.strength, args.lock_scene)

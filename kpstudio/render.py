@@ -16,7 +16,7 @@ from kpstudio import sprites
 from kpstudio.config import Project
 
 from kpstudio.draw import Assets, draw_background, ease, paste
-from kpstudio.text import draw_caption
+from kpstudio.text import draw_caption, draw_label, scaled, spec_of
 from kpstudio.schema import Actor, Scene, Shot
 
 EFFECTS_FILE = "effects.py"
@@ -132,10 +132,20 @@ def render_frame(ctx: Context, effects: ModuleType | None, index: int) -> Image.
         p = (t - shot.start_s) / shot.length_s
         draw_actor(ctx, world, effects, ActorState(actor, shot, x, y, p), t)
     frame = apply_camera(world, shot.camera, ctx.frame)
+    safe = ctx.project.safe_box(canvas_spec.w, canvas_spec.h) if ctx.project else (2, 2, canvas_spec.w - 2, canvas_spec.h - 2)
     if shot.text:
-        safe = ctx.project.safe_box(canvas_spec.w, canvas_spec.h) if ctx.project else (2, 2, canvas_spec.w - 2, canvas_spec.h - 2)
         draw_caption(frame, shot.text, t - shot.start_s, safe)
+    if scene.label:
+        draw_label(frame, scaled(label_spec(scene, ctx.project), scene.canvas.scale / canvas_spec.scale), safe)
     return frame.convert("RGB")
+
+
+def label_spec(scene: Scene, project: Project | None) -> dict:
+    """The scene's part label with its y filled in (native pixels of the scene canvas)."""
+    from kpstudio.series import LABEL_Y, label_settings   # series imports make, which imports this module
+    spec = spec_of(scene.label)
+    spec.setdefault("y", label_settings(project)[0] if project else LABEL_Y)
+    return spec
 
 
 def make_assets(scene: Scene, project: Project) -> Assets:

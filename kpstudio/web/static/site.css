@@ -238,3 +238,11 @@ summary { cursor: pointer; font-weight: 600; }
 #v-copied:empty { display: none; }
 .copied { color: var(--good); }
 .failed { color: var(--bad); }
+
+/* Series tab: plain tables */
+.scroll { overflow-x: auto; }
+.grid { border-collapse: collapse; width: 100%; background: var(--panel); font-size: 14px; }
+.grid th, .grid td { padding: 6px 10px; border-bottom: 1px solid var(--soft); text-align: left; white-space: nowrap; }
+.grid thead th { background: var(--raise); font-weight: 600; }
+.grid tbody th { font-weight: 400; }
+.problem ul { margin: 6px 0 0; padding-left: 20px; }

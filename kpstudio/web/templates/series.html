@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block tab %}series{% endblock %}
+{% block title %}{{ o.series.title + " · " if o else "" }}Series · Kwentong Pixel Studio{% endblock %}
+{% block main %}
+{% if not o %}
+<div class="bar"><h1>Series</h1></div>
+{% if not listed %}
+  <div class="empty"><b>No series notes yet</b>Add <code>kind: series</code> to a note such as vault/Neighbors Series/00 Series Overview.md.</div>
+{% else %}
+<table class="grid">
+  <thead><tr><th scope="col">Series</th><th scope="col">Parts</th><th scope="col">Posted</th><th scope="col">Warnings</th></tr></thead>
+  <tbody>
+  {% for s, eps, warns in listed %}
+  <tr><th scope="row"><a href="/series/{{ s.key }}">{{ s.title }}</a></th>
+    <td>{{ eps|length }}/{{ s.parts or "?" }}</td>
+    <td>{{ eps|selectattr("short.status", "equalto", "posted")|list|length }}</td>
+    <td{% if warns %} class="failed"{% endif %}>{{ warns|length }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% else %}
+{% set s = o.series %}
+<div class="bar">
+  <h1>{{ s.title }}</h1>
+  <span class="muted small">{{ s.parts or "?" }} parts · label “{{ s.label }}” · {{ note }}</span>
+  <a href="/series">All series</a>
+</div>
+{% if o.warnings %}
+<section class="problem" aria-labelledby="warn-title">
+  <h2 id="warn-title">{{ o.warnings|length }} warning{{ "s" if o.warnings|length != 1 }}</h2>
+  <ul>{% for w in o.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if not rows %}
+  <div class="empty"><b>No parts yet</b>Shorts with <code>series: {{ s.key }}</code> in their note show up here.</div>
+{% else %}
+<div class="scroll">
+<table class="grid">
+  <thead><tr>{% for h in ("Part", "Short", "Creature", "Status", "Hook", "Lore", "Teaser", "Planned", "Posted", "Pinned") %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td>{{ r.part or "-" }}</td>
+    <th scope="row"><a href="/short/{{ r.series }}/{{ r.slug }}">{{ r.title }}</a></th>
+    <td>{{ r.creature or "-" }}</td><td>{{ r.status }}</td>
+    <td{% if r.hook == "fail" %} class="failed"{% endif %}>{{ r.hook or "-" }}</td>
+    <td>{{ r.lore or "-" }}</td><td>{{ r.teaser or "-" }}</td><td>{{ r.planned or "-" }}</td>
+    <td>{{ r.posted or "-" }}</td><td>{{ r.pinned or "-" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
