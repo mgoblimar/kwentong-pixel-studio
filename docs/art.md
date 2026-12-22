@@ -79,4 +79,6 @@ The web page's Art tab shows every run, newest first. Filter by style, type, sho
 
 Mark each image Keep, Fix later or Reject, on the tile or in the large view (keys K, F, R; T switches raw and cleaned). Marks are saved in the run's `review.json`. Reject only hides the image; no file is deleted, and the Rejected filter brings it back.
 
+Copy to art/ in the large view (or `kpstudio art-copy`, MCP `copy_art`) puts the cleaned sprite, at its own size, into a short's `art/` folder and shows the `scene.json` line for it. It never overwrites a file. Images shared between shorts still go into `assets/` by hand.
+
 Reuse settings fills the New art form from an image. `prompt.txt` does not record Lock colours, and older runs may lack the type or strength; the page shows those as unknown.

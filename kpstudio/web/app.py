@@ -82,7 +82,8 @@ def viewer_items(listed: list) -> list[dict]:
     """What the large view needs per image, as JSON in the page."""
     return [{"id": i.id, "run": run.name, "image": i.stem, "raw": i.raw, "rawSize": i.raw_size, "cleaned": i.cleaned,
              "cleanedSize": i.cleaned_size, "preview": f"/art/media/{quote(run.name)}/{quote(i.preview)}" if i.preview else "", "mark": i.mark, "seed": i.seed, "style": run.model, "kind": run.kind,
-             "strength": run.strength, "width": run.width, "short": run.short, "day": run.day, "prompt": run.prompt, "label": run.label}
+             "strength": run.strength, "width": run.width, "short": run.short, "day": run.day, "prompt": run.prompt, "label": run.label,
+             "copyName": gallery.copy_name(run.name, run.short)}
             for run, i in listed]
 
 
@@ -227,7 +228,8 @@ def create_app(root: Path) -> FastAPI:
     def art_page(request: Request, q: str = "", style: str = "", kind: str = "", short: str = "", day: str = "",
                  review: str = "", form: str = "", open: str = ""):
         p = project()
-        every = gallery.runs(p, [s.slug for s in shorts.all_shorts(p)])
+        known = shorts.all_shorts(p)
+        every = gallery.runs(p, [s.slug for s in known])
         found = [run for run in every if gallery.matches(run, style, kind, short, day, q)]
         items = [item for run in found for item in run.items]
         groups = [(run, [i for i in run.items if gallery.shown(i, review)]) for run in found]
@@ -241,7 +243,7 @@ def create_app(root: Path) -> FastAPI:
         if form in by_id:
             values = gallery.reuse(by_id[form][0], by_id[form][1].seed)
         return pages.TemplateResponse(request, "art.html", {
-            "groups": groups, "listed": listed, "total": len(by_id), "found": len(items), "cfg": cfg, "models": list(art.MODELS),
+            "known": [(s.ref, s.slug, s.title) for s in known], "groups": groups, "listed": listed, "total": len(by_id), "found": len(items), "cfg": cfg, "models": list(art.MODELS),
             "counts": {r: sum(gallery.shown(i, r) for i in items) for r in ("", "none", *gallery.MARKS)},
             "f": {"q": q, "style": style, "kind": kind, "short": short, "day": day, "review": review}, "form": form, "values": values,
             "styles": sorted({run.model for run in every} | set(art.MODELS)), "days": sorted({run.day for run in every}, reverse=True),
@@ -256,6 +258,11 @@ def create_app(root: Path) -> FastAPI:
         except (OSError, *ERRORS) as exc:
             return {"ok": False, "text": str(exc)}
         return {"ok": report.ok, "text": report.text()}
+
+    @app.post("/art/copy")
+    async def art_copy(request: Request):
+        return await run_action(request, "copy draft", lambda p, form: gallery.copy_draft(
+            p, form.get("image", ""), form.get("short", ""), form.get("name", "")))
 
     @app.get("/assets")
     def assets_page(request: Request, q: str = "", group: str = "", used: str = ""):

@@ -149,6 +149,39 @@ def set_mark(project, run: str, stem: str, mark: str):
     return Report(lines=[f"{run}/{stem}: {mark or 'no mark'}"])
 
 
+def copy_name(run: str, short: str) -> str:
+    """A file name to suggest: the run's folder name without its date and short, "06-bayad-po-lola" -> "lola"."""
+    label = run.split("-", 2)[-1]
+    return re.sub(r"[^A-Za-z0-9]+", "_", label.removeprefix(short).strip("-") if short else label).strip("_")[:40] or "draft"
+
+
+def copy_draft(project, image: str, short: str, name: str = ""):
+    """Copy a cleaned draft ("<run>/<image>") into the short's art/ as <name>.png. Never overwrites; the draft stays."""
+    from kpstudio import shorts
+    from kpstudio.make import Report, rel
+    run, _, stem = image.strip().replace("\\", "/").rpartition("/")
+    if art.run_file(project, run, f"{stem}_raw.png") is None:
+        raise art.ArtError(f"no image '{image}'; give <run folder>/<seedN>")
+    folder = art.out_dir(project) / run
+    item = next(i for i in _items(folder) if i.stem == stem)
+    if not item.cleaned:
+        raise art.ArtError(f"{item.id} has no cleaned version yet; run: kpstudio pixelize \"{rel(project, folder / item.raw)}\"")
+    target = shorts.resolve(project, short)
+    name = name.strip().removesuffix(".png") or copy_name(run, target.slug)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}", name):
+        raise art.ArtError("name: letters, numbers, _ and - only, 60 at most")
+    out = target.folder / "art" / f"{name}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    data = (folder / item.cleaned).read_bytes()
+    try:
+        with out.open("xb") as f:
+            f.write(data)
+    except FileExistsError:
+        raise art.ArtError(f"{rel(project, out)} already exists; choose another name") from None
+    width, height = item.cleaned_size
+    return Report(lines=[f"copied to {rel(project, out)} ({width}x{height})", f'in scene.json: "sprite": "./art/{name}.png"'])
+
+
 def reuse(run: Run, seed: str) -> dict:
     """Form values that repeat an image. The model's own template is taken off the saved prompt,
     because the form adds it again; a prompt without it is sent as is."""

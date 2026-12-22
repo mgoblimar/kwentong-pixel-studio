@@ -93,3 +93,24 @@ def test_reuse_fills_the_form_without_doubling_the_template(project):
     assert gallery.reuse(old, "7")["raw_prompt"]                      # no template found: sent as is
     page = client_for(project).get(f"/art?form={SCENE}/seed8").text
     assert ">mall shops: night</textarea>" in page and 'value="8"' in page
+
+
+def test_copy_draft_into_a_short_never_overwrites(project):
+    two_runs(project)
+    client = client_for(project)
+    art_folder = project.root / "shorts" / "demo" / "02-lost-in-the-mall" / "art"
+
+    def copy(image=f"{OLD}/seed7", short="demo/02-lost-in-the-mall", name="box"):
+        return client.post("/art/copy", data={"image": image, "short": short, "name": name}).json()
+
+    done = copy()
+    assert done["ok"] and '"sprite": "./art/box.png"' in done["text"]
+    assert (art_folder / "box.png").read_bytes() == (project.root / "art-out" / OLD / "seed7_16px.png").read_bytes()
+    (art_folder / "box.png").write_bytes(b"mine")
+    assert "already exists" in copy()["text"] and (art_folder / "box.png").read_bytes() == b"mine"
+    assert "no cleaned version" in copy(image=f"{SCENE}/seed7", name="shop")["text"]
+    for bad in (dict(name="../out"), dict(name="a/b"), dict(name="c:x"), dict(image="../shorts/seed7"), dict(short="nope"), dict(short="")):
+        assert not copy(**{"name": "fresh", **bad})["ok"], bad
+    assert [p.name for p in art_folder.iterdir()] == ["box.png"]
+    assert gallery.copy_draft(project, f"{OLD}/seed7", "02-lost-in-the-mall").ok and (art_folder / "red_box.png").is_file()
+    assert gallery.copy_name("20261221-200325-06-bayad-po-lola", "06-bayad-po") == "lola"

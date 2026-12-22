@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from kpstudio import __version__, art, audio, hook, make, shorts, sprites
+from kpstudio import __version__, art, audio, gallery, hook, make, shorts, sprites
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
@@ -61,6 +61,10 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--no-clean", action="store_true", help="keep lone pixels")
     cmd.add_argument("--bg-tol", type=int, default=40, help="how close a colour must be to count as background")
     cmd.add_argument("--lock-scene", action="store_true", help="lock a scene to the palette too; props always are")
+    cmd = sub.add_parser("art-copy", help="copy a cleaned draft into a short's art/ folder; never overwrites")
+    cmd.add_argument("image", help="<run folder>/<seedN>")
+    cmd.add_argument("short")
+    cmd.add_argument("--name", default="", help="file name (default: from the run's name)")
     sub.add_parser("mcp", help="run the MCP server on stdio")
     cmd = sub.add_parser("web", help="serve the local web page on 127.0.0.1")
     cmd.add_argument("--port", type=int, help="default: [web] port in kpstudio.toml, else 8765")
@@ -96,6 +100,8 @@ def dispatch(project, args) -> make.Report:
         return art.gen_batch(project, args.file, args.dry_run)
     if args.command == "pixelize":
         return art.pixelize_file(project, args.image, args.grid, args.scene, not args.no_clean, args.bg_tol, args.lock_scene)
+    if args.command == "art-copy":
+        return gallery.copy_draft(project, args.image, args.short, args.name)
     if args.command == "sprites":
         return make.Report(lines=sprites.load(project.root, project.settings).search(args.query))
     return make.Report(lines=audio.library(project.root, args.query))

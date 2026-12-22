@@ -91,6 +91,7 @@
     $("v-raw").setAttribute("aria-pressed", raw);
     $("v-clean").disabled = !it.cleaned;
     $("v-none").hidden = !!it.cleaned;
+    $("v-copy").hidden = !it.cleaned;
     $("v-prompt").textContent = it.prompt;
     $("v-reuse").href = "/art?form=" + encodeURIComponent(it.id);
     paintMarks($("v-marks"), it.mark);
@@ -108,7 +109,12 @@
   function show(id) {
     at = items.findIndex((i) => i.id === id);
     if (at < 0) return hide();
-    if (opened !== id) { raw = !current().cleaned; zoom = 0; $("v-status").textContent = ""; }
+    if (opened !== id) {
+      const to = $("v-copy").elements, it = current();
+      to.short.value = [...to.short.options].find((o) => it.short && o.dataset.slug === it.short)?.value || "";
+      to.name.value = it.copyName;
+      $("v-copied").textContent = "";
+      raw = !current().cleaned; zoom = 0; $("v-status").textContent = ""; }
     opened = id;
     if (!box.open) { box.showModal(); $("v-stage").focus(); }
     $("v-stage").scrollTo(0, 0);
@@ -148,9 +154,25 @@
     if (b?.dataset.do) doing[b.dataset.do]();
     else if (b?.dataset.mark) mark(b.dataset.mark);
   });
+  $("v-copy").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const it = current(), form = new FormData(e.target), button = e.target.querySelector("button");
+    form.set("image", it.id);
+    button.disabled = true;
+    let data;
+    try {
+      data = await (await fetch("/art/copy", { method: "POST", body: form })).json();
+    } catch {
+      data = { ok: false, text: "The studio did not answer. Is `kpstudio web` still running?" };
+    }
+    button.disabled = false;
+    if (current() !== it) return;
+    $("v-copied").textContent = data.ok ? data.text : "Not copied. " + data.text.replace(/^error: /, "");
+    $("v-copied").className = "small " + (data.ok ? "copied" : "failed");
+  });
   box.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
   document.addEventListener("keydown", (e) => {
-    if (!box.open || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!box.open || e.target.closest("input, select") || e.ctrlKey || e.metaKey || e.altKey) return;
     const does = { ArrowLeft: "prev", ArrowRight: "next", "+": "in", "=": "in", "-": "out", 0: "fit" }[e.key];
     const marks = { k: "keep", f: "fix", r: "reject" }[e.key.toLowerCase()];
     if (does) { e.preventDefault(); doing[does](); }

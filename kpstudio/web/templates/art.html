@@ -107,6 +107,14 @@
     <p class="small muted" id="v-none" hidden>This image has no cleaned version yet. Run kpstudio pixelize on the raw file to make one.</p>
     <div><h2>Prompt</h2><p class="small" id="v-prompt"></p></div>
     <div class="actions"><button type="button" data-copy="v-prompt">Copy prompt</button><a class="button" id="v-reuse" href="/art?form=new">Reuse settings</a></div>
+    <form id="v-copy" class="copy-to">
+      <h2>Copy to a short</h2>
+      <label class="field">Short <select name="short" required><option value="">Choose a short</option>
+        {% for ref, slug, title in known %}<option value="{{ ref }}" data-slug="{{ slug }}">{{ title }}</option>{% endfor %}</select></label>
+      <label class="field">File name <input name="name" required maxlength="60" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*" title="Letters, numbers, _ and -"></label>
+      <button>Copy to art/</button>
+      <p class="small" id="v-copied" role="status"></p>
+    </form>
     <dl id="v-facts" class="facts"></dl>
     <p class="small muted" id="v-status" role="status"></p>
     <p class="small muted">Keys: ← → move, K keep, F fix later, R reject, T raw or cleaned, + − zoom, 0 fit, Esc close.</p>

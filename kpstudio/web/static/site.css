@@ -229,3 +229,12 @@ summary { cursor: pointer; font-weight: 600; }
 .viewer.plain-view[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .plain-view .bar { margin: 0; padding: 10px 16px; background: var(--panel); }
 @media (max-width: 560px) { .tile.broad { grid-column: 1 / -1; width: auto; } }
+
+/* ---------- copy a draft to a short ---------- */
+.copy-to { display: grid; gap: 8px; justify-items: start; }
+.copy-to[hidden] { display: none; }
+.copy-to .field, .copy-to .field > * { width: 100%; }
+#v-copied { white-space: pre-line; overflow-wrap: anywhere; margin: 0; }
+#v-copied:empty { display: none; }
+.copied { color: var(--good); }
+.failed { color: var(--bad); }

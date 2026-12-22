@@ -8,7 +8,7 @@ from typing import Callable
 
 from mcp.server.mcpserver import Image, MCPServer
 
-from kpstudio import art, audio, hook, make, shorts, sprites
+from kpstudio import art, audio, gallery, hook, make, shorts, sprites
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project
@@ -132,6 +132,12 @@ def gen_art_batch(file: str, dry_run: bool = False) -> str:
     optional model and strength above them. dry_run=true
     checks it for free. For a long batch run `kpstudio art-batch` in the background instead."""
     return run(art.gen_batch, file, dry_run)
+
+
+@server.tool(structured_output=False)
+def copy_art(image: str, short: str, name: str = "") -> str:
+    """Copy a cleaned gen_art draft, "<run folder>/<seedN>", into the short's art/ as <name>.png. Never overwrites."""
+    return run(gallery.copy_draft, image, short, name)
 
 
 def main() -> None:

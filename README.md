@@ -131,6 +131,7 @@ A short is `NN-slug` or `series/NN-slug`.
 | `kpstudio art "<prompt>" [options]` | Generate pixel art on Modal |
 | `kpstudio art-batch <file.toml> [--dry-run]` | Many prompts in one Modal run |
 | `kpstudio pixelize <raw.png> [options]` | Redo the pixel cleanup locally, for free |
+| `kpstudio art-copy <run>/<seedN> <short> [--name N]` | Copy a cleaned draft into a short's `art/` folder |
 | `kpstudio web [--port N] [--open]` | Local web page, on 127.0.0.1 only: shorts board with the next step, art gallery with review marks, assets browser |
 | `kpstudio mcp` | MCP server on stdio |
 
@@ -161,6 +162,7 @@ On macOS/Linux the command is in `.venv/bin/`.
 | `render_frames` | Render frames; `contact_sheet=true` returns the image |
 | `make_short` | Render, mix, encode and export |
 | `gen_art`, `gen_art_batch` | Generate pixel art on Modal (costs credits) |
+| `copy_art` | Copy a cleaned draft into a short's `art/` folder |
 | `check_hook`, `write_post` | Check the opening line; write the post draft |
 | `set_status`, `save_golden` | Mark progress; lock an approved render |
 
@@ -183,7 +185,7 @@ kpstudio art "shiba inu wearing a straw hat"
 
 Each run starts a temporary Modal app, so there is nothing to deploy. The app loads the model on an L4 GPU, returns the raw images and stops after 60 idle seconds. Model weights are kept in a Modal Volume, so only the first run downloads them. A batch file sends many prompts to one warm container, so the model loads once. The pixel cleanup runs on your computer.
 
-Results go to `art-out/`. Copy the ones you like into `assets/`.
+Results go to `art-out/`. Copy the ones you like into a short with `kpstudio art-copy` or the web page, or into `assets/` by hand to share them between shorts.
 
 | Model | Notes |
 | --- | --- |

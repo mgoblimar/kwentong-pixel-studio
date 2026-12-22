@@ -43,7 +43,7 @@
             {% if drafts %}<a class="button primary" href="/art?short={{ s.slug }}">Open {{ drafts }} draft{{ "" if drafts == 1 else "s" }}</a>{% endif %}
             <a class="button{% if not drafts %} primary{% endif %}" href="/art?form=new">New art</a>
             <button data-action="validate" data-label="Validate">Validate</button>
-            <span class="small muted wide">Copy keepers into assets/ or this short's art/, then add them to scene.json.</span>
+            <span class="small muted wide">Open a draft and choose Copy to art/, then add it to scene.json.</span>
           {% elif flow.action == "frames" %}
             <button class="primary" data-action="frames" data-label="Render frames">Render frames</button>
           {% elif flow.action == "make" %}
