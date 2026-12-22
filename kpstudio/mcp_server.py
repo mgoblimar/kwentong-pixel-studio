@@ -91,7 +91,7 @@ def render_frames(short: str, contact_sheet: bool = False) -> str | list:
 @server.tool(structured_output=False)
 def make_short(short: str, commit: bool = True, contact_sheet: bool = False, skip_hook: bool = False) -> str | list:
     """Frames, mix, loudness, MP4, GIF, export, post.md (if missing), render log and git commit.
-    A failed hook check stops it before rendering; skip_hook=true overrides, only when the owner says so."""
+    A failed hook check stops it before rendering; skip_hook=true overrides, only when the user says so."""
     return with_sheet(run(make.make, short, commit, skip_hook), short, contact_sheet)
 
 

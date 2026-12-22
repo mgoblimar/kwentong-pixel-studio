@@ -1,0 +1,208 @@
+# Kwentong Pixel Studio
+
+Turn a scene plan into a finished vertical pixel-art video. An AI agent (or you) writes a small `scene.json`; `kpstudio` checks it, renders it, mixes the sound and encodes the MP4. New art comes from a GPU on [Modal](https://modal.com).
+
+```
+Markdown note ──> scene.json ──> validate ──> frames ──> audio mix ──> MP4 + GIF
+                      ▲
+        sprites ◄── pixel cleanup ◄── raw images from a Modal GPU
+```
+
+- **Built for agents.** 14 MCP tools cover the whole loop. They return short text, not images, so a session stays cheap; the agent can ask for one contact sheet when it needs to look.
+- **Checked before rendering.** The validator finds timeline gaps, missing sprites (with "did you mean" hints), actors out of frame, overlapping characters, text under the platform's buttons, and unknown sounds.
+- **Real pixel art.** Frames render at native size (135x240 by default) and are upscaled with nearest-neighbor to 1080x1920. Generated images are snapped to a pixel grid and a fixed palette.
+- **Sound included.** Seeded chiptune music and retro effects are generated locally, then the mix is normalized to a loudness target.
+- **Plain files only.** No database and no server to host. Your content folder is the only state.
+
+The CLI, the MCP server and the local web page all call the same functions.
+
+## Requirements
+
+- Python 3.12 or newer
+- [ffmpeg](https://ffmpeg.org) on your `PATH`
+- Optional: a [Modal](https://modal.com) account, to generate art
+- Optional: the [Claude Code](https://code.claude.com) CLI (`claude`), to write post drafts and check hooks
+
+Developed and tested on Windows 11. The code is plain Python, but other systems are untested.
+
+## Setup
+
+```sh
+git clone https://github.com/mgoblimar/kwentong-pixel-studio.git
+cd kwentong-pixel-studio
+python -m venv .venv
+.venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+pip install -e ".[art]"           # leave out [art] if you will not generate images
+```
+
+## Quick start
+
+The studio works on a separate content folder, marked by a `kpstudio.toml`. This makes a 4-second video with one sprite, no GPU needed.
+
+1. Create a folder with these two files:
+
+   `my-shorts/kpstudio.toml`
+
+   ```toml
+   [project]
+   name = "My Shorts"
+
+   [post]
+   enabled = false    # true writes post.md with the claude CLI
+
+   [git]
+   commit = false     # true commits each render's sources
+   ```
+
+   `my-shorts/vault/Demo/Shorts/01 Hello.md`
+
+   ```markdown
+   ---
+   status: scripted
+   ---
+   **Hook:** A red box slides into frame.
+
+   ## Scenes
+   1. The box slides in. (0-2s)
+   2. It stops and says hello. (2-4s)
+   ```
+
+2. From inside `my-shorts`, add a sprite and scaffold the scene:
+
+   ```sh
+   mkdir assets
+   python -c "from PIL import Image; Image.new('RGBA', (16, 16), (228, 59, 68, 255)).save('assets/box.png')"
+   kpstudio new 01-hello
+   ```
+
+3. In `shorts/demo/01-hello/scene.json`, replace `shots` and `audio`:
+
+   ```json
+   "shots": [
+     {"id": "s1", "start_s": 0, "end_s": 2,
+      "actors": [{"id": "box", "sprite": "box", "path": [[0, 20, 110], [2, 60, 110]]}]},
+     {"id": "s2", "start_s": 2, "end_s": 4, "text": "HELLO",
+      "actors": [{"id": "box", "sprite": "box", "x": 60, "y": 110}]}
+   ],
+   "audio": {"music": {"preset": "calm", "mood": "warm", "gain": 0.5}}
+   ```
+
+4. Render it:
+
+   ```sh
+   kpstudio validate 01-hello
+   kpstudio make 01-hello
+   ```
+
+The MP4 and GIF are in `exports/demo/01-hello/`.
+
+## Content folder
+
+| Path | Holds |
+| --- | --- |
+| `kpstudio.toml` | Settings: `[canvas]`, `[gif]`, `[audio]`, `[watermark]`, `[safe_zone]`, `[sprites]`, `[vault]`, `[git]`, `[post]`, `[hook]`, `[art]`, `[web]`. All are optional. |
+| `vault/<Series>/Shorts/NN Title.md` | One Markdown note per short. Works as an Obsidian vault, but Obsidian is not needed. |
+| `assets/` | Sprites, `backgrounds/`, and `audio/` |
+| `shorts/<series>/<NN-slug>/` | `scene.json`, plus an optional `effects.py` for custom drawing |
+| `exports/<series>/<NN-slug>/` | MP4, GIF and `post.md` |
+
+`kpstudio` uses `--project <folder>`, then the `KP_PROJECT` environment variable, then the nearest `kpstudio.toml` from the current folder upward.
+
+A short's `effects.py` is Python code that runs when the short is validated or rendered. Only open content folders you trust.
+
+## CLI commands
+
+A short is `NN-slug` or `series/NN-slug`.
+
+| Command | What it does |
+| --- | --- |
+| `kpstudio shorts [--status S] [--series S]` | List shorts |
+| `kpstudio show <short>` | Note, shots, exports and last render |
+| `kpstudio new <short>` | Create `scene.json` from the note's timed scenes |
+| `kpstudio validate <short>` | Check `scene.json` without rendering |
+| `kpstudio frames <short>` | Render native frames and a contact sheet |
+| `kpstudio make <short> [--no-commit] [--skip-hook]` | Everything: frames, mix, MP4, GIF, export, render log |
+| `kpstudio golden <short>` | Store hashes of an approved render, to catch later changes |
+| `kpstudio status <short> <idea\|scripted\|animated\|posted>` | Set the note's status |
+| `kpstudio hook <short>` | Check the opening line against your rules (uses `claude`) |
+| `kpstudio post <short>` | Write the title, description and hashtags (uses `claude`) |
+| `kpstudio sprites [query]` | Search sprites and animations |
+| `kpstudio sounds [query]` | List sound files and generated presets |
+| `kpstudio art "<prompt>" [options]` | Generate pixel art on Modal |
+| `kpstudio art-batch <file.toml> [--dry-run]` | Many prompts in one Modal run |
+| `kpstudio pixelize <raw.png> [options]` | Redo the pixel cleanup locally, for free |
+| `kpstudio web [--port N] [--open]` | Local web page, on 127.0.0.1 only |
+| `kpstudio mcp` | MCP server on stdio |
+
+## Use it from an AI agent (MCP)
+
+Add this to your MCP client's config, for example `.mcp.json` in the content folder for Claude Code:
+
+```json
+{
+  "mcpServers": {
+    "kpstudio": {
+      "command": "/path/to/kwentong-pixel-studio/.venv/Scripts/kpstudio",
+      "args": ["mcp"],
+      "env": {"KP_PROJECT": "/path/to/my-shorts"}
+    }
+  }
+}
+```
+
+On macOS/Linux the command is in `.venv/bin/`.
+
+| Tool | What it does |
+| --- | --- |
+| `list_shorts`, `get_short` | Find a short and read its plan and state |
+| `new_short` | Scaffold `scene.json` from the note |
+| `list_sprites`, `list_sounds` | Look up names to use in `scene.json` |
+| `validate_scene` | Check the scene without rendering |
+| `render_frames` | Render frames; `contact_sheet=true` returns the image |
+| `make_short` | Render, mix, encode and export |
+| `gen_art`, `gen_art_batch` | Generate pixel art on Modal (costs credits) |
+| `check_hook`, `write_post` | Check the opening line; write the post draft |
+| `set_status`, `save_golden` | Mark progress; lock an approved render |
+
+The usual loop is: `new_short`, edit `scene.json`, `validate_scene`, `render_frames`, `make_short`. No tool uploads or posts anything.
+
+## Art on Modal
+
+Sign in once:
+
+```sh
+modal setup
+```
+
+Then, from the content folder:
+
+```sh
+kpstudio art "jeepney on a manila street at night" --scene --count 4
+kpstudio art "shiba inu wearing a straw hat"
+```
+
+Each run starts a temporary Modal app, so there is nothing to deploy. The app loads the model on an L4 GPU, returns the raw images and stops after 60 idle seconds. Model weights are kept in a Modal Volume, so only the first run downloads them. A batch file sends many prompts to one warm container, so the model loads once. The pixel cleanup runs on your computer.
+
+Results go to `art-out/`. Copy the ones you like into `assets/`.
+
+| Model | Notes |
+| --- | --- |
+| `klein-plain` | FLUX.2 [klein] 4B. The default. |
+| `klein` | The same model with a public pixel-art LoRA |
+| `sdxl` | SDXL with a public pixel-art LoRA |
+| `kwentong` | The author's own LoRA. **Its weights are not in this repo**, so it works only if you put your own LoRA at `lora/kwentong-v1.safetensors` in your Modal Volume. |
+
+Modal bills GPU time by use; see [modal.com/pricing](https://modal.com/pricing). Options, batch files, costs and model licenses are in [docs/art.md](docs/art.md).
+
+## Tests
+
+```sh
+pip install -e ".[dev,art]"
+python -m pytest -q
+```
+
+The tests never call Modal or Claude. One test compares a render with a private content folder and is skipped without it.
+
+## License
+
+[MIT](LICENSE). The image models have their own licenses; see [docs/art.md](docs/art.md).

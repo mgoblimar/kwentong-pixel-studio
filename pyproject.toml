@@ -1,11 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "kpstudio"
 version = "0.0.1"
 description = "Kwentong Pixel Studio: one engine for pixel-art shorts (CLI, MCP server, web page)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
   "pillow>=10",
@@ -13,7 +16,7 @@ dependencies = [
   "fastapi>=0.110",
   "uvicorn>=0.29",
   "jinja2>=3.1",
-  "mcp>=1.0",
+  "mcp>=2.0",
 ]
 
 [project.optional-dependencies]

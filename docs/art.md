@@ -9,7 +9,7 @@ Draft pixel art on a Modal GPU, then clean it up on the laptop. Same action from
 .venv\Scripts\modal setup
 ```
 
-`modal setup` opens the browser to sign in to Modal. That step is the account owner's.
+`modal setup` opens the browser to sign in to Modal. Agents should leave that step to the account owner.
 
 ## Use
 
@@ -43,7 +43,7 @@ A run folder `art-out/<date>-<slug>/` holds `seedN_raw.png` (what the model made
 
 ## Kwentong style
 
-`kwentong` is FLUX.2 klein 4B with a LoRA trained on 2026-12-22 on 30 frames of shorts 01 to 11 (version "light", 2000 steps). It draws at 1024 px on an 8 px grid, so a scene comes out about 128 px wide. The file is `lora/kwentong-v1.safetensors` in the `[art] volume`; to replace it, upload a new one with `modal volume put`. Training, comparison and dataset scripts are in the content repo's `tools/` (`build_lora_dataset.py`, `train_lora_modal.py`, `compare_lora_modal.py`). With `--raw-prompt`, start the prompt with `kwpx, pixel art,`.
+`kwentong` is FLUX.2 klein 4B with a LoRA trained on 2026-12-22 on 30 frames of shorts 01 to 11 (version "light", 2000 steps). It draws at 1024 px on an 8 px grid, so a scene comes out about 128 px wide. The weights are not in this repo. The file is `lora/kwentong-v1.safetensors` in the `[art] volume`; to replace it, upload a new one with `modal volume put`. Training, comparison and dataset scripts are in the content repo's `tools/` (`build_lora_dataset.py`, `train_lora_modal.py`, `compare_lora_modal.py`). With `--raw-prompt`, start the prompt with `kwpx, pixel art,`.
 
 ## Batch: many prompts, one Modal run
 

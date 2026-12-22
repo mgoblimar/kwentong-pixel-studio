@@ -4,7 +4,7 @@ A local app that turns a short's `scene.json` into an MP4, GIF, `post.md` and an
 
 ## Content project
 
-The app works on a separate content repo, by default `../kwentong-pixel` (vault, assets, `shorts/<series>/<NN-slug>/`). It finds it from `kpstudio.toml` in that repo or the `KP_PROJECT` environment variable, never from relative paths. Read content files only when the current step needs them.
+The app works on a separate content repo, usually next to this one at `../kwentong-pixel` (vault, assets, `shorts/<series>/<NN-slug>/`). It finds it from `kpstudio.toml` in that repo or the `KP_PROJECT` environment variable, never from relative paths. Read content files only when the current step needs them.
 
 ## Layout
 
@@ -23,7 +23,7 @@ The app works on a separate content repo, by default `../kwentong-pixel` (vault,
 - CLI, run inside the content repo: `kpstudio shorts`, `kpstudio show|new|hook|validate|frames|make|post|golden <NN-slug>`, `kpstudio status <NN-slug> <idea|scripted|animated|posted>`, `kpstudio sprites [query]`, `kpstudio sounds [query]`, `kpstudio art "<prompt>" [--count --seed --grid --scene --model --strength --lock-scene]`, `kpstudio art-batch <file.toml> [--dry-run]`, `kpstudio pixelize <raw.png>`. `make --no-commit` skips git, `--skip-hook` ignores a failed hook check.
 - MCP: `kpstudio mcp` (stdio), registered in the content repo's `.mcp.json`; tools mirror the CLI and return the same text.
 - Art: runs land in `[art] out` (default `art-out/`, not in git); nothing is written to `assets/`. `--model kwentong` is the channel's own LoRA; `[art] cleanup` and `palette` pick the cleanup (docs/art.md). Tests never call Modal (fake generator).
-- Web: `kpstudio web [--port N] [--open]` serves 127.0.0.1 only (port from `[web] port`, default 8765); `/art` has the New art form. Buttons call the same functions and show the same text; one action at a time; non-local Host or cross-site Origin gets 403. `.claude/launch.json` runs it against the content repo for the browser preview.
+- Web: `kpstudio web [--port N] [--open]` serves 127.0.0.1 only (port from `[web] port`, default 8765); `/art` has the New art form. Buttons call the same functions and show the same text; one action at a time; non-local Host or cross-site Origin gets 403. A local `.claude/launch.json` (not in git) can run it against the content repo for the browser preview.
 - Project settings live in the content repo's `kpstudio.toml` (canvas, gif, audio loudness, watermark, safe zone, sprite roots, vault notes glob, git commit). New behaviour goes behind a setting there, not a hardcoded path, so other projects can reuse the app.
 - A short's custom drawing lives in its own `effects.py` (functions `f(ctx, canvas, t, a)` plus optional `checks(ctx)`); see `shorts/tikbalang/01-sabit/effects.py` in the content repo.
 

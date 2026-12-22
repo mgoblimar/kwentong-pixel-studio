@@ -11,7 +11,8 @@ from kpstudio.config import load_project
 from kpstudio.render import render_frames
 from kpstudio.schema import load_scene
 
-CONTENT = Path(os.environ.get("KP_PROJECT", r"../kwentong-pixel"))
+SIBLING = Path(__file__).resolve().parents[2] / "kwentong-pixel"   # the content repo, next to this one
+CONTENT = Path(os.environ.get("KP_PROJECT", SIBLING))
 
 
 def test_cli_validate_and_unknown_short(project, make_short, capsys):
