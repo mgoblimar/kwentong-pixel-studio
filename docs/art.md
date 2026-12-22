@@ -72,3 +72,11 @@ The file must be inside the content project. It is checked in full before the GP
 
 - **"modal is not installed" / "not signed in"**: run the setup above.
 - **Background not removed**: the model drew a checkerboard. Try `--raw-prompt` with "plain white background" in the prompt.
+
+## Review drafts
+
+The web page's Art tab shows every run, newest first. Filter by style, type, short, date or a word from the prompt. A run belongs to a short when its folder name starts with the short's slug, as batch runs do; others show as not linked.
+
+Mark each image Keep, Fix later or Reject, on the tile or in the large view (keys K, F, R; T switches raw and cleaned). Marks are saved in the run's `review.json`. Reject only hides the image; no file is deleted, and the Rejected filter brings it back.
+
+Reuse settings fills the New art form from an image. `prompt.txt` does not record Lock colours, and older runs may lack the type or strength; the page shows those as unknown.

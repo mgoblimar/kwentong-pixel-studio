@@ -131,7 +131,7 @@ A short is `NN-slug` or `series/NN-slug`.
 | `kpstudio art "<prompt>" [options]` | Generate pixel art on Modal |
 | `kpstudio art-batch <file.toml> [--dry-run]` | Many prompts in one Modal run |
 | `kpstudio pixelize <raw.png> [options]` | Redo the pixel cleanup locally, for free |
-| `kpstudio web [--port N] [--open]` | Local web page, on 127.0.0.1 only |
+| `kpstudio web [--port N] [--open]` | Local web page, on 127.0.0.1 only: shorts board with the next step, art gallery with review marks, assets browser |
 | `kpstudio mcp` | MCP server on stdio |
 
 ## Use it from an AI agent (MCP)
