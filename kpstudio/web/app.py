@@ -23,7 +23,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, gallery, hook, make, shorts, workflow
+from kpstudio import art, assets, gallery, hook, make, shorts, workflow
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
@@ -256,6 +256,29 @@ def create_app(root: Path) -> FastAPI:
         except (OSError, *ERRORS) as exc:
             return {"ok": False, "text": str(exc)}
         return {"ok": report.ok, "text": report.text()}
+
+    @app.get("/assets")
+    def assets_page(request: Request, q: str = "", group: str = "", used: str = ""):
+        p = project()
+        every = assets.listing(p)
+        found = [a for a in every if assets.matches(a, q, group, used)]
+        others = [a for a in every if assets.matches(a, q, "", used)]
+        counts = {g: sum(assets.matches(a, q, g, used) for a in every) for g in assets.GROUPS}
+        sections: dict[tuple[str, str], list] = {}
+        for a in found:
+            sections.setdefault((a.group, a.folder), []).append(a)
+        known = {f"{s.series}/{s.slug}" for s in shorts.all_shorts(p)}
+        return pages.TemplateResponse(request, "assets.html", {
+            "sections": sections, "total": len(every), "counts": {"": len(others), **counts}, "known": known,
+            "f": {"q": q, "group": group, "used": used}, "has": {a.group for a in every},
+            "used_by": sorted({who for a in every for who in a.named + a.maybe})})
+
+    @app.get("/assets/file/{path:path}")
+    def assets_file(path: str):
+        found = assets.file(project(), path)
+        if found is None:
+            raise HTTPException(404, "no such asset")
+        return FileResponse(found, media_type=assets.TYPES[found.suffix.lower()], headers={"Cache-Control": "no-cache"})
 
     @app.get("/art/media/{run}/{name}")
     def art_media(run: str, name: str):

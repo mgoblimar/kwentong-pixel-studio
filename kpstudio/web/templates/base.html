@@ -13,7 +13,7 @@
   <a class="brand" href="/">Kwentong Pixel Studio</a>
   {% set tab = self.tab() %}
   <nav aria-label="Main">
-    {% for key, url, label in (("shorts", "/", "Shorts"), ("art", "/art", "Art")) %}
+    {% for key, url, label in (("shorts", "/", "Shorts"), ("art", "/art", "Art"), ("assets", "/assets", "Assets")) %}
       <a href="{{ url }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>

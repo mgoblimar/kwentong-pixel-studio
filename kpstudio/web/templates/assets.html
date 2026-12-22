@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Assets · Kwentong Pixel Studio{% endblock %}
+{% block tab %}assets{% endblock %}
+{% block main %}
+{% macro link(changes) %}/assets{{ dict(f, **changes)|querystring }}{% endmacro %}
+{% macro user(who) %}{% if who in known %}<a href="/short/{{ who }}">{{ who.split("/")[1] }}</a>{% else %}{{ who }}{% endif %}{% endmacro %}
+{% macro users(list) %}{% for who in list %}{{ user(who) }}{{ ", " if not loop.last }}{% endfor %}{% endmacro %}
+<div class="bar">
+  <h1>Assets</h1>
+  <span class="seg" role="group" aria-label="Type">
+    <a data-soft data-key="g-" href="{{ link({'group': ''}) }}"{% if not f.group %} aria-current="true"{% endif %}>All <span class="count">{{ counts[""] }}</span></a>
+    {% for g in ("characters", "backgrounds", "props", "palettes", "brand", "audio", "other", "reference") if g in has %}
+    <a data-soft data-key="g-{{ g }}" href="{{ link({'group': g}) }}"{% if f.group == g %} aria-current="true"{% endif %}>{{ g|capitalize }} <span class="count">{{ counts[g] }}</span></a>
+    {% endfor %}
+  </span>
+</div>
+<form class="bar" method="get" action="/assets" data-soft>
+  <input id="q" type="search" name="q" value="{{ f.q }}" placeholder="Search names and folders" aria-label="Search assets">
+  <select name="used" id="f-used" aria-label="Used by">
+    <option value="">Used by: any</option>
+    {% for who in used_by %}<option value="{{ who }}"{% if f.used == who %} selected{% endif %}>{{ who }}</option>{% endfor %}
+    <option value="none"{% if f.used == "none" %} selected{% endif %}>No use found</option>
+  </select>
+  {% if f.group %}<input type="hidden" name="group" value="{{ f.group }}">{% endif %}
+  {% if f.values()|select|list %}<a data-soft href="/assets">Clear filters</a>{% endif %}
+  <span class="small muted">View only.{% if not f.group and "reference" in has %} Reference material is under its own button.{% endif %}</span>
+</form>
+
+{% for (group, folder), items in sections.items() %}
+<section class="run" aria-label="{{ group }} {{ folder }}">
+  <h2>{{ group|capitalize }}{% if folder %} <span class="muted">/ {{ folder }}</span>{% endif %} <span class="count">{{ items|length }}</span></h2>
+  <div class="tiles gap">
+    {% for a in items %}
+    {% set src = "/assets/file/" ~ a.path.split("/", 1)[1]|urlencode ~ "?v=" ~ a.mtime %}
+    <div class="tile asset{% if a.kind == 'palette' %} broad{% endif %}">
+      {% if a.kind == "image" %}
+      {% set w, h = a.size %}
+      {% set zoom = [208 // (w or 1), 192 // (h or 1)]|min %}
+      <a class="thumb checker" href="{{ link({'open': a.path}) }}" data-open="{{ a.path }}" data-src="{{ src }}" data-w="{{ w }}" data-h="{{ h }}" aria-label="Open {{ a.name }}">
+        <img class="pixel{% if zoom < 1 and (w > 416 or h > 384) %} fit{% endif %}" loading="lazy" alt="" src="{{ src }}"{% if zoom >= 1 or (w <= 416 and h <= 384) %} width="{{ w * [zoom, 1]|max }}" height="{{ h * [zoom, 1]|max }}"{% endif %}>
+      </a>
+      {% elif a.kind == "sound" %}
+      <audio controls preload="none" src="{{ src }}" aria-label="{{ a.name }}"></audio>
+      {% else %}
+      <div class="swatches">{% for c in a.colors %}<span style="background:{{ c }}" title="{{ c }}"></span>{% endfor %}</div>
+      {% endif %}
+      <div class="asset-text small">
+        <b>{{ a.name }}</b>
+        <span class="muted">{% if a.kind == "image" %}{{ a.size[0] }} x {{ a.size[1] }} px, {% elif a.kind == "palette" %}{{ a.colors|length }} colours, {% endif %}{{ "%.1f"|format(a.bytes / 1024) }} KB</span>
+        {% if a.named %}<span>Used by {{ users(a.named) }}</span>{% endif %}
+        {% if a.maybe %}<span class="muted">Name fits a pattern in {{ users(a.maybe) }}</span>{% endif %}
+        {% if not a.named and not a.maybe %}<span class="muted">No use found</span>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+<div class="empty">{% if total %}<b>No assets match</b>Try another word, or clear the filters.{% else %}<b>No assets yet</b>Copy finished sprites, backgrounds and palettes into the project's assets/ folder.{% endif %}</div>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+<dialog id="viewer" class="viewer plain-view" aria-label="Asset">
+  <div class="bar"><b id="v-name"></b><span class="small muted" id="v-size"></span><button type="button" class="push" id="v-close">Close</button></div>
+  <div class="stage checker" id="v-stage" tabindex="0" aria-label="Image, scrolls when larger than the window"><img id="v-img" class="pixel" alt=""></div>
+</dialog>
+<script src="/static/assets.js?v={{ assets_version }}"></script>
+{% endblock %}

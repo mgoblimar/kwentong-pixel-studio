@@ -218,3 +218,14 @@ summary { cursor: pointer; font-weight: 600; }
   .tile { width: auto; }
   .marks button { min-height: 44px; }
 }
+
+/* ---------- assets ---------- */
+.asset audio { display: block; width: 100%; height: 40px; }
+.asset-text { padding: 7px 10px 9px; }
+.asset-text > * { display: block; overflow-wrap: anywhere; }
+.tile.broad { width: 434px; max-width: 100%; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(24px, 1fr)); }
+.swatches span { height: 24px; }
+.viewer.plain-view[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.plain-view .bar { margin: 0; padding: 10px 16px; background: var(--panel); }
+@media (max-width: 560px) { .tile.broad { grid-column: 1 / -1; width: auto; } }
