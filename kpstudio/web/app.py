@@ -7,19 +7,23 @@ so a web page elsewhere cannot trigger make or a git commit (or read files via D
 
 from __future__ import annotations
 
+import io
 import logging
 import threading
 import time
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import __version__, art, hook, make, shorts
+from kpstudio import art, hook, make, shorts, workflow
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
@@ -67,6 +71,22 @@ ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
 }
 
 
+def querystring(values: dict) -> str:
+    """'?a=1&b=2' from the values that are set, or ''."""
+    query = urlencode({k: v for k, v in values.items() if v})
+    return f"?{query}" if query else ""
+
+
+@lru_cache(maxsize=64)
+def still_png(gif: Path, mtime: float) -> bytes:
+    """One frame of a preview GIF at its own size, so the board does not decode dozens of animations."""
+    with Image.open(gif) as im:
+        im.seek(min(getattr(im, "n_frames", 1) - 1, 10))
+        out = io.BytesIO()
+        im.convert("RGB").save(out, format="PNG")
+    return out.getvalue()
+
+
 def host_name(host: str) -> str:
     """'127.0.0.1:8765' -> '127.0.0.1'; '[::1]:8765' -> '[::1]'."""
     return host.rsplit(":", 1)[0] if host.count(":") == 1 or host.startswith("[") and "]:" in host else host
@@ -77,7 +97,7 @@ def create_app(root: Path) -> FastAPI:
     app = FastAPI(title="Kwentong Pixel Studio", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     pages = Jinja2Templates(directory=HERE / "templates")
-    pages.env.globals["version"] = __version__
+    pages.env.filters["querystring"] = querystring
     pages.env.globals["assets_version"] = int(max(f.stat().st_mtime for f in (HERE / "static").iterdir()))
     busy = threading.Lock()        # held by the one action in progress
     job: dict = {}                 # what /status shows: running, since, last
@@ -97,35 +117,57 @@ def create_app(root: Path) -> FastAPI:
 
     def short_or_404(series: str, slug: str) -> shorts.Details:
         try:
-            return shorts.details(project(), f"{series}/{slug}")
+            p = project()
+            return shorts.details_of(p, shorts.resolve(p, f"{series}/{slug}"), strict=False)
         except ProjectError as exc:
             raise HTTPException(404, str(exc)) from exc
 
+    def draft_counts(p: Project, every: list[shorts.Short]) -> dict[str, int]:
+        """Art images per short slug, from the names of the run folders."""
+        slugs = [s.slug for s in every]
+        counts: dict[str, int] = {}
+        for name, images in art.run_sizes(p).items():
+            slug = art.run_short(name, slugs)
+            counts[slug] = counts.get(slug, 0) + images
+        return counts
+
     @app.get("/")
-    def index(request: Request, status: str = "", series: str = ""):
+    def index(request: Request, status: str = "", series: str = "", q: str = ""):
         p = project()
         every = shorts.all_shorts(p)
-        rows = []
+        drafts, words, columns = draft_counts(p, every), q.lower().split(), {st: [] for st in STATUSES}
         for s in every:
             if (status and s.status != status) or (series and s.series != series):
                 continue
-            files = shorts.media(p, s)
-            rows.append({"short": s, "scene": s.scene.is_file(), "mp4": files["mp4"].is_file(),
-                         "post": files["post"].is_file()})
+            d = shorts.details_of(p, s, strict=False)
+            if not all(w in f"{s.title} {s.slug} {d.brief['hook']}".lower() for w in words):
+                continue
+            gif = d.files.get("gif")
+            columns.setdefault(s.status, []).append({"s": s, "hook": d.brief["hook"], "flow": workflow.flow(d, drafts.get(s.slug, 0)),
+                                                     "gif": int(gif.stat().st_mtime) if gif else 0})
         return pages.TemplateResponse(request, "index.html", {
-            "rows": rows, "status": status, "series": series, "statuses": STATUSES,
-            "all_series": sorted({s.series for s in every}), "project": p.settings.get("project", {}).get("name", "")})
+            "columns": columns, "shown": sum(map(len, columns.values())), "total": len(every), "status": status, "series": series,
+            "q": q, "all_series": sorted({s.series for s in every})})
 
     @app.get("/short/{series}/{slug}")
     def short_page(request: Request, series: str, slug: str):
         d = short_or_404(series, slug)
+        p = project()
         mtime = {k: int(path.stat().st_mtime) for k, path in d.files.items()}
         post = d.files["post"].read_text(encoding="utf-8", errors="replace") if "post" in d.files else ""
-        p = project()
+        drafts = draft_counts(p, shorts.all_shorts(p)).get(d.short.slug, 0)
         return pages.TemplateResponse(request, "short.html", {
-            "d": d, "s": d.short, "mtime": mtime, "post": post, "statuses": STATUSES,
-            "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
+            "d": d, "s": d.short, "mtime": mtime, "post": post, "statuses": STATUSES, "drafts": drafts,
+            "flow": workflow.flow(d, drafts), "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
             "note": make.rel(p, d.short.note), "commit": p.settings.get("git", {}).get("commit", True)})
+
+    @app.get("/still/{series}/{slug}")
+    def still(series: str, slug: str):
+        d = short_or_404(series, slug)
+        if "gif" not in d.files:
+            raise HTTPException(404, "no gif yet")
+        return Response(still_png(d.files["gif"], d.files["gif"].stat().st_mtime), media_type="image/png",
+                        headers={"Cache-Control": "max-age=31536000"})   # the page adds ?v=<mtime>
 
     @app.get("/media/{series}/{slug}/{kind}")
     def media(series: str, slug: str, kind: str):

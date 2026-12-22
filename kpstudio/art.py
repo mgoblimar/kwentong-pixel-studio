@@ -546,6 +546,21 @@ def runs(project, limit: int = 24) -> list[Run]:
     return found
 
 
+def run_sizes(project) -> dict[str, int]:
+    """Run folder name -> how many raw images it holds; names only, no file is opened."""
+    root = out_dir(project)
+    if not root.is_dir():
+        return {}
+    sizes = {p.name: len(list(p.glob("*_raw.png"))) for p in root.iterdir() if p.is_dir()}
+    return {name: n for name, n in sizes.items() if n}
+
+
+def run_short(run: str, slugs: list[str]) -> str:
+    """The short a run was made for: batches name their folder <date>-<time>-<short>-<name>. '' when it does not say."""
+    label = run.split("-", 2)[-1]
+    return max((s for s in slugs if label == s or label.startswith(s + "-")), key=len, default="")
+
+
 def run_file(project, run: str, name: str) -> Path | None:
     """A PNG inside one run folder, or None; names come from the folder listing, never joined blindly."""
     root = out_dir(project)

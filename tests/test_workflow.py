@@ -1,0 +1,58 @@
+"""The next step a short's files ask for, from idea to posted."""
+
+import os
+
+from kpstudio import shorts, vault, workflow
+from kpstudio.hook import HOOK_FILE
+
+from conftest import scene_dict
+from test_phase3 import NOTE, add_note
+
+
+def test_next_step_follows_the_files(project, make_short):
+    note = add_note(project.root, NOTE.replace("Demo", "demo").replace("02 Lost", "01 Test"), "01 Test.md")
+    folder = project.root / "shorts" / "demo" / "01-test"
+    out = project.root / "exports" / "demo" / "01-test"
+
+    def now():
+        flow = workflow.flow(shorts.details_of(project, shorts.resolve(project, "01-test"), strict=False))
+        return flow.now, flow.action
+
+    def write(path, text="x", age=0):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        os.utime(path, (1_800_000_000 - age,) * 2)
+
+    assert now() == ("script", "hook")
+    write(folder / HOOK_FILE, '{"level": "pass", "hook": "an older line"}')
+    assert now() == ("script", "hook")                       # the verdict is about another hook line
+    write(folder / HOOK_FILE, '{"level": "pass", "hook": "He struts through a mall."}')
+    assert now() == ("script", "status:scripted")
+    vault.set_fields(note, {"status": "scripted"})
+    assert now() == ("script", "new")
+    write(folder / "scene.json", "{broken")
+    assert now() == ("script", "validate")
+    make_short(scene_dict(shots=[{"id": "a", "start_s": 0, "end_s": 2}]))
+    assert now() == ("art", "art")                           # scaffolded, nothing drawn in it
+    make_short()
+    os.utime(folder / "scene.json", (1_800_000_000 - 500,) * 2)
+    assert now() == ("animate", "frames")
+    write(folder / "render" / "contact.png", age=400)
+    assert now() == ("animate", "make")
+    write(out / "01-test.mp4", age=300)
+    assert now() == ("animate", "status:animated")
+    vault.set_fields(note, {"status": "animated"})
+    assert now() == ("review", "golden")
+    write(folder / "golden.json", age=200)
+    assert now() == ("ready", "post")
+    write(out / "post.md", age=200)
+    assert now() == ("posted", "status:posted")
+
+    write(out / "01-test.mp4", age=100)                      # made again after the approval
+    assert now() == ("review", "golden")
+    vault.add_log(note, "2026-12-22 10:00 make: 2s, 60 frames, golden match")
+    assert now() == ("posted", "status:posted")
+    os.utime(folder / "scene.json", (1_800_000_000,) * 2)    # edited after the video
+    assert now() == ("animate", "frames")
+    vault.set_fields(note, {"status": "posted"})
+    assert now() == ("", "")

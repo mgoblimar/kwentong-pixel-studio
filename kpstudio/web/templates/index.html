@@ -1,39 +1,40 @@
 {% extends "base.html" %}
+{% block title %}Shorts · Kwentong Pixel Studio{% endblock %}
 {% block main %}
-<div class="bar">
-  <h1>{{ project or "Shorts" }}</h1>
-  <form class="filters" method="get" action="/">
-    <label>Status
-      <select name="status" onchange="this.form.submit()">
-        <option value="">all</option>
-        {% for st in statuses %}<option{% if st == status %} selected{% endif %}>{{ st }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Series
-      <select name="series" onchange="this.form.submit()">
-        <option value="">all</option>
-        {% for se in all_series %}<option{% if se == series %} selected{% endif %}>{{ se }}</option>{% endfor %}
-      </select>
-    </label>
-    <noscript><button>Filter</button></noscript>
-  </form>
-</div>
-<table class="shorts">
-  <thead><tr><th>Short</th><th>Series</th><th>Status</th><th>scene</th><th>mp4</th><th>post</th></tr></thead>
-  <tbody>
-  {% for r in rows %}
-    <tr>
-      <td><a href="/short/{{ r.short.series }}/{{ r.short.slug }}">{{ r.short.title }}</a></td>
-      <td>{{ r.short.series }}</td>
-      <td><span class="status {{ r.short.status }}">{{ r.short.status }}</span></td>
-      <td class="have">{{ "●" if r.scene else "·" }}</td>
-      <td class="have">{{ "●" if r.mp4 else "·" }}</td>
-      <td class="have">{{ "●" if r.post else "·" }}</td>
-    </tr>
-  {% else %}
-    <tr><td colspan="6" class="muted">No shorts match.</td></tr>
+{% macro link(se) %}/{{ {"q": q, "series": se, "status": status}|querystring }}{% endmacro %}
+<form class="bar" method="get" action="/" data-soft>
+  <h1>Shorts</h1>
+  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Search title or hook" aria-label="Search shorts">
+  {% if series %}<input type="hidden" name="series" value="{{ series }}">{% endif %}
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <span class="seg" role="group" aria-label="Series">
+    <a data-soft data-key="series-" href="{{ link('') }}"{% if not series %} aria-current="true"{% endif %}>All series</a>
+    {% for se in all_series %}<a data-soft data-key="series-{{ se }}" href="{{ link(se) }}"{% if se == series %} aria-current="true"{% endif %}>{{ se|capitalize }}</a>{% endfor %}
+  </span>
+  {% if q or series or status %}<a data-soft href="/">Clear filters</a>{% endif %}
+</form>
+{% if not total %}
+  <div class="empty"><b>No shorts in the vault yet</b>Add a note such as vault/Tikbalang Series/Shorts/01 Title.md and it shows up here.</div>
+{% elif not shown %}
+  <div class="empty"><b>No shorts match</b>Try another word, or clear the filters.</div>
+{% else %}
+<div class="board">
+  {% for st, cards in columns.items() if not status or st == status %}
+  <section class="col {{ st }}{% if not cards %} none{% endif %}" aria-labelledby="col-{{ loop.index }}">
+    <h2 id="col-{{ loop.index }}">{{ "No status" if st == "-" else st|capitalize }} <span class="count">{{ cards|length }}</span></h2>
+    {% for c in cards %}
+    <a class="card" href="/short/{{ c.s.series }}/{{ c.s.slug }}">
+      {% if c.gif %}<span class="strip"><img class="pixel" loading="lazy" width="270" height="480" alt=""
+        src="/still/{{ c.s.series }}/{{ c.s.slug }}?v={{ c.gif }}" data-gif="/media/{{ c.s.series }}/{{ c.s.slug }}/gif?v={{ c.gif }}"></span>{% endif %}
+      <span class="card-text"><b>{{ c.s.title }}</b><span class="small muted clamp">{{ c.hook or "No hook line in the note yet" }}</span></span>
+      <span class="next small{% if not c.flow.now %} over{% endif %}">{% if c.flow.now and c.flow.now != "posted" %}Next: {{ c.flow.todo[0]|lower }}{{ c.flow.todo[1:] }}{% else %}{{ c.flow.todo }}{% endif %}</span>
+    </a>
+    {% else %}
+    <div class="empty small">{% if st == "scripted" %}<b>No scripts waiting</b>Check an idea's hook, then set it to scripted.{% else %}None here.{% endif %}</div>
+    {% endfor %}
+  </section>
   {% endfor %}
-  </tbody>
-</table>
-<p class="muted">{{ rows|length }} short(s)</p>
+</div>
+{% endif %}
 {% endblock %}
+{% block scripts %}<script src="/static/board.js?v={{ assets_version }}"></script>{% endblock %}

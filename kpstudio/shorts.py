@@ -16,7 +16,7 @@ from pathlib import Path
 from kpstudio import gitops, hook, vault
 from kpstudio.config import Project, ProjectError
 from kpstudio.make import Report, check, rel
-from kpstudio.schema import load_scene
+from kpstudio.schema import SceneError, load_scene
 
 SCENE_LINE = re.compile(r"^\s*(\d+)\.\s+(.*?)\s*(?:\((\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*s\))?\s*$")
 DEFAULT_LENGTH_S = 12.0
@@ -130,15 +130,27 @@ class Details:
     scene: object          # Scene, or None before new_short
     files: dict[str, Path]  # only the media that exist
     last_render: str
+    scene_error: str = ""   # only from details_of(..., strict=False)
 
 
 def details(project: Project, ref: str) -> Details:
     """One short as data: note brief and scenes, scene.json, existing media, last render."""
-    s = resolve(project, ref)
+    return details_of(project, resolve(project, ref))
+
+
+def details_of(project: Project, s: Short, strict: bool = True) -> Details:
+    """Not strict: a broken scene.json is reported in scene_error, so the web page can still show the short."""
+    scene, error = None, ""
+    try:
+        scene = load_scene(s.scene) if s.scene.is_file() else None
+    except SceneError as exc:
+        if strict:
+            raise
+        error = str(exc)
     text = vault.read(s.note)
     log = section(text, vault.LOG_HEADING.removeprefix("## "))
     return Details(short=s, brief=brief(text), scenes=section(text, "Scenes"),
-                   scene=load_scene(s.scene) if s.scene.is_file() else None,
+                   scene=scene, scene_error=error,
                    files={k: p for k, p in media(project, s).items() if p.is_file()},
                    last_render=log[-1].removeprefix("- ") if log else "")
 

@@ -2,71 +2,120 @@
 {% block title %}{{ s.title }} · Kwentong Pixel Studio{% endblock %}
 {% block main %}
 {% set media = "/media/" ~ s.series ~ "/" ~ s.slug %}
+{% macro make_options() %}
+  <label class="check small" title="Commit the short's sources and note after make"><input type="checkbox" name="commit"{% if commit %} checked{% endif %}> commit</label>
+  <label class="check small" title="Render even if the hook check fails"><input type="checkbox" name="skip_hook"> skip hook</label>
+{% endmacro %}
 <div class="bar">
-  <h1>{{ s.title }}</h1>
-  <span class="status {{ s.status }}">{{ s.status }}</span>
-  <span class="muted">{{ s.ref }} · {{ note }}</span>
+  <h1><a href="/">Shorts</a> <span class="muted">/</span> {{ s.title }}</h1>
+  <span class="muted small">{{ s.series }}, {{ s.status }}</span>
 </div>
 
-<div class="cols" data-action-base="/action/{{ s.series }}/{{ s.slug }}">
-  <section class="media">
+<div class="short" data-action-base="/action/{{ s.series }}/{{ s.slug }}">
+  <section class="media" aria-label="Video">
     {% if "mp4" in d.files %}
-      <video controls preload="metadata" src="{{ media }}/mp4?v={{ mtime.mp4 }}"></video>
+      <video controls loop playsinline preload="metadata" src="{{ media }}/mp4?v={{ mtime.mp4 }}"{% if "gif" in d.files %} poster="/still/{{ s.series }}/{{ s.slug }}?v={{ mtime.gif }}"{% endif %}></video>
     {% elif "gif" in d.files %}
       <img class="pixel" src="{{ media }}/gif?v={{ mtime.gif }}" alt="Preview GIF">
     {% else %}
-      <div class="empty">No export yet. Run Make.</div>
-    {% endif %}
-    <h2>Contact sheet</h2>
-    {% if "contact" in d.files %}
-      <a href="{{ media }}/contact?v={{ mtime.contact }}" target="_blank">
-        <img class="pixel sheet" src="{{ media }}/contact?v={{ mtime.contact }}" alt="Contact sheet">
-      </a>
-    {% else %}
-      <div class="empty">No contact sheet yet. Run Frames.</div>
+      <div class="empty frame"><p><b>No video yet</b>It shows here after Make video.</p></div>
     {% endif %}
   </section>
 
   <section class="info">
-    <div class="actions" data-fields>
-      <button data-action="hook">Check hook</button>
-      {% if d.scene %}
-        <button data-action="validate">Validate</button>
-        <button data-action="frames">Frames</button>
-        <span class="group">
-          <button data-action="make">Make</button>
-          <label title="Commit the short's sources and note after make"><input type="checkbox" name="commit"{% if commit %} checked{% endif %}> commit</label>
-          <label title="Render even if the hook check fails"><input type="checkbox" name="skip_hook"> skip hook</label>
-        </span>
-        <button data-action="post">Write post</button>
-        <button data-action="golden" data-confirm="Store this output as the short's golden.json?">Save golden</button>
-      {% else %}
-        <button data-action="new">New scene</button>
-      {% endif %}
-      <span class="group">
-        <select name="status">
-          {% for st in statuses %}<option{% if st == s.status %} selected{% endif %}>{{ st }}</option>{% endfor %}
-        </select>
-        <button data-action="status">Set status</button>
-      </span>
-    </div>
+    <ol class="steps">
+      {% for step in flow.steps %}
+      {% set now = step.key == flow.now %}
+      <li class="{{ 'now' if now else 'done' if step.done else 'todo' }}"{% if now %} aria-current="step"{% endif %}>
+        <span class="mark" aria-hidden="true"></span>
+        <b>{{ step.title }}<span class="hide">{{ " (next)" if now else " (done)" if step.done else " (not yet)" }}</span></b>
+        <span class="small">{{ step.detail }}</span>
+        {% if now %}
+        <div class="actions" data-fields>
+          {% if flow.action == "hook" %}
+            <button class="primary" data-action="hook" data-label="Hook check">Check hook</button>
+            {% if s.status == "idea" %}<button data-action="status" data-send="status=scripted" data-label="Set to scripted">Set to scripted without a pass</button>{% endif %}
+          {% elif flow.action == "validate" %}
+            <button class="primary" data-action="validate" data-label="Validate">Validate again</button>
+          {% elif flow.action == "new" %}
+            <button class="primary" data-action="new" data-label="New scene">Create the scene</button>
+          {% elif flow.action == "art" %}
+            {% if drafts %}<a class="button primary" href="/art?short={{ s.slug }}">Open {{ drafts }} draft{{ "" if drafts == 1 else "s" }}</a>{% endif %}
+            <a class="button{% if not drafts %} primary{% endif %}" href="/art?form=new">New art</a>
+            <button data-action="validate" data-label="Validate">Validate</button>
+            <span class="small muted wide">Copy keepers into assets/ or this short's art/, then add them to scene.json.</span>
+          {% elif flow.action == "frames" %}
+            <button class="primary" data-action="frames" data-label="Render frames">Render frames</button>
+          {% elif flow.action == "make" %}
+            <button class="primary" data-action="make" data-label="Make video">Make video</button>
+            {{ make_options() }}
+            <button data-action="frames" data-label="Render frames">Render frames again</button>
+          {% elif flow.action == "golden" %}
+            <button class="primary" data-action="golden" data-label="Approve" data-confirm="Approve this render? It stores the output as the short's golden.json.">Approve this render</button>
+            <span class="small muted wide">Watch it with sound first. Approving saves golden.json, so later changes show up.</span>
+          {% elif flow.action == "post" %}
+            <button class="primary" data-action="post" data-label="Write post">Write post</button>
+          {% elif flow.action.startswith("status:") %}
+            {% set to = flow.action.split(":")[1] %}
+            <button class="primary" data-action="status" data-send="status={{ to }}" data-label="Set to {{ to }}">{{ "Mark as posted" if to == "posted" else "Set to " ~ to }}</button>
+            {% if to == "posted" %}<button type="button" data-copy="post-text">Copy post text</button>{% endif %}
+          {% endif %}
+          {% if not flow.action %}<span class="small">{{ flow.todo }}: {{ note }}</span>{% endif %}
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% if d.scene_error %}<p class="problem small">{{ d.scene_error }}</p>{% endif %}
 
     <h2>Note</h2>
-    <p><b>Hook:</b> {{ d.brief.hook or "-" }}</p>
+    <p class="gap"><b>Hook:</b> {{ d.brief.hook or "none yet" }}</p>
     {% if d.scenes %}<ul class="plain">{% for line in d.scenes %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
-    <p><b>Catch:</b> {{ d.brief.catch or "-" }}</p>
+    <p class="gap"><b>Catch:</b> {{ d.brief.catch or "none yet" }}</p>
 
-    <h2>scene.json</h2>
-    {% if d.scene %}
-      <p>{{ d.scene.shots|length }} shots, {{ "%g"|format(d.scene.length_s) }}s</p>
-      <ul class="plain mono">{% for line in shots %}<li>{{ line }}</li>{% endfor %}</ul>
-    {% else %}
-      <p class="muted">None yet. New scene scaffolds it from the note's timed scenes.</p>
-    {% endif %}
-    {% if d.last_render %}<p class="muted">Last render: {{ d.last_render }}</p>{% endif %}
-
-    <h2>post.md</h2>
-    {% if post %}<pre class="post">{{ post }}</pre>{% else %}<p class="muted">None yet. Make writes it if missing.</p>{% endif %}
+    <details id="all-actions">
+      <summary>All actions</summary>
+      <div class="actions gap" data-fields>
+        <button data-action="hook" data-label="Hook check">Check hook</button>
+        {% if d.scene or d.scene_error %}
+          <button data-action="validate" data-label="Validate">Validate</button>
+          <button data-action="frames" data-label="Render frames">Frames</button>
+          <button data-action="post" data-label="Write post">{{ "Rewrite" if post else "Write" }} post</button>
+          <button data-action="golden" data-label="Save golden" data-confirm="Store this output as the short's golden.json?">Save golden</button>
+        {% else %}
+          <button data-action="new" data-label="New scene">New scene</button>
+        {% endif %}
+      </div>
+      {% if d.scene or d.scene_error %}
+      <div class="actions gap" data-fields>
+        <button data-action="make" data-label="Make video">Make</button>
+        {{ make_options() }}
+      </div>
+      {% endif %}
+      <div class="actions gap" data-fields>
+        <select name="status" aria-label="Status">
+          {% for st in statuses %}<option{% if st == s.status %} selected{% endif %}>{{ st }}</option>{% endfor %}
+        </select>
+        <button data-action="status" data-label="Set status">Set status</button>
+      </div>
+    </details>
+    <details id="post">
+      <summary>Post text</summary>
+      {% if post %}<div class="gap"><button type="button" data-copy="post-text">Copy post text</button></div><pre class="gap" id="post-text">{{ post }}</pre>
+      {% else %}<p class="muted gap">None yet. Make writes it if it is missing.</p>{% endif %}
+    </details>
+    <details id="contact">
+      <summary>Contact sheet</summary>
+      {% if "contact" in d.files %}
+        <a class="sheet gap" href="{{ media }}/contact?v={{ mtime.contact }}" target="_blank" rel="noopener"><img class="pixel" loading="lazy" src="{{ media }}/contact?v={{ mtime.contact }}" alt="Contact sheet, opens in a new tab"></a>
+      {% else %}<p class="muted gap">None yet. Render frames makes it.</p>{% endif %}
+    </details>
+    <details id="scene">
+      <summary>Scene details</summary>
+      {% if d.scene %}<p class="gap">scene.json: {{ d.scene.shots|length }} shots, {{ "%g"|format(d.scene.length_s) }} s</p><pre class="gap">{{ shots|join("\n") }}</pre>
+      {% else %}<p class="muted gap">No scene.json yet. Creating the scene fills it from the note's timed scenes.</p>{% endif %}
+      <p class="small muted gap">Note: {{ note }}{% if d.last_render %}<br>Last render: {{ d.last_render }}{% endif %}</p>
+    </details>
   </section>
 </div>
 {% endblock %}
