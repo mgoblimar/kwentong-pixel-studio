@@ -8,6 +8,8 @@ so a web page elsewhere cannot trigger make or a git commit (or read files via D
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -76,7 +78,9 @@ def create_app(root: Path) -> FastAPI:
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     pages = Jinja2Templates(directory=HERE / "templates")
     pages.env.globals["version"] = __version__
-    running: dict[str, str] = {}   # the one action in progress: {"name": "make demo/01-test"}
+    pages.env.globals["assets_version"] = int(max(f.stat().st_mtime for f in (HERE / "static").iterdir()))
+    busy = threading.Lock()        # held by the one action in progress
+    job: dict = {}                 # what /status shows: running, since, last
 
     def project() -> Project:
         return load_project(root)
@@ -134,21 +138,31 @@ def create_app(root: Path) -> FastAPI:
         return FileResponse(d.files[kind], media_type=media_type, headers={"Cache-Control": "no-cache"})
 
     async def run_action(request: Request, label: str, fn: Callable[[Project, dict], make.Report]):
-        if running:
-            return JSONResponse({"ok": False, "text": f"busy: {running['name']} is still running"}, status_code=409)
         form = {k: str(v) for k, v in (await request.form()).items()}
-        running["name"] = label
-        try:
-            report = await run_in_threadpool(fn, project(), form)
-            ok, text = report.ok, report.text()
-        except ERRORS as exc:
-            ok, text = False, f"error: {exc}"
-        except Exception as exc:   # show it on the page too, not only in the server log
-            log.exception("%s failed", label)
-            ok, text = False, f"error: {type(exc).__name__}: {exc} (traceback in the server window)"
-        finally:
-            running.clear()
-        return {"ok": ok, "text": text}
+        if not busy.acquire(blocking=False):
+            return JSONResponse({"ok": False, "text": f"busy: {job.get('running', 'an action')} is still running"}, status_code=409)
+        job.update(running=label, since=time.monotonic())
+
+        def work() -> dict:   # frees the lock itself, so a closed page cannot free it while the work goes on
+            try:
+                report = fn(project(), form)
+                result = {"ok": report.ok, "text": report.text()}
+            except ERRORS as exc:
+                result = {"ok": False, "text": f"error: {exc}"}
+            except Exception as exc:   # show it on the page too, not only in the server log
+                log.exception("%s failed", label)
+                result = {"ok": False, "text": f"error: {type(exc).__name__}: {exc} (traceback in the server window)"}
+            job.update(running="", last={"name": label, **result})
+            busy.release()
+            return result
+
+        return await run_in_threadpool(work)
+
+    @app.get("/status")
+    def status():
+        """The action in progress and the last result, for a page opened or reloaded meanwhile."""
+        now = job.get("running", "")
+        return {"running": now, "seconds": round(time.monotonic() - job["since"]) if now else 0, "last": job.get("last")}
 
     @app.post("/action/{series}/{slug}/{name}")
     async def action(request: Request, series: str, slug: str, name: str):
@@ -184,7 +198,6 @@ def create_app(root: Path) -> FastAPI:
 
 
 def serve(root: Path, port: int, open_browser: bool = False) -> None:
-    import threading
     import webbrowser
 
     import uvicorn

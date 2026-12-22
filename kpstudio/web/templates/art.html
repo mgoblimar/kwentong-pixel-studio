@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Art · Kwentong Pixel Studio{% endblock %}
+{% block tab %}art{% endblock %}
 {% block main %}
 <div class="bar">
   <h1>Art</h1>
@@ -7,7 +8,7 @@
 </div>
 
 <div data-action-base="/art">
-  <div class="actions art-form">
+  <div class="actions art-form" data-fields>
     <input name="prompt" class="prompt" placeholder="cute chibi shiba inu wearing a salakot" aria-label="Prompt">
     <label>Count <input name="count" type="number" min="1" max="8" value="{{ cfg.count }}"></label>
     <label>Grid <input name="grid" type="number" min="8" max="256" placeholder="auto" title="Sprite width in pixels. Empty: {{ cfg.grid }}, or the model's own pixels for kwentong"></label>
@@ -22,12 +23,11 @@
     <label title="Scenes only: also lock the colours to the palette. Leave off for night scenes"><input type="checkbox" name="lock_scene"> lock colours</label>
     <button data-action="new" data-confirm="Run on a Modal GPU? It uses Modal credits.">New art</button>
   </div>
-  <div class="actions art-form">
+  <div class="actions art-form" data-fields>
     <input name="batch" class="prompt" placeholder="shorts/tikbalang/art-06-10.toml" aria-label="Batch file">
     <label title="Check the file and list the prompts, no GPU"><input type="checkbox" name="dry_run" checked> dry run</label>
-    <button data-action="batch" data-confirm="Run this batch? Without dry run it uses Modal credits.">Art batch</button>
+    <button data-action="batch" data-confirm="Run this batch on a Modal GPU? It uses Modal credits." data-confirm-unless="dry_run">Art batch</button>
   </div>
-  <pre class="output" hidden></pre>
 </div>
 
 <h2>Recent runs</h2>

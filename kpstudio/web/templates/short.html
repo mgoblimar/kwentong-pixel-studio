@@ -28,7 +28,7 @@
   </section>
 
   <section class="info">
-    <div class="actions">
+    <div class="actions" data-fields>
       <button data-action="hook">Check hook</button>
       {% if d.scene %}
         <button data-action="validate">Validate</button>
@@ -50,7 +50,6 @@
         <button data-action="status">Set status</button>
       </span>
     </div>
-    <pre class="output" hidden></pre>
 
     <h2>Note</h2>
     <p><b>Hook:</b> {{ d.brief.hook or "-" }}</p>

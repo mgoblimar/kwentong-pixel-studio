@@ -4,17 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Kwentong Pixel Studio{% endblock %}</title>
-<link rel="stylesheet" href="/static/site.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem("kpstudio:theme") || "auto";</script>
+<link rel="stylesheet" href="/static/site.css?v={{ assets_version }}">
 </head>
-<body>
+<body data-tab="{% block tab %}shorts{% endblock %}">
+<a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="/">Kwentong Pixel Studio</a>
-  <nav><a href="/">Shorts</a> <a href="/art">Art</a></nav>
-  <span class="muted">v{{ version }}</span>
+  {% set tab = self.tab() %}
+  <nav aria-label="Main">
+    {% for key, url, label in (("shorts", "/", "Shorts"), ("art", "/art", "Art")) %}
+      <a href="{{ url }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <span class="job" id="job">Nothing running</span>
+  <button class="theme" id="theme" type="button">Theme: auto</button>
 </header>
-<main>
+<main id="main" tabindex="-1">
 {% block main %}{% endblock %}
 </main>
-<script src="/static/site.js"></script>
+<section id="toast" class="toast" aria-label="Action result" hidden>
+  <div class="toast-head"><b id="toast-title" role="status"></b><button type="button" id="toast-undo" hidden>Undo</button><button type="button" id="toast-close">Close</button></div>
+  <pre id="toast-text" tabindex="0"></pre>
+</section>
+<script src="/static/site.js?v={{ assets_version }}"></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>
