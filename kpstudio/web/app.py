@@ -23,7 +23,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, assets, gallery, hook, make, series, shorts, workflow
+from kpstudio import art, assets, gallery, hook, make, review, series, shorts, workflow
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
@@ -159,6 +159,10 @@ def create_app(root: Path) -> FastAPI:
         return pages.TemplateResponse(request, "index.html", {
             "columns": columns, "shown": sum(map(len, columns.values())), "total": len(every), "status": status, "series": series,
             "q": q, "all_series": sorted({s.series for s in every})})
+
+    @app.get("/review")
+    def review_page(request: Request):
+        return pages.TemplateResponse(request, "review.html", {"r": review.waiting(project())})
 
     @app.get("/short/{series}/{slug}")
     def short_page(request: Request, series: str, slug: str):

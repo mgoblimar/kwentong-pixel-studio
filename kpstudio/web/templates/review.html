@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block tab %}review{% endblock %}
+{% block title %}To check · Kwentong Pixel Studio{% endblock %}
+{% macro links(w) %}<a href="/short/{{ w.short.series }}/{{ w.short.slug }}">Open short</a> · <a href="{{ w.note_url }}" title="{{ w.note }}">Open note in Obsidian</a>{% endmacro %}
+{% macro title(w) %}<h3>{{ w.short.title }} <span class="small muted">{{ w.short.series }}, {{ w.short.status }}</span></h3>{% endmacro %}
+{% block main %}
+{% set sections = (("previews", "Previews to watch", r.previews), ("scripts", "Scripts to approve", r.scripts), ("hooks", "Hook warnings", r.hooks),
+                   ("batches", "Art batches not run yet", r.batches), ("drafts", "Art to pick from", r.art), ("checklists", "Open checklist items", r.checklists)) %}
+<div class="bar">
+  <h1>To check</h1>
+  {% for key, name, items in sections if items %}<a href="#{{ key }}">{{ name }} ({{ items|length }})</a>{% endfor %}
+</div>
+{% if not sections|selectattr(2)|list %}
+  <div class="empty"><b>Nothing to check</b>Scripts, drafts and previews show up here when they need you.</div>
+{% endif %}
+
+{% if r.previews %}
+<section class="check-list" aria-labelledby="previews"><h2 id="previews">Previews to watch</h2>
+  {% for w in r.previews %}
+  <article class="panel">
+    {{ title(w) }}
+    {% if w.outdated %}<p class="gap failed">The scene changed after this video was made, so it may be out of date.</p>{% endif %}
+    {% if "contact" in w.details.files %}{% set c = "/media/" ~ w.short.series ~ "/" ~ w.short.slug ~ "/contact" %}
+    <a class="sheet gap" href="{{ c }}" target="_blank" rel="noopener"><img class="pixel" loading="lazy" src="{{ c }}" alt="Contact sheet of {{ w.short.title }}, opens in a new tab"></a>{% endif %}
+    <p class="actions"><a class="button primary" href="/short/{{ w.short.series }}/{{ w.short.slug }}">Watch the video</a> {{ links(w) }}</p>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if r.scripts %}
+<section class="check-list" aria-labelledby="scripts"><h2 id="scripts">Scripts to approve</h2>
+  {% for w in r.scripts %}
+  <article class="panel" data-action-base="/action/{{ w.short.series }}/{{ w.short.slug }}">
+    {{ title(w) }}
+    <p class="gap"><b>Hook:</b> {{ w.details.brief.hook }} <span class="small muted">(check: {{ w.hook_level }})</span></p>
+    <ul class="plain">{% for line in w.details.scenes %}<li>{{ line }}</li>{% endfor %}</ul>
+    <p class="gap"><b>Catch:</b> {{ w.details.brief.catch or "none yet" }}</p>
+    {% if w.shot_list %}
+    <details id="shots-{{ w.short.slug }}"><summary>Shot list</summary>
+      <div class="scroll gap"><table class="grid wrap">
+        <thead><tr>{% for c in w.shot_list[0] %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for row in w.shot_list[1:] %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+    {% endif %}
+    <p class="actions"><button class="primary" data-action="status" data-send="status=scripted" data-label="Approve {{ w.short.title }}">Approve script</button> {{ links(w) }}</p>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if r.hooks %}
+<section class="check-list" aria-labelledby="hooks"><h2 id="hooks">Hook warnings</h2>
+  {% for w in r.hooks %}
+  <article class="panel">
+    {{ title(w) }}
+    <p class="gap"><b>{{ w.hook_level|capitalize }}:</b> {{ w.details.brief.hook }}</p>
+    <ul class="plain small">{% for line in w.hook_lines %}<li>{{ line }}</li>{% endfor %}</ul>
+    <p>{{ links(w) }}</p>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if r.batches %}
+<section class="check-list" aria-labelledby="batches"><h2 id="batches">Art batches not run yet</h2>
+  {% for b in r.batches %}
+  <article class="panel" data-action-base="/art">
+    <h3>{{ b.file }}</h3>
+    <p class="gap">{{ b.rows|length }} prompts, {{ b.images }} images. Running it uses Modal credits.</p>
+    <details id="batch-{{ loop.index }}"><summary>Prompts</summary>
+      <ul class="plain small">{% for row in b.rows %}<li><b>{{ row.label }}</b> ×{{ row.count }}: {{ row.prompt }}</li>{% endfor %}</ul>
+    </details>
+    <p class="actions"><button data-action="batch" data-send="batch={{ b.file|urlencode }}&amp;dry_run=on" data-label="Dry run">Dry run</button>
+      <button class="primary" data-action="batch" data-send="batch={{ b.file|urlencode }}" data-label="Art batch" data-confirm="Generate {{ b.images }} images on Modal now?">Run on Modal</button></p>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if r.art %}
+<section class="check-list" aria-labelledby="drafts"><h2 id="drafts">Art to pick from</h2>
+  <p class="small muted">A run leaves this list when you mark one of its images Keep, or mark them all.</p>
+  {% for w in r.art %}
+  <article class="panel">
+    {{ title(w) }}
+    {% for run in w.runs %}
+    <p class="gap small"><b>{{ run.label }}</b></p>
+    <div class="tiles">
+      {% for i in run["items"] if i.mark != "reject" %}
+      <a class="tile thumb checker" href="/art?{{ {'short': w.short.slug, 'review': 'all', 'open': i.id}|urlencode }}" aria-label="Open {{ run.label }}, seed {{ i.seed }}">
+        <img class="pixel fit" loading="lazy" alt="" src="/art/media/{{ run.name }}/{{ i.preview or i.cleaned or i.raw }}"></a>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    <p class="actions gap"><a class="button primary" href="/art?short={{ w.short.slug }}&amp;review=none">Mark these drafts</a> {{ links(w) }}</p>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if r.checklists %}
+<section class="check-list" aria-labelledby="checklists"><h2 id="checklists">Open checklist items</h2>
+  {% for w in r.checklists %}
+  <details id="todo-{{ w.short.series }}-{{ w.short.slug }}"><summary>{{ w.short.title }} ({{ w.open_items|length }})</summary>
+    <ul class="gap">{% for item in w.open_items %}<li>{{ item }}</li>{% endfor %}</ul>
+    <p class="small">Tick them in the note. {{ links(w) }}</p>
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

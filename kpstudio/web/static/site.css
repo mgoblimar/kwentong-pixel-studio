@@ -249,3 +249,12 @@ summary { cursor: pointer; font-weight: 600; }
 .grid thead th { background: var(--raise); font-weight: 600; }
 .grid tbody th { font-weight: 400; }
 .problem ul { margin: 6px 0 0; padding-left: 20px; }
+
+/* ---------- to check ---------- */
+.check-list { margin-bottom: 30px; }
+.check-list > h2 { padding-bottom: 7px; margin-bottom: 12px; border-bottom: 3px solid var(--line); }
+.check-list .panel { margin-bottom: 12px; }
+.check-list .panel details { margin: 8px 0; }
+.check-list .sheet { max-height: 420px; }
+.grid.wrap td { white-space: normal; vertical-align: top; }
+.grid.wrap td:nth-child(-n+2) { white-space: nowrap; }
