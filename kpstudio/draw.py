@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 EASES = {
     "linear": lambda x: x,
@@ -40,6 +40,27 @@ def paste(canvas: Image.Image, im: Image.Image, x: float, y: float) -> None:
         canvas.alpha_composite(im.crop((left, top, right, bottom)), (x + left, y + top))
 
 
+SHADE = (14, 11, 24)          # silhouette fill: the darkest ink of the palette
+
+
+def silhouette(im: Image.Image, color=SHADE, rim=None) -> Image.Image:
+    """The sprite as one flat shape: every visible pixel in `color`, fully opaque. With `rim`, a 1 px outline in that
+    colour goes around it, so a dark shape still reads on a black frame; the image is then
+    1 px larger on every side."""
+    alpha = im.getchannel("A").point(lambda a: 255 if a else 0)
+    if rim:
+        alpha = ImageOps.expand(alpha, 1, 0)
+    out = Image.new("RGBA", alpha.size, tuple(color)[:3] + (255,))
+    out.putalpha(alpha)
+    if rim:
+        ring = ImageChops.subtract(alpha.filter(ImageFilter.MaxFilter(3)), alpha)
+        base = Image.new("RGBA", alpha.size, tuple(rim)[:3] + (255,))
+        base.putalpha(ring)
+        base.alpha_composite(out)
+        out = base
+    return out
+
+
 def tile_x(canvas: Image.Image, layer: Image.Image, offset: float, y: int) -> None:
     """Draw a horizontally tiling layer scrolled left by offset pixels."""
     lw = layer.width
@@ -62,6 +83,7 @@ class Assets:
         self._index_loader = index_loader
         self._index = None
         self._images: dict[tuple[str, bool], Image.Image] = {}
+        self._shapes: dict[tuple, Image.Image] = {}
         self._sheets: dict[Path, dict[str, tuple[int, int, int, int]]] = {}
         self._backgrounds: dict[str, dict] = {}
 
@@ -111,6 +133,13 @@ class Assets:
         if key not in self._images:
             self._images[key] = self._load(ref, flip)
         return self._images[key]
+
+    def shape(self, ref: str, flip: bool = False, color=SHADE, rim=None) -> Image.Image:
+        """img() drawn as a silhouette (see silhouette())."""
+        key = (ref, flip, tuple(color), tuple(rim) if rim else None)
+        if key not in self._shapes:
+            self._shapes[key] = silhouette(self.img(ref, flip), color, rim)
+        return self._shapes[key]
 
     def background(self, name: str) -> dict:
         """assets/backgrounds/<name>.json: fill color, scroll speed (px/s) and layers."""

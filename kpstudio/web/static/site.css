@@ -238,6 +238,9 @@ summary { cursor: pointer; font-weight: 600; }
 #v-copied:empty { display: none; }
 .copied { color: var(--good); }
 .failed { color: var(--bad); }
+.trailer { max-width: 560px; margin-bottom: 18px; }
+.trailer h2 { margin: 0 0 8px; font-size: 16px; }
+.trailer p { margin: 8px 0 0; }
 
 /* Series tab: plain tables */
 .scroll { overflow-x: auto; }

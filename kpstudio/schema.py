@@ -47,6 +47,7 @@ class Actor:
     overlap_ok: bool = False
     flip: bool = False
     params: dict = field(default_factory=dict)
+    silhouette: dict | None = None             # {"color": [r,g,b], "rim": [r,g,b]}: one dark shape (draw.silhouette)
 
 
 @dataclass(frozen=True)
@@ -138,7 +139,21 @@ def _actor(raw: dict, index: int) -> Actor:
         overlap_ok=bool(raw.get("overlap_ok", False)),
         flip=bool(raw.get("flip", False)),
         params=raw.get("params", {}),
+        silhouette=_silhouette(raw.get("silhouette")),
     )
+
+
+def _silhouette(raw) -> dict | None:
+    """true, a colour [r, g, b], or {"color", "rim"}; false or missing is None."""
+    if not raw:
+        return None
+    if raw is True:
+        return {}
+    if isinstance(raw, list):
+        return {"color": [int(v) for v in raw]}
+    if not isinstance(raw, dict):
+        raise ValueError(f"silhouette is true, [r, g, b] or {{color, rim}}, not {raw!r}")
+    return {k: [int(v) for v in raw[k]] for k in ("color", "rim") if raw.get(k)}
 
 
 def _shot(raw: dict) -> Shot:

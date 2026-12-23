@@ -32,6 +32,17 @@
   <ul>{% for w in o.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
+{% if o.trailer %}{% set t = o.trailer %}
+<section class="panel trailer" aria-labelledby="trailer-title">
+  <h2 id="trailer-title">Trailer</h2>
+  <dl class="facts">
+    <dt>Posts</dt><dd>{% if t.day %}<b>{{ weekday(t.day) }}</b>{% else %}{{ t.raw or "no date" }}{% endif %}</dd>
+    <dt>Part 1</dt><dd>{% if t.part1 %}{{ weekday(t.part1) }}{% if t.lead_days is not none %} · {{ t.lead_days }} day{{ "s" if t.lead_days != 1 }} after the trailer{% endif %}{% else %}no planned_date yet{% endif %}</dd>
+    <dt>Short</dt><dd>{% if t.short %}<a href="/short/{{ t.short.series }}/{{ t.short.slug }}">{{ t.short.title }}</a> · {{ t.short.status }}{% else %}not written yet: <code>kpstudio trailer {{ s.key }}</code>{% endif %}</dd>
+  </dl>
+  {% for w in trailer_warnings %}<p class="failed">Warning: {{ w }}</p>{% endfor %}
+</section>
+{% endif %}
 {% if not rows %}
   <div class="empty"><b>No parts yet</b>Shorts with <code>series: {{ s.key }}</code> in their note show up here.</div>
 {% else %}

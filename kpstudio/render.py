@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 from kpstudio import sprites
 from kpstudio.config import Project
 
-from kpstudio.draw import Assets, draw_background, ease, paste
+from kpstudio.draw import SHADE, Assets, draw_background, ease, paste
 from kpstudio.text import draw_caption, draw_label, scaled, spec_of
 from kpstudio.schema import Actor, Scene, Shot
 
@@ -95,7 +95,13 @@ def draw_actor(ctx: Context, canvas: Image.Image, effects: ModuleType | None, st
         getattr(effects, actor.effect)(ctx, canvas, t, state)
         return
     ref = ctx.assets.anim_frame(actor.anim, t) if actor.anim else actor.sprite
-    paste(canvas, ctx.img(ref, actor.flip), state.x or 0, state.y or 0)
+    shade = actor.silhouette
+    if shade is None:
+        paste(canvas, ctx.img(ref, actor.flip), state.x or 0, state.y or 0)
+        return
+    rim = shade.get("rim")
+    im = ctx.assets.shape(ref, actor.flip, shade.get("color", SHADE), rim)
+    paste(canvas, im, (state.x or 0) - (1 if rim else 0), (state.y or 0) - (1 if rim else 0))
 
 
 def apply_camera(world: Image.Image, camera: dict, frame: int) -> Image.Image:

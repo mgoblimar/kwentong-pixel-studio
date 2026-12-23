@@ -13,7 +13,7 @@ Markdown note ──> scene.json ──> validate ──> frames ──> audio m
         sprites ◄── pixel cleanup ◄── raw images from a Modal GPU
 ```
 
-- **Built for agents.** 18 MCP tools cover the whole loop. They return short text, not images, so a session stays cheap; the agent can ask for one contact sheet when it needs to look.
+- **Built for agents.** 20 MCP tools cover the whole loop. They return short text, not images, so a session stays cheap; the agent can ask for one contact sheet when it needs to look.
 - **Checked before rendering.** The validator finds timeline gaps, missing sprites (with "did you mean" hints), actors out of frame, overlapping characters, text under the platform's buttons, and unknown sounds.
 - **Real pixel art.** Frames render at native size (135x240 by default) and are upscaled with nearest-neighbor to 1080x1920. Generated images are snapped to a pixel grid and a fixed palette.
 - **Sound included.** Seeded chiptune music and retro effects are generated locally, then the mix is normalized to a loudness target.
@@ -131,6 +131,10 @@ A short is `NN-slug` or `series/NN-slug`.
 | `kpstudio status <short> <idea\|scripted\|animated\|posted>` | Set the note's status |
 | `kpstudio hook <short>` | Check the opening line against your rules (uses `claude`) |
 | `kpstudio post <short>` | Write the title, description and hashtags (uses `claude`) |
+| `kpstudio series [name]` | Series notes, or one series part by part with warnings and the trailer date |
+| `kpstudio set <short> key=value...` | Set episode fields (creature, teaser, planned_date, ...) in the note |
+| `kpstudio teaser <short>` | End the part with the next creature's silhouette and the follow line (the finale gets the season 2 creature) |
+| `kpstudio trailer <series> [--dry-run]` | Write the series trailer short and its note from the series data; never overwrites |
 | `kpstudio sprites [query]` | Search sprites and animations |
 | `kpstudio sounds [query]` | List sound files and generated presets |
 | `kpstudio art "<prompt>" [options]` | Generate pixel art on Modal |
@@ -171,6 +175,7 @@ On macOS/Linux the command is in `.venv/bin/`.
 | `check_hook`, `write_post` | Check the opening line; write the post draft |
 | `set_status`, `save_golden` | Mark progress; lock an approved render |
 | `list_series`, `get_series`, `set_fields` | Series parts and warnings; set episode fields in a note |
+| `add_teaser`, `write_trailer` | Silhouette teaser at the end of a part; the series trailer (`dry_run=true` to preview) |
 
 The usual loop is: `new_short`, edit `scene.json`, `validate_scene`, `render_frames`, `make_short`. No tool uploads or posts anything.
 

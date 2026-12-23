@@ -281,7 +281,8 @@ def create_app(root: Path) -> FastAPI:
         except ProjectError as exc:
             raise HTTPException(404, str(exc)) from exc
         return pages.TemplateResponse(request, "series.html", {
-            "o": o, "rows": [series.row(p, e) for e in o.episodes], "note": make.rel(p, o.series.note)})
+            "o": o, "rows": [series.row(p, e) for e in o.episodes], "note": make.rel(p, o.series.note),
+            "weekday": series.weekday, "trailer_warnings": [w for w in o.warnings if w.startswith("trailer")]})
 
     @app.get("/assets")
     def assets_page(request: Request, q: str = "", group: str = "", used: str = ""):

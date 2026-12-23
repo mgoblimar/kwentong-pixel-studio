@@ -3,8 +3,12 @@
 A part's position is its note's `part:` field, else `number:`, else the number in the
 note's file name. Episode fields (creature, teaser, planned_date, pinned_*, lore_check)
 are written only through set_fields, line by line, like set_status.
+The finale's teaser is the season 2 one: the series note's `finale_creature` with its
+`finale_line`. A note with `kind: trailer` is the series trailer, not a part; its date is the
+series note's `trailer:` field.
 Settings: [vault] series (glob for series notes, default "*/*.md"), [series] label_y,
-label_band (output pixels from the top of the frame the part label must sit in).
+label_band (output pixels from the top of the frame the part label must sit in),
+trailer_lead_days (fewest days between the trailer and Part 1, default 2).
 """
 
 from __future__ import annotations
@@ -24,6 +28,8 @@ DEFAULT_LABEL = "Part {n}/{parts}"
 LABEL_Y = 27                 # native px: with the 1 px outline, 208-280 px of the 1920 px frame
 LABEL_BAND = (200, 300)
 TEASER = re.compile(r"^(?:auto|none|(?:[\w-]+/)?[\w-]+)$")
+TRAILER_LEAD_DAYS = 2
+DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 @dataclass(frozen=True)
@@ -37,6 +43,7 @@ class Series:
     finale_line: str
     trailer: str
     playlist_youtube: str
+    finale_creature: str = ""
 
     def label_for(self, part: int) -> str:
         return self.label.replace("{n}", str(part)).replace("{parts}", str(self.parts))
@@ -50,11 +57,35 @@ class Episode:
     creature: list[str]
 
 
+@dataclass(frozen=True)
+class Trailer:
+    day: date | None          # the series note's trailer: date
+    raw: str
+    part1: date | None        # Part 1's planned_date
+    short: Short | None       # the note with kind: trailer, once written
+
+    @property
+    def lead_days(self) -> int | None:
+        return (self.part1 - self.day).days if self.day and self.part1 else None
+
+
 @dataclass
 class Overview:
     series: Series
     episodes: list[Episode]          # sorted by part; parts that are not numbers come last
     warnings: list[str] = field(default_factory=list)
+    trailer: Trailer | None = None
+
+
+def weekday(day: date) -> str:
+    return f"{DAYS[day.weekday()]} {day.isoformat()}"
+
+
+def parse_day(raw: str) -> date | None:
+    try:
+        return date.fromisoformat(raw) if raw else None
+    except ValueError:
+        return None
 
 
 def label_settings(project: Project) -> tuple[int, tuple[int, int]]:
@@ -78,7 +109,8 @@ def series_notes(project: Project) -> list[Series]:
         found.append(Series(note=note, key=key, title=meta.get("title") or key.capitalize(), parts=parts,
                             label=meta.get("label") or DEFAULT_LABEL, follow_line=meta.get("follow_line", ""),
                             finale_line=meta.get("finale_line", ""), trailer=meta.get("trailer", ""),
-                            playlist_youtube=meta.get("playlist_youtube", "")))
+                            playlist_youtube=meta.get("playlist_youtube", ""),
+                            finale_creature=meta.get("finale_creature", "")))
     return found
 
 
@@ -100,13 +132,26 @@ def position(meta: dict, short: Short) -> int | None:
     return None
 
 
-def episodes(project: Project, series: Series) -> list[Episode]:
+def series_shorts(project: Project, series: Series) -> list[tuple[Short, str, dict]]:
+    """The series' notes (not the series note itself) with their text and frontmatter."""
     out = []
     for s in all_shorts(project):
         if s.series != series.key or s.note == series.note:
             continue
         text = vault.read(s.note)
-        meta = vault.fields(text)
+        out.append((s, text, vault.fields(text)))
+    return out
+
+
+def trailer_short(project: Project, series: Series) -> Short | None:
+    return next((s for s, _, meta in series_shorts(project, series) if meta.get("kind") == "trailer"), None)
+
+
+def episodes(project: Project, series: Series) -> list[Episode]:
+    out = []
+    for s, text, meta in series_shorts(project, series):
+        if meta.get("kind") in ("trailer", "series"):
+            continue
         out.append(Episode(short=s, part=position(meta, s), meta=meta, creature=vault.list_field(text, "creature")))
     return sorted(out, key=lambda e: (e.part is None, e.part or 0, e.short.slug))
 
@@ -124,7 +169,32 @@ def episode_for(project: Project, series_key: str, slug: str) -> tuple[Series, E
 def overview(project: Project, name: str) -> Overview:
     s = find_series(project, name)
     eps = episodes(project, s)
-    return Overview(series=s, episodes=eps, warnings=warnings(project, s, eps))
+    return Overview(series=s, episodes=eps, warnings=warnings(project, s, eps), trailer=trailer_of(project, s, eps))
+
+
+def trailer_of(project: Project, s: Series, eps: list[Episode]) -> Trailer | None:
+    """The trailer's date and short, or None when the series note has no trailer: and no trailer note exists."""
+    short = trailer_short(project, s)
+    if not s.trailer and not short:
+        return None
+    first = next((e for e in eps if e.part == 1), None)
+    return Trailer(day=parse_day(s.trailer), raw=s.trailer, part1=parse_day(first.meta.get("planned_date", "")) if first else None,
+                   short=short)
+
+
+def trailer_warnings(project: Project, s: Series, eps: list[Episode]) -> list[str]:
+    t = trailer_of(project, s, eps)
+    if not t:
+        return []
+    if not t.raw:
+        return ["the trailer has no date; set trailer: YYYY-MM-DD in the series note"]
+    if not t.day:
+        return [f"trailer date '{t.raw}' is not YYYY-MM-DD"]
+    lead = int(project.settings.get("series", {}).get("trailer_lead_days", TRAILER_LEAD_DAYS))
+    if t.lead_days is not None and t.lead_days < lead:
+        when = f"{t.lead_days} day(s) before" if t.lead_days >= 0 else f"{-t.lead_days} day(s) after"
+        return [f"trailer {weekday(t.day)} is {when} Part 1 ({weekday(t.part1)}); post it at least {lead} days before"]
+    return []
 
 
 def shot_ids(short: Short) -> set[str] | None:
@@ -172,15 +242,17 @@ def warnings(project: Project, s: Series, eps: list[Episode]) -> list[str]:
 
     for n, same in sorted(by_part.items()):
         out += teaser_warnings(s, n, same[0], by_part.get(n + 1, [None])[0])
-    return out
+    return out + trailer_warnings(project, s, eps)
 
 
 def teaser_warnings(s: Series, n: int, e: Episode, nxt: Episode | None) -> list[str]:
     teaser = e.meta.get("teaser", "")
     if teaser in ("", "none"):
         return []
-    if s.parts and n >= s.parts:
-        return [f"part {n}: the finale has no next part; teaser should be none (is {teaser})"]
+    if s.parts and n >= s.parts:          # the finale's teaser is the season 2 one
+        if teaser != "auto":
+            return [f"part {n}: the finale's teaser is auto (season 2: finale_creature) or none, not {teaser}"]
+        return [] if s.finale_creature else [f"part {n}: teaser auto, but the series note has no finale_creature"]
     if teaser == "auto":
         return [] if nxt else [f"part {n}: teaser auto, but part {n + 1} has no note"]
     if not nxt:
@@ -210,10 +282,21 @@ def row(project: Project, e: Episode) -> dict:
             "posted": posted, "pinned": pinned}
 
 
+def trailer_text(t: Trailer, s: Series) -> str:
+    """'Sat 2027-01-02, 3 days before Part 1 (Tue 2027-01-05); short 00-trailer (scripted)'."""
+    when = weekday(t.day) if t.day else (t.raw or "no date")
+    if t.lead_days is not None:
+        when += f", {t.lead_days} day(s) before Part 1 ({weekday(t.part1)})"
+    short = f"short {t.short.slug} ({t.short.status})" if t.short else f"no trailer short yet (kpstudio trailer {s.key})"
+    return f"{when}; {short}"
+
+
 def get_series(project: Project, name: str) -> Report:
     o = overview(project, name)
     s = o.series
     report = Report(lines=[f"{s.key}: {s.title}, {s.parts or '?'} parts, label '{s.label}', note {rel(project, s.note)}"])
+    if o.trailer:
+        report.add("trailer: " + trailer_text(o.trailer, s))
     if o.warnings:
         report.add(f"{len(o.warnings)} warning(s):")
         report.lines += [f"  WARNING {w}" for w in o.warnings]

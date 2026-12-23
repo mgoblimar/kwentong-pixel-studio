@@ -3,7 +3,7 @@ outline so they read on any background. Drawn after the camera, so they never sh
 
 Shot "text" is a string, or {"text", "y", "size", "color", "outline", "in_s", "out_s"}:
 y in native pixels (default: just inside the top safe zone), size a whole-number
-pixel multiple, in_s/out_s seconds into the shot.
+pixel multiple, in_s/out_s seconds into the shot. A newline in the text starts a new line.
 
 A scene's "label" (series part, such as "PART 1/10") is the same kind of spec, drawn on
 every frame of the short, above the captions; its y defaults to [series] label_y.
@@ -47,19 +47,24 @@ def normalize(s: str) -> str:
 
 
 def unknown_chars(s: str) -> set[str]:
-    return {c for c in normalize(s) if c not in G}
+    return {c for c in normalize(s) if c not in G and c != "\n"}
 
 
 def wrap(s: str, max_chars: int) -> list[str]:
-    lines, line = [], ""
-    for word in normalize(s).split():
-        candidate = f"{line} {word}".strip()
-        if len(candidate) <= max_chars or not line:
-            line = candidate
-        else:
+    """Words joined into lines of at most max_chars; a newline in the text always starts a new line."""
+    lines = []
+    for para in normalize(s).split("\n"):
+        line = ""
+        for word in para.split():
+            candidate = f"{line} {word}".strip()
+            if len(candidate) <= max_chars or not line:
+                line = candidate
+            else:
+                lines.append(line)
+                line = word
+        if line:
             lines.append(line)
-            line = word
-    return lines + ([line] if line else [])
+    return lines
 
 
 def max_chars(width: int, size: int) -> int:

@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from kpstudio import __version__, art, audio, gallery, hook, make, series, shorts, sprites
+from kpstudio import __version__, art, audio, gallery, hook, make, series, shorts, sprites, teaser
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
@@ -44,6 +44,11 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("pairs", nargs="+", metavar="key=value",
                      help=f"keys: {', '.join(make.vault.EPISODE_FIELDS)}; creature takes 'a, b'; an empty value clears")
     sub.add_parser("series", help="series notes, or one series part by part with warnings").add_argument("name", nargs="?", default="")
+    cmd = sub.add_parser("teaser", help="add the next creature's silhouette and the follow line as the last shot")
+    cmd.add_argument("short")
+    cmd = sub.add_parser("trailer", help="write the series trailer note and scene.json from series data; never overwrites")
+    cmd.add_argument("name")
+    cmd.add_argument("--dry-run", action="store_true", help="show the note and the shots, write nothing")
     sub.add_parser("sprites", help="search the sprite index").add_argument("query", nargs="?", default="")
     sub.add_parser("sounds", help="list sound files and generated presets").add_argument("query", nargs="?", default="")
     cmd = sub.add_parser("art", help="new pixel art: Modal GPU images, cleaned up into [art] out")
@@ -105,6 +110,10 @@ def dispatch(project, args) -> make.Report:
         return series.set_fields(project, args.short, dict(p.split("=", 1) for p in args.pairs))
     if args.command == "series":
         return series.get_series(project, args.name) if args.name else series.list_series(project)
+    if args.command == "teaser":
+        return teaser.add_teaser(project, args.short)
+    if args.command == "trailer":
+        return teaser.write_trailer(project, args.name, args.dry_run)
     if args.command == "art":
         return art.gen_art(project, args.prompt, args.count, args.seed, args.grid, args.scene, args.model or "", args.raw_prompt,
                            args.strength, args.lock_scene)

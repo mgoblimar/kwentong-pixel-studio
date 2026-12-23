@@ -71,7 +71,7 @@ def test_series_rows_and_warnings(project, make_short):
     assert "part 2: planned 2027-01-05, before part 1 (2027-01-10)" in text
     assert "part 3: no planned_date" in text
     assert "part 1: teaser points at 03-three; part 2 is 02-two" in text
-    assert "part 3: the finale has no next part" in text
+    assert "part 3: teaser auto, but the series note has no finale_creature" in text   # finale: season 2 teaser
     assert "part 2: teaser shot s9" not in text                      # part 3 has no scene.json yet: not checked
     assert "  1 01-test" in text and "planned 2027-01-10" in text
     assert "demo" in series.list_series(project).text() and "3/3 parts" in series.list_series(project).text()
@@ -124,7 +124,7 @@ def test_cli_mcp_and_web_entry_points(project, make_short, capsys, monkeypatch):
     monkeypatch.setenv("KP_PROJECT", root)
     from kpstudio import mcp_server
     names = {t.name for t in asyncio.run(mcp_server.server.list_tools())}
-    assert {"set_fields", "list_series", "get_series"} <= names
+    assert {"set_fields", "list_series", "get_series", "add_teaser", "write_trailer"} <= names
 
     client = TestClient(create_app(project.root), base_url="http://127.0.0.1:8765")
     assert '/series/demo' in client.get("/series").text

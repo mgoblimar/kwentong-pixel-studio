@@ -8,7 +8,7 @@ from typing import Callable
 
 from mcp.server.mcpserver import Image, MCPServer
 
-from kpstudio import art, audio, gallery, hook, make, series, shorts, sprites
+from kpstudio import art, audio, gallery, hook, make, series, shorts, sprites, teaser
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project
@@ -130,6 +130,20 @@ def list_series() -> str:
 def get_series(name: str) -> str:
     """One series: warnings (planning order, missing planned_date, teasers), then one line per part."""
     return run(series.get_series, name)
+
+
+@server.tool(structured_output=False)
+def add_teaser(short: str) -> str:
+    """Add (or redo) the last shot "teaser": the next part's creature as a silhouette with the series follow line;
+    on the last part, the series note's finale_creature with its finale_line. Sprites and sounds come from [creatures]."""
+    return run(teaser.add_teaser, short)
+
+
+@server.tool(structured_output=False)
+def write_trailer(name: str, dry_run: bool = False) -> str:
+    """Write the series trailer (note '00 Trailer.md' and shorts/<series>/00-trailer/scene.json) from the series
+    note's trailer beats and each part's creature. Never overwrites. dry_run=true shows the note and writes nothing."""
+    return run(teaser.write_trailer, name, dry_run)
 
 
 @server.tool(structured_output=False)
