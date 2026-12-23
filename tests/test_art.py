@@ -180,3 +180,34 @@ def test_web_art_page(project, monkeypatch):
     assert client.get(f"/art/media/..%2F..%2Fkpstudio.toml/x.png").status_code == 404
     assert not client.post("/art/new", data={"prompt": "x", "seed": "abc"}).json()["ok"]
     assert client.post("/art/new", data={"prompt": "x"}, headers={"Origin": "https://evil.example"}).status_code == 403
+
+
+def test_batch_reference_images_reach_the_gpu_enlarged_on_white(project):
+    file = project.root / "batch.toml"
+    file.write_text(BATCH.replace('grid = 16', 'grid = 16\nrefs = ["box", "assets/strip.png"]'))
+    seen = []
+
+    def many(jobs, model, gpu, volume, strength, refs=None):
+        seen.append(refs)
+        for _, seeds in jobs:
+            yield [raw_png() for _ in seeds]
+
+    assert "refs 2" in art.gen_batch(project, "batch.toml", dry_run=True, generate=many).text()
+    assert art.gen_batch(project, "batch.toml", generate=many).ok
+    first, second = seen[0]
+    assert first == [] and len(second) == 2
+    box = Image.open(io.BytesIO(second[0]))
+    assert box.size == (250, 500) and box.getpixel((0, 0)) == (200, 50, 50)   # 10x20 sprite at 25x, no smoothing
+    run = next(p for p in (project.root / "art-out").iterdir() if p.name.endswith("plate"))
+    assert "refs: box, assets/strip.png" in (run / "prompt.txt").read_text()
+
+    def never(*args, **kwargs):
+        raise AssertionError("generated")
+
+    for refs in ('["missing"]', '["../outside.png"]', '[1]', '["a", "b", "c", "d", "e"]'):
+        file.write_text(BATCH.replace('grid = 16', f'grid = 16\nrefs = {refs}'))
+        with pytest.raises(art.ArtError):
+            art.gen_batch(project, "batch.toml", generate=never)
+    file.write_text('model = "sdxl"\n' + BATCH.replace('grid = 16', 'grid = 16\nrefs = ["box"]'))
+    with pytest.raises(art.ArtError, match="no reference"):
+        art.gen_batch(project, "batch.toml", generate=never)

@@ -60,11 +60,13 @@ class PixelArt:
         modal.Volume.from_name(self.volume).commit()   # keep downloaded weights for next time
 
     @modal.method()
-    def generate(self, prompt: str, seeds: list[int], size: int = 0, steps: int = 0) -> list[bytes]:
+    def generate(self, prompt: str, seeds: list[int], size: int = 0, steps: int = 0, refs: list[bytes] | None = None) -> list[bytes]:
         import torch
+        from PIL import Image
 
         cfg = MODELS[self.model]
         size = size or cfg["size"]
+        extra = {"image": [Image.open(io.BytesIO(b)).convert("RGB") for b in refs]} if refs else {}   # klein only
         out = []
         for seed in seeds:
             img = self.pipe(
@@ -73,6 +75,7 @@ class PixelArt:
                 guidance_scale=cfg["guidance"],
                 width=size, height=size,
                 generator=torch.Generator("cuda").manual_seed(seed),
+                **extra,
             ).images[0]
             buf = io.BytesIO()
             img.save(buf, format="PNG")
@@ -81,7 +84,7 @@ class PixelArt:
 
 
 def generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str, volume: str,
-                  strength: int = 0, size: int = 0, steps: int = 0):
+                  strength: int = 0, size: int = 0, steps: int = 0, refs: list[list[bytes]] | None = None):
     """Run one ephemeral app and yield raw PNG bytes per (prompt, seeds) job, in order. Calls go
     one after another, so they share one warm container and the model loads once.
     Prints nothing, so it is safe inside the MCP server's stdio."""
@@ -89,5 +92,5 @@ def generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str, volum
     cls = PixelArt.with_options(gpu=gpu, volumes={CACHE: weights})
     with app.run():
         worker = cls(model=model, volume=volume, strength=strength)
-        for prompt, seeds in jobs:
-            yield worker.generate.remote(prompt, seeds, size, steps)
+        for n, (prompt, seeds) in enumerate(jobs):
+            yield worker.generate.remote(prompt, seeds, size, steps, refs[n] if refs else None)

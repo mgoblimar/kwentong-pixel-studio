@@ -38,6 +38,7 @@ MODELS = {
         steps=4, guidance=1.0, size=1024, lora_scale=1.0, pixel=8,
         sprite="kwpx, pixel art, {p}, centered, plain white background",
         scene="kwpx, pixel art, {p}",
+        refs=True,
     ),
     "klein": dict(
         base="black-forest-labs/FLUX.2-klein-4B",
@@ -45,6 +46,7 @@ MODELS = {
         steps=4, guidance=1.0, size=512, lora_scale=1.0,
         sprite="pixel art sprite, {p}, chibi, game asset, transparent background",
         scene="pixel art, {p}, 16-bit pixel art, detailed background",
+        refs=True,
     ),
     "klein-plain": dict(   # same model without the pixel LoRA
         base="black-forest-labs/FLUX.2-klein-4B",
@@ -52,6 +54,7 @@ MODELS = {
         steps=4, guidance=1.0, size=512, lora_scale=0.0,
         sprite="pixel art sprite, {p}, chibi, game asset, transparent background",
         scene="pixel art, {p}, 16-bit pixel art, detailed background",
+        refs=True,
     ),
     "sdxl": dict(
         base="stabilityai/stable-diffusion-xl-base-1.0",
@@ -312,7 +315,7 @@ def check_options(count: int, grid: int, scale: int, model: str, strength: int =
 
 
 def modal_generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str, volume: str,
-                        strength: int = 0) -> Iterator[list[bytes]]:
+                        strength: int = 0, refs: list[list[bytes]] | None = None) -> Iterator[list[bytes]]:
     try:
         from kpstudio import art_modal
     except ImportError as exc:
@@ -320,7 +323,7 @@ def modal_generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str,
     import modal.exception
 
     try:
-        yield from art_modal.generate_many(jobs, model, gpu, volume, strength)
+        yield from art_modal.generate_many(jobs, model, gpu, volume, strength, refs=refs)
     except modal.exception.AuthError as exc:
         raise ArtError("Modal is not signed in: run `modal setup` once") from exc
     except modal.exception.Error as exc:
@@ -356,21 +359,61 @@ class Job:
     model: str
     strength: int = 0           # percent of the trained style; 0: the model's default
     lock_scene: bool = False
+    refs: tuple[str, ...] = ()  # reference images: sprite names or paths in the project
 
 
 def plan(cfg: dict, prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: bool = False,
          model: str = "", raw_prompt: bool = False, label: str = "", strength: int = 0,
-         lock_scene: bool = False) -> Job:
+         lock_scene: bool = False, refs: tuple[str, ...] | list[str] = ()) -> Job:
     prompt = " ".join(prompt.split())
     if not prompt:
         raise ArtError("prompt is empty")
     model = model or cfg["model"]
     count, grid, scale = int(count or cfg["count"]), int(grid or default_grid(cfg, model)), int(cfg["scale"])
     check_options(count, grid, scale, model, strength)
+    if refs and not MODELS[model].get("refs"):
+        raise ArtError(f"{model} takes no reference images; use a klein model")
+    if len(refs) > MAX_REFS:
+        raise ArtError(f"at most {MAX_REFS} reference images")
     first = seed if seed >= 0 else random.randint(0, 2**31 - 1)
     full = prompt if raw_prompt else MODELS[model]["scene" if scene else "sprite"].format(p=prompt)
     return Job(label or slug(prompt)[:40] or "art", full, [first + i for i in range(count)], grid, scale, scene, model,
-               strength, lock_scene)
+               strength, lock_scene, tuple(refs))
+
+
+MAX_REFS = 4
+REF_SIZE = 512   # longest side a reference is enlarged to, by whole-number nearest-neighbour steps
+
+
+def load_refs(project, refs) -> list[bytes]:
+    """Reference images as PNG bytes for the model: a sprite name from the index (sheet frames work) or an image path
+    in the project. Small pixel art is enlarged by a whole number with no smoothing and set on white, like the
+    sprites the model is asked for."""
+    from kpstudio import sprites
+    from kpstudio.draw import Assets
+
+    assets = Assets(project.root, project.root, lambda: sprites.load(project.root, project.settings))
+    out = []
+    for ref in refs:
+        path = (project.root / ref).resolve()
+        if "/" in ref or ref.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+            if not path.is_relative_to(project.root.resolve()) or not path.is_file():
+                raise ArtError(f"reference '{ref}' is not an image in the project")
+            img = Image.open(path).convert("RGBA")
+        elif assets.exists(ref):
+            img = assets.img(ref).convert("RGBA")
+        else:
+            raise ArtError(f"reference '{ref}' is not a sprite name or an image in the project")
+        bbox = img.getchannel("A").getbbox()
+        img = img.crop(bbox) if bbox else img
+        k = max(1, REF_SIZE // max(img.size))
+        img = img.resize((img.width * k, img.height * k), Image.NEAREST)
+        flat = Image.new("RGB", img.size, (255, 255, 255))
+        flat.paste(img, mask=img.getchannel("A"))
+        buf = io.BytesIO()
+        flat.save(buf, format="PNG")
+        out.append(buf.getvalue())
+    return out
 
 
 def slug(text: str) -> str:
@@ -383,7 +426,8 @@ def save_raws(project, job: Job, pngs: list[bytes]) -> Path:
     run.mkdir(parents=True, exist_ok=True)
     (run / "prompt.txt").write_text(f"model: {job.model}\nstrength: {job.strength or 'default'}\nseeds: {job.seeds}\n"
                                     f"grid: {job.grid or 'own'}\nscene: {job.scene}\n"
-                                    f"prompt: {job.prompt}\n", encoding="utf-8")
+                                    + (f"refs: {', '.join(job.refs)}\n" if job.refs else "")
+                                    + f"prompt: {job.prompt}\n", encoding="utf-8")
     for s, png in zip(job.seeds, pngs):
         Image.open(io.BytesIO(png)).save(run / f"seed{s}_raw.png")
     return run
@@ -419,7 +463,7 @@ def gen_art(project, prompt: str, count: int = 0, seed: int = -1, grid: int = 0,
 # ---------- batches ----------
 
 BATCH_KEYS = {"short": str, "name": str, "prompt": str, "count": int, "seed": int, "grid": int,
-              "scene": bool, "raw_prompt": bool, "lock_scene": bool}
+              "scene": bool, "raw_prompt": bool, "lock_scene": bool, "refs": list}
 
 
 def load_batch(project, file: str | Path) -> list[Job]:
@@ -443,7 +487,8 @@ def load_batch(project, file: str | Path) -> list[Job]:
     cfg, jobs = settings(project), []
     for n, row in enumerate(rows, 1):
         where = f"[[art]] {n} ({row.get('name', '?')})"
-        bad = [k for k, v in row.items() if k not in BATCH_KEYS or type(v) is not BATCH_KEYS[k]]
+        bad = [k for k, v in row.items() if k not in BATCH_KEYS or type(v) is not BATCH_KEYS[k]
+               or (k == "refs" and not all(isinstance(r, str) and r.strip() for r in v))]
         if bad:
             raise ArtError(f"{where}: unknown key or wrong type: {', '.join(bad)}")
         label = slug(f"{row.get('short', '')} {row.get('name', '')}")
@@ -455,6 +500,7 @@ def load_batch(project, file: str | Path) -> list[Job]:
         try:
             jobs.append(plan(cfg, row.get("prompt", ""), model=data.get("model", ""), label=label,
                              strength=data.get("strength", 0), **options))
+            load_refs(project, jobs[-1].refs)   # every reference must exist before a GPU starts
         except ArtError as exc:
             raise ArtError(f"{where}: {exc}") from exc
     return jobs
@@ -469,11 +515,14 @@ def gen_batch(project, file: str | Path, dry_run: bool = False, generate: BatchG
     images, model = sum(len(j.seeds) for j in jobs), jobs[0].model
     if dry_run:
         return Report(lines=[f"{len(jobs)} prompt(s), {images} image(s), {model} on {cfg['gpu']}; nothing generated",
-                             *[f"{j.label}: {len(j.seeds)} x {j.grid or 'own '}px{' scene' if j.scene else ''} - {j.prompt}" for j in jobs]])
+                             *[f"{j.label}: {len(j.seeds)} x {j.grid or 'own '}px{' scene' if j.scene else ''}"
+                               f"{f' refs {len(j.refs)}' if j.refs else ''} - {j.prompt}" for j in jobs]])
     done: list[tuple[Job, Path, float]] = []
     report, error = Report(), None
     started = last = time.time()
-    results = (generate or modal_generate_many)([(j.prompt, j.seeds) for j in jobs], model, cfg["gpu"], cfg["volume"], jobs[0].strength)
+    extra = {"refs": [load_refs(project, j.refs) for j in jobs]} if any(j.refs for j in jobs) else {}
+    results = (generate or modal_generate_many)([(j.prompt, j.seeds) for j in jobs], model, cfg["gpu"], cfg["volume"],
+                                                jobs[0].strength, **extra)
     try:
         for job, pngs in zip(jobs, results):
             done.append((job, save_raws(project, job, pngs), time.time() - last))
