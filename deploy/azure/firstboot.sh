@@ -17,7 +17,7 @@ as_user() { sudo -u "$KP_USER" -H bash -lc "$1"; }
 say "first boot started for $KP_USER"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q git python3-venv python3-pip ffmpeg jq tmux gh curl systemd-zram-generator
+apt-get install -y -q git python3-venv python3-pip ffmpeg jq tmux gh curl rclone systemd-zram-generator
 
 # Compressed swap: 4 GB of RAM is tight for Claude Code plus a render.
 cat > /etc/systemd/zram-generator.conf <<'EOF'

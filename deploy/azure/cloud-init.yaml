@@ -31,7 +31,7 @@ write_files:
       say "first boot started for $KP_USER"
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -q
-      apt-get install -y -q git python3-venv python3-pip ffmpeg jq tmux gh curl systemd-zram-generator
+      apt-get install -y -q git python3-venv python3-pip ffmpeg jq tmux gh curl rclone systemd-zram-generator
 
       # Compressed swap: 4 GB of RAM is tight for Claude Code plus a render.
       cat > /etc/systemd/zram-generator.conf <<'EOF'
@@ -113,7 +113,7 @@ write_files:
         exit 0
       fi
 
-      step "1/6 Tailscale"
+      step "1/7 Tailscale"
       tailscale status >/dev/null 2>&1 || die "Tailscale is not signed in; open the link in /var/log/kp-tailscale-login.txt"
       HOST=$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')
       LOGIN=$(tailscale status --json | jq -r '.User[(.Self.UserID|tostring)].LoginName')
@@ -121,7 +121,7 @@ write_files:
       echo "Only $LOGIN will be able to open the studio page."
       ask "Is $LOGIN your Tailscale login?" || die "sign the VM in with your own Tailscale account first"
 
-      step "2/6 GitHub sign-in (for the private content repo)"
+      step "2/7 GitHub sign-in (for the private content repo)"
       if ! gh auth status >/dev/null 2>&1; then
         echo "A one-time code shows next. Open github.com/login/device on the tablet and type it in."
         gh auth login --hostname github.com --git-protocol https --web || die "GitHub sign-in did not finish"
@@ -135,14 +135,14 @@ write_files:
         echo "git commits from this VM: $(git config --global user.name) <$(git config --global user.email)>"
       fi
 
-      step "3/6 Content repo"
+      step "3/7 Content repo"
       if [ ! -d "$CONTENT/.git" ]; then
         gh repo clone "$CONTENT_REPO" "$CONTENT" || die "could not clone $CONTENT_REPO"
       fi
       [ -f "$CONTENT/kpstudio.toml" ] || die "$CONTENT has no kpstudio.toml"
       echo "content repo: $(git -C "$CONTENT" log --oneline -1)"
 
-      step "4/6 Studio web page"
+      step "4/7 Studio web page"
       mkdir -p "$HOME/.config/kpstudio" "$UNITS"
       umask 077
       printf 'KP_WEB_HOST=%s\nALLOWED_LOGIN=%s\n' "$HOST" "$LOGIN" > "$HOME/.config/kpstudio/web.env"
@@ -172,7 +172,7 @@ write_files:
       tailscale serve status
       echo "Open https://$HOST on the tablet and add it to the home screen."
 
-      step "5/6 Claude Code"
+      step "5/7 Claude Code"
       CLAUDE=$HOME/.local/bin/claude
       [ -x "$CLAUDE" ] || curl -fsSL https://claude.ai/install.sh | bash
       if [ ! -s "$HOME/.claude/.credentials.json" ] && ask "Sign in to Claude Code now? It opens in this window; trust the folder, then type /exit"; then
@@ -200,14 +200,129 @@ write_files:
         systemctl --user enable --now claude-remote.service && echo "running; tmux attach -t claude shows it (Ctrl+B then D to leave)"
       fi
 
-      step "6/6 Modal (art), optional"
+      step "6/7 Backup to Google Drive (your UP Mail account)"
+      command -v rclone >/dev/null || sudo apt-get install -y -q rclone
+      if ! rclone listremotes | grep -qx "kpdrive:"; then
+        echo "Google sign-in opens a page at http://127.0.0.1:53682 on the tablet. That only works if this SSH"
+        echo "session forwards port 53682 (Termux: ssh -L 53682:127.0.0.1:53682 azureuser@kp-cloud)."
+        echo "Pick your UP Mail account. The studio can then see only the files it puts in Drive."
+        if ask "Sign in to Google Drive now?"; then
+          rclone config create kpdrive drive scope=drive.file || echo "Drive sign-in did not finish; run kp-setup again"
+        fi
+      fi
+      if rclone listremotes | grep -qx "kpdrive:"; then
+        cat > "$UNITS/kp-backup.service" <<UNIT
+      [Unit]
+      Description=Copy exports, art and other files not in git to Google Drive
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/kp-backup
+      UNIT
+        cat > "$UNITS/kp-backup.timer" <<UNIT
+      [Unit]
+      Description=kp-backup every hour while the VM is on
+
+      [Timer]
+      OnBootSec=15min
+      OnUnitActiveSec=1h
+
+      [Install]
+      WantedBy=timers.target
+      UNIT
+        # one more copy when the VM stops (Stop in the Azure app, or auto-shutdown), while the network is still up
+        sudo tee /etc/systemd/system/kp-backup-shutdown.service >/dev/null <<UNIT
+      [Unit]
+      Description=Copy to Google Drive before the VM stops
+      Wants=network-online.target
+      After=network-online.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      User=$(id -un)
+      ExecStart=/bin/true
+      ExecStop=/usr/local/bin/kp-backup
+      TimeoutStopSec=600
+
+      [Install]
+      WantedBy=multi-user.target
+      UNIT
+        systemctl --user daemon-reload && systemctl --user enable --now kp-backup.timer
+        sudo systemctl daemon-reload && sudo systemctl enable --now kp-backup-shutdown.service
+        echo "First copy now (later ones are quick)..."
+        /usr/local/bin/kp-backup; tail -4 "$HOME/.local/state/kp-backup.log"
+        echo "Drive folder: Kwentong Pixel backup. Copy only: nothing is deleted there."
+      fi
+
+      step "7/7 Modal (art), optional"
       if [ ! -f "$HOME/.modal.toml" ] && ask "Set up Modal for New art now? You sign in to Modal yourself"; then
         "$STUDIO/.venv/bin/python" -m pip install -q -e "${STUDIO}[art]" && "$STUDIO/.venv/bin/modal" token new
       fi
 
       step "Done"
       echo "Studio: https://$HOST"
-      echo "Logs:   journalctl --user -u kpstudio-web -u claude-remote"
+      echo "Logs:   journalctl --user -u kpstudio-web -u claude-remote; backup: ~/.local/state/kp-backup.log"
       echo "Later:  kp-setup update tablet-ui   (once that branch is on GitHub)"
+  - path: /usr/local/bin/kp-backup
+    permissions: '0755'
+    content: |
+      #!/bin/bash
+      # kp-backup: copy everything GitHub does not hold (exports, Modal art, renders, other untracked
+      # files) from both repos on the VM to the Google Drive folder "Kwentong Pixel backup".
+      # Copy only: nothing is ever deleted or moved on the Drive side. Secrets (.env, tokens) and
+      # things that can be rebuilt (.venv, caches, raw frame folders) stay out.
+      # Runs from a timer, at shutdown, and by hand: kp-backup [--dry-run]
+      set -uo pipefail
+
+      REMOTE=${KP_BACKUP_REMOTE:-kpdrive}
+      FOLDER=${KP_BACKUP_FOLDER:-Kwentong Pixel backup}
+      STUDIO=$HOME/kwentong-pixel-studio
+      CONTENT=$HOME/kwentong-pixel
+      LOG=$HOME/.local/state/kp-backup.log
+      SKIP='(^|/)(\.git|\.venv|__pycache__|\.pytest_cache|node_modules|\.claude|frames)/|\.egg-info/|(^|/)\.env(\..*)?$|(^|/)\.modal\.toml$|\.pyc$'
+      mkdir -p "$(dirname "$LOG")"
+      exec >>"$LOG" 2>&1
+      echo "== $(date '+%Y-%m-%d %H:%M') kp-backup $*"
+      command -v rclone >/dev/null || { echo "rclone is not installed; run kp-setup"; exit 1; }
+      rclone listremotes | grep -qx "$REMOTE:" || { echo "no rclone remote $REMOTE; run kp-setup (Drive step)"; exit 1; }
+      exec 9>"$HOME/.local/state/kp-backup.lock"
+      flock -n 9 || { echo "another backup is running"; exit 0; }
+      DRY=(); [ "${1:-}" = "--dry-run" ] && DRY=(--dry-run)
+
+      copy_untracked() {   # repo folder, name on Drive
+        local repo=$1 name=$2 list
+        [ -d "$repo/.git" ] || return 0
+        list=$(mktemp)
+        { git -C "$repo" ls-files --others --exclude-standard
+          git -C "$repo" ls-files --others --ignored --exclude-standard; } | grep -Ev "$SKIP" | sort -u > "$list"
+        echo "$name: $(wc -l < "$list") files not in git"
+        [ -s "$list" ] && rclone copy "${DRY[@]}" --files-from-raw "$list" --update --transfers 4 --stats-one-line \
+          "$repo" "$REMOTE:$FOLDER/$name"
+        rm -f "$list"
+      }
+
+      copy_untracked "$CONTENT" kwentong-pixel
+      copy_untracked "$STUDIO" kwentong-pixel-studio
+
+      # exports or art kept outside the content repo (a path in kpstudio.toml) are copied as they are
+      if [ -x "$STUDIO/.venv/bin/python" ] && [ -f "$CONTENT/kpstudio.toml" ]; then
+        "$STUDIO/.venv/bin/python" - "$CONTENT" <<'EOF' | while IFS= read -r dir; do
+      import sys
+      from pathlib import Path
+      from kpstudio import art
+      from kpstudio.config import load_project
+      p = load_project(Path(sys.argv[1]))
+      root = p.root.resolve()
+      for d in (p.path("exports"), p.root / art.settings(p)["out"]):
+          d = Path(d).resolve()
+          if d.is_dir() and not d.is_relative_to(root):
+              print(d)
+      EOF
+          echo "outside the repo: $dir"
+          rclone copy "${DRY[@]}" --update --transfers 4 --stats-one-line --exclude ".env*" "$dir" "$REMOTE:$FOLDER/outside/$(basename "$dir")"
+        done
+      fi
+      echo "done"
 runcmd:
   - [/usr/local/sbin/kp-firstboot]

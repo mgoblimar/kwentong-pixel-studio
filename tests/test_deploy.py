@@ -25,7 +25,7 @@ def test_cloud_init_is_built_from_the_scripts():
 
 
 def test_scripts_keep_the_page_on_the_tailnet():
-    for script in ("firstboot.sh", "kp-setup.sh"):
+    for script in ("firstboot.sh", "kp-setup.sh", "kp-backup.sh"):
         text = (AZURE / script).read_text(encoding="utf-8")
         assert not re.search(r"^\s*[^#\n]*tailscale funnel", text, re.M)    # funnel is public; only a comment may name it
     setup = (AZURE / "kp-setup.sh").read_text(encoding="utf-8")
@@ -35,5 +35,45 @@ def test_scripts_keep_the_page_on_the_tailnet():
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
 def test_scripts_parse():
-    for script in ("firstboot.sh", "kp-setup.sh"):
+    for script in ("firstboot.sh", "kp-setup.sh", "kp-backup.sh"):
         assert subprocess.run(["bash", "-n", str(AZURE / script)]).returncode == 0
+
+
+FAKE_RCLONE = """#!/bin/bash
+log="$HOME/rclone-calls"
+case "$1" in
+  listremotes) echo "kpdrive:" ;;
+  *) echo "ARGS $*" >> "$log"
+     for ((i=1; i<=$#; i++)); do
+       if [ "${!i}" = "--files-from-raw" ]; then j=$((i+1)); cat "${!j}" >> "$log"; fi
+     done ;;
+esac
+"""
+
+
+@pytest.mark.skipif(not all(shutil.which(x) for x in ("bash", "git", "flock")), reason="needs bash, git and flock")
+def test_backup_copies_only_what_git_lacks_and_never_deletes(tmp_path):
+    home, bin_dir = tmp_path / "home", tmp_path / "bin"
+    content = home / "kwentong-pixel"
+    for d in (content / "exports" / "tikbalang", content / "art-out" / "run1", content / "shorts" / "t" / "01" / "frames",
+              content / ".venv" / "lib", bin_dir):
+        d.mkdir(parents=True)
+    (content / ".gitignore").write_text("art-out/\n.env\n.venv/\n")
+    (content / "kpstudio.toml").write_text("[canvas]\nw = 135\n")
+    (content / "note.md").write_text("tracked")
+    git = lambda *a: subprocess.run(["git", "-C", str(content), *a], check=True, capture_output=True)
+    git("init", "-q")
+    git("add", "note.md", ".gitignore", "kpstudio.toml")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
+    for f in ("exports/tikbalang/01.mp4", "art-out/run1/seed1.png", "shorts/t/01/frames/0001.png", ".env", ".venv/lib/x.py"):
+        (content / f).write_text("data")
+    (bin_dir / "rclone").write_text(FAKE_RCLONE)
+    (bin_dir / "rclone").chmod(0o755)
+    env = {"HOME": str(home), "PATH": f"{bin_dir}:/usr/bin:/bin"}
+    done = subprocess.run(["bash", str(AZURE / "kp-backup.sh")], env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    calls = (home / "rclone-calls").read_text()
+    assert "exports/tikbalang/01.mp4" in calls and "art-out/run1/seed1.png" in calls
+    assert "note.md" not in calls and ".env" not in calls and "frames/" not in calls and ".venv" not in calls
+    assert "ARGS copy " in calls and "Kwentong Pixel backup/kwentong-pixel" in calls
+    assert not any(word in calls for word in ("ARGS sync", "ARGS move", "--delete", "ARGS purge"))

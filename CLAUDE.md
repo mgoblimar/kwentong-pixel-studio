@@ -10,7 +10,7 @@ The app works on a separate content repo, usually next to this one at `../kwento
 
 | Path | Holds |
 | --- | --- |
-| `deploy/azure/` | cloud-init and the setup script for the Azure VM (docs/azure.md) |
+| `deploy/azure/` | cloud-init, first boot, kp-setup and kp-backup (copy-only rclone backup of files not in git to Google Drive) for the Azure VM (docs/azure.md); run `build.py` after editing a script |
 | `kpstudio/` | config, schema, validate, draw (helpers, assets, backgrounds), render (frames, effects, camera, contact sheet), sprites (auto index), text (pixel-font captions), audio (mix, loudness, library), synth (music presets, sfx), encode (ffmpeg, swap), watermark (channel name and MP4 owner tags, added while encoding), golden, vault (note fields, render log), gitops, make (pipeline), shorts (vault list, show, scaffold), series (series notes, episode fields, warnings, trailer date), teaser (silhouette teaser shot, series trailer), post (Haiku post.md), hook (Haiku check of the note's frame 1 line), art (pixel-art cleanup, runs) and art_modal (Modal GPU app), mcp_server, cli, workflow (a short's steps and what is next, from its files), gallery (art runs: filters, review marks, reuse), review (what waits on the owner, for the To check tab), assets (read-only list of `assets/` and who uses each file), drafts (Write tab: new idea notes, note text edits), web (FastAPI page: app, templates, static) |
 | `docs/backlog.md` | Ideas noted but not scheduled; read before adding features |
 | `docs/art.md` | Modal setup, models, licenses and costs for `kpstudio art` |
