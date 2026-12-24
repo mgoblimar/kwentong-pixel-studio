@@ -147,7 +147,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 2
         from kpstudio.web.app import serve   # loads fastapi and uvicorn only when serving
-        serve(project.root, args.port or int(project.settings.get("web", {}).get("port", 8765)), args.open)
+        try:
+            serve(project.root, args.port or int(project.settings.get("web", {}).get("port", 8765)), args.open)
+        except ProjectError as exc:   # a bad KP_WEB_HOST or a missing ALLOWED_LOGIN
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
         return 0
     try:
         project = load_project(args.project) if args.project else find_project()

@@ -9,6 +9,8 @@ Draft pixel art on a Modal GPU, then clean it up on the laptop. Same action from
 .venv\Scripts\modal setup
 ```
 
+On Linux and macOS the programs are in `.venv/bin/` instead of `.venv\Scripts\`.
+
 `modal setup` opens the browser to sign in to Modal. Agents should leave that step to the account owner.
 
 ## Use

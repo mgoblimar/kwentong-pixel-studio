@@ -291,7 +291,7 @@ def check_cleanup(project) -> None:
     if kind == "proper":
         load_palette(project)
         if importlib.util.find_spec("proper_pixel_art") is None:
-            raise ArtError('proper-pixel-art is not installed: run .venv\\Scripts\\python -m pip install -e ".[art]"')
+            raise ArtError('proper-pixel-art is not installed: run python -m pip install -e ".[art]" with the studio\'s .venv active')
 
 
 def default_grid(cfg: dict, model: str) -> int:
@@ -319,7 +319,7 @@ def modal_generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str,
     try:
         from kpstudio import art_modal
     except ImportError as exc:
-        raise ArtError('modal is not installed: run .venv\\Scripts\\python -m pip install -e ".[art]"') from exc
+        raise ArtError('modal is not installed: run python -m pip install -e ".[art]" with the studio\'s .venv active') from exc
     import modal.exception
 
     try:

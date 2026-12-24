@@ -28,7 +28,7 @@ The CLI, the MCP server and the local web page all call the same functions.
 - Optional: a [Modal](https://modal.com) account, to generate art
 - Optional: the [Claude Code](https://code.claude.com) CLI (`claude`), to write post drafts and check hooks
 
-Developed and tested on Windows 11. The code is plain Python, but other systems are untested.
+Developed on Windows 11. The tests also pass on Ubuntu 24.04; macOS is untested.
 
 ## Setup
 
@@ -143,6 +143,19 @@ A short is `NN-slug` or `series/NN-slug`.
 | `kpstudio art-copy <run>/<seedN> <short> [--name N]` | Copy a cleaned draft into a short's `art/` folder |
 | `kpstudio web [--port N] [--open]` | Local web page, on 127.0.0.1 only: shorts board with the next step, art gallery with review marks, assets browser |
 | `kpstudio mcp` | MCP server on stdio |
+
+### Open the web page from another device
+
+The page listens on 127.0.0.1 only. To reach it from your own devices, publish it inside your [Tailscale](https://tailscale.com) network and name the one address and login to accept:
+
+```sh
+export KP_WEB_HOST=my-machine.my-tailnet.ts.net    # PowerShell: $env:KP_WEB_HOST = "..."
+export ALLOWED_LOGIN=me@example.com                # your Tailscale login
+kpstudio web --port 8000
+tailscale serve --bg 8000                          # never funnel, which is public
+```
+
+With `ALLOWED_LOGIN` set, any request without that login gets a 403, `http://127.0.0.1:8000` on the same machine included. `KP_WEB_HOST` without `ALLOWED_LOGIN` stops the page from starting.
 
 ## Use it from an AI agent (MCP)
 

@@ -3,12 +3,18 @@ the same function as the CLI and returns the same text. One action runs at a tim
 
 Only loopback Host headers are served, and a POST whose Origin is another site is refused,
 so a web page elsewhere cannot trigger make or a git commit (or read files via DNS rebinding).
+
+Two environment variables open it to one tailnet through `tailscale serve`, which adds the
+Tailscale-User-Login header and strips fake copies: KP_WEB_HOST is the one extra https host
+name, ALLOWED_LOGIN the only login served. With ALLOWED_LOGIN set, every request needs it.
 """
 
 from __future__ import annotations
 
 import io
 import logging
+import os
+import re
 import threading
 import time
 from functools import lru_cache
@@ -102,8 +108,20 @@ def host_name(host: str) -> str:
     return host.rsplit(":", 1)[0] if host.count(":") == 1 or host.startswith("[") and "]:" in host else host
 
 
+def access() -> tuple[str, str]:
+    """(extra https host, allowed Tailscale login) from the environment; "" means not set."""
+    host = os.environ.get("KP_WEB_HOST", "").strip().lower()
+    login = os.environ.get("ALLOWED_LOGIN", "").strip().lower()
+    if host and not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", host):
+        raise ProjectError("KP_WEB_HOST must be a bare host name, without https:// or a port")
+    if host and not login:
+        raise ProjectError("KP_WEB_HOST needs ALLOWED_LOGIN, the Tailscale login that may open the page")
+    return host, login
+
+
 def create_app(root: Path) -> FastAPI:
     """root is the content project; its kpstudio.toml is re-read on every request."""
+    web_host, allowed_login = access()
     app = FastAPI(title="Kwentong Pixel Studio", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     pages = Jinja2Templates(directory=HERE / "templates")
@@ -118,11 +136,14 @@ def create_app(root: Path) -> FastAPI:
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
-        host = request.headers.get("host", "")
-        if host_name(host) not in LOCAL_HOSTS:
+        host = request.headers.get("host", "").lower()
+        remote = bool(web_host) and host in (web_host, f"{web_host}:443")
+        if not remote and host_name(host) not in LOCAL_HOSTS:
             return PlainTextResponse("This page is served on localhost only.", status_code=403)
+        if allowed_login and request.headers.get("tailscale-user-login", "").strip().lower() != allowed_login:
+            return PlainTextResponse("This page is not open to this login.", status_code=403)
         origin = request.headers.get("origin")
-        if request.method != "GET" and origin and origin != f"http://{host}":
+        if request.method != "GET" and origin and origin != (f"https://{web_host}" if remote else f"http://{host}"):
             return PlainTextResponse("Cross-site request refused.", status_code=403)
         return await call_next(request)
 
@@ -335,8 +356,9 @@ def serve(root: Path, port: int, open_browser: bool = False) -> None:
 
     import uvicorn
 
+    app = create_app(root)
     url = f"http://127.0.0.1:{port}/"
     print(f"Kwentong Pixel Studio on {url} (Ctrl+C to stop)")
     if open_browser:
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
-    uvicorn.run(create_app(root), host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

@@ -99,4 +99,7 @@ def test_swap_reports_a_locked_destination(tmp_path, monkeypatch):
         locked = not encode.swap_into(src, dest)
     if locked:                                  # Windows: keep the new file, report it
         assert src.read_bytes() == b"new" and dest.read_bytes() == b"old"
+    else:                                       # Linux: an open file can be replaced
+        assert not src.exists() and dest.read_bytes() == b"new"
+        src.write_bytes(b"new")
     assert encode.swap_into(src, dest) and dest.read_bytes() == b"new"
