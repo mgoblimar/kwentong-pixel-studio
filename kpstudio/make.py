@@ -18,6 +18,7 @@ from kpstudio.validate import validate_scene
 class Report:
     ok: bool = True
     lines: list[str] = field(default_factory=list)
+    link: str = ""          # a page to open next (web only), e.g. a note just written
 
     def add(self, line: str) -> None:
         self.lines.append(line)

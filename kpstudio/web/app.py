@@ -29,7 +29,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, assets, gallery, hook, make, review, series, shorts, workflow
+from kpstudio import art, assets, drafts, gallery, hook, make, review, series, shorts, workflow
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
@@ -224,7 +224,7 @@ def create_app(root: Path) -> FastAPI:
         def work() -> dict:   # frees the lock itself, so a closed page cannot free it while the work goes on
             try:
                 report = fn(project(), form)
-                result = {"ok": report.ok, "text": report.text()}
+                result = {"ok": report.ok, "text": report.text(), **({"url": report.link} if report.link else {})}
             except ERRORS as exc:
                 result = {"ok": False, "text": f"error: {exc}"}
             except Exception as exc:   # show it on the page too, not only in the server log
@@ -248,6 +248,37 @@ def create_app(root: Path) -> FastAPI:
             raise HTTPException(404, f"unknown action '{name}'")
         ref = f"{series}/{slug}"
         return await run_action(request, f"{name} {ref}", lambda p, form: ACTIONS[name](p, ref, form))
+
+    @app.get("/write")
+    def write_page(request: Request):
+        p = project()
+        folders = drafts.series_folders(p)
+        groups: dict[str, list] = {st: [] for st in ("idea", "scripted")}
+        rest = []
+        for s in shorts.all_shorts(p):
+            (groups[s.status] if s.status in groups else rest).append((s, shorts.details_of(p, s, strict=False).brief["hook"]))
+        return pages.TemplateResponse(request, "write.html", {
+            "folders": folders, "numbers": {k: drafts.next_number(p, k) for k in folders}, "groups": groups, "rest": rest,
+            "commit": p.settings.get("git", {}).get("commit", True)})
+
+    @app.get("/write/{series}/{slug}")
+    def edit_page(request: Request, series: str, slug: str):
+        d = short_or_404(series, slug)
+        p = project()
+        draft = drafts.open_note(p, d.short.ref)
+        return pages.TemplateResponse(request, "edit.html", {
+            "d": d, "s": d.short, "draft": draft, "note": make.rel(p, d.short.note), "limit": drafts.MAX_CHARS,
+            "commit": p.settings.get("git", {}).get("commit", True)})
+
+    @app.post("/write/new")
+    async def write_new(request: Request):
+        return await run_action(request, "new idea", lambda p, form: drafts.new_idea(p, form, commit=form.get("commit") == "on"))
+
+    @app.post("/write/{series}/{slug}/save")
+    async def write_save(request: Request, series: str, slug: str):
+        short_or_404(series, slug)
+        ref = f"{series}/{slug}"
+        return await run_action(request, f"save {ref}", lambda p, form: drafts.save_note(p, ref, form, commit=form.get("commit") == "on"))
 
     @app.get("/art")
     def art_page(request: Request, q: str = "", style: str = "", kind: str = "", short: str = "", day: str = "",

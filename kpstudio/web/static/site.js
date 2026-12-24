@@ -154,7 +154,8 @@ const kp = (() => {
       data = { ok: false, text: "The studio stopped answering. Look at the window where `kpstudio web` runs." };
     }
     setBusy("");
-    await refresh();
+    if (data.ok && data.url) await load(data.url, { push: data.url !== location.pathname });
+    else if (data.ok || !("keepOnFail" in button.dataset)) await refresh();   // a refused save keeps what was typed
     finish(label, data);
     lock();
   }

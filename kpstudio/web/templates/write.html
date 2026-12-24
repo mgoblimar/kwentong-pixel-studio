@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block tab %}write{% endblock %}
+{% block title %}Write · Kwentong Pixel Studio{% endblock %}
+{% block main %}
+{% macro row(s, hook) %}
+  <li class="draft-row">
+    <a class="draft-link" href="/write/{{ s.series }}/{{ s.slug }}"><b>{{ s.title }}</b>
+      <span class="small muted clamp">{{ hook or "No hook line yet" }}</span></a>
+    <span class="small muted draft-meta">{{ s.series }}</span>
+    <a class="button" href="/short/{{ s.series }}/{{ s.slug }}">Open short</a>
+  </li>
+{% endmacro %}
+<div class="bar">
+  <h1>Write</h1>
+  <span class="muted small">Ideas and scripts, straight into the vault. No renderer needed.</span>
+</div>
+
+<div class="write">
+<section class="panel idea-form" data-action-base="/write" aria-labelledby="new-idea">
+  <h2 id="new-idea">New idea</h2>
+  <div data-fields class="stack">
+    <div class="fields">
+      <label class="field">Series
+        <select name="series" id="idea-series" data-numbers='{{ numbers|tojson }}'>
+          {% for key, (name, folder) in folders.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
+          <option value="new"{% if not folders %} selected{% endif %}>New series…</option>
+        </select></label>
+      <label class="field" id="new-series-field"{% if folders %} hidden{% endif %}>New series name
+        <input name="new_series" autocomplete="off" placeholder="Neighbors"></label>
+      <label class="field num">Number
+        <input name="number" id="idea-number" inputmode="numeric" pattern="[0-9]*" maxlength="3"
+               placeholder="{{ numbers.values()|first if numbers else '01' }}" aria-describedby="number-help"></label>
+    </div>
+    <span class="small muted" id="number-help">Leave the number empty for the next free one.</span>
+    <label class="field">Title <input name="title" required maxlength="80" autocomplete="off" placeholder="Lost in the mall"></label>
+    <label class="field">Hook, the first second <input name="hook" required autocomplete="off" placeholder="He struts through a mall like he owns it."></label>
+    <label class="field">Scenes, one per line
+      <textarea name="scenes" rows="5" placeholder="Strut past shops (0-4 s)&#10;Looks around, lost (4-8 s)&#10;Asks a guard (8-12 s)"></textarea></label>
+    <span class="small muted">Numbers are added for you. Times like (0-4 s) are optional; Create the scene uses them.</span>
+    <label class="field">The catch <textarea name="catch" rows="2" placeholder="The guide is the one who is lost."></textarea></label>
+    <div class="actions">
+      <button class="primary" data-action="new" data-label="New idea" data-keep-on-fail>Save idea</button>
+      <label class="check small"><input type="checkbox" name="commit"{% if commit %} checked{% endif %}> commit</label>
+    </div>
+  </div>
+</section>
+
+<section class="drafts" aria-labelledby="drafts-title">
+  <h2 id="drafts-title">Drafts</h2>
+  {% for st, rows in groups.items() %}
+  <h3 class="group">{{ "Ideas" if st == "idea" else "Scripts" }} <span class="count">{{ rows|length }}</span></h3>
+  {% if rows %}<ul class="draft-list">{% for s, hook in rows %}{{ row(s, hook) }}{% endfor %}</ul>
+  {% else %}<p class="muted small gap">{{ "No ideas yet. Save one with the form." if st == "idea" else "No scripts waiting." }}</p>{% endif %}
+  {% endfor %}
+  {% if rest %}
+  <details id="other-notes">
+    <summary>Animated and posted <span class="count">{{ rest|length }}</span></summary>
+    <ul class="draft-list gap">{% for s, hook in rest %}{{ row(s, hook) }}{% endfor %}</ul>
+  </details>
+  {% endif %}
+</section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/write.js?v={{ assets_version }}"></script>{% endblock %}

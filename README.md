@@ -141,7 +141,7 @@ A short is `NN-slug` or `series/NN-slug`.
 | `kpstudio art-batch <file.toml> [--dry-run]` | Many prompts in one Modal run |
 | `kpstudio pixelize <raw.png> [options]` | Redo the pixel cleanup locally, for free |
 | `kpstudio art-copy <run>/<seedN> <short> [--name N]` | Copy a cleaned draft into a short's `art/` folder |
-| `kpstudio web [--port N] [--open]` | Local web page, on 127.0.0.1 only: shorts board with the next step, art gallery with review marks, assets browser |
+| `kpstudio web [--port N] [--open]` | Local web page, on 127.0.0.1 only: shorts board with the next step, a Write tab for new ideas and note text, art gallery with review marks, assets browser. Works on a tablet. |
 | `kpstudio mcp` | MCP server on stdio |
 
 ### Open the web page from another device
@@ -156,6 +156,8 @@ tailscale serve --bg 8000                          # never funnel, which is publ
 ```
 
 With `ALLOWED_LOGIN` set, any request without that login gets a 403, `http://127.0.0.1:8000` on the same machine included. `KP_WEB_HOST` without `ALLOWED_LOGIN` stops the page from starting.
+
+To run it on a small cloud VM, so a tablet can use it with the laptop off, see [docs/azure.md](docs/azure.md).
 
 ## Use it from an AI agent (MCP)
 

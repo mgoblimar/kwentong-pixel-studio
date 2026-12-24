@@ -7,7 +7,7 @@
 {% if not listed %}
   <div class="empty"><b>No series notes yet</b>Add <code>kind: series</code> to a note such as vault/Neighbors Series/00 Series Overview.md.</div>
 {% else %}
-<table class="grid">
+<div class="scroll"><table class="grid">
   <thead><tr><th scope="col">Series</th><th scope="col">Parts</th><th scope="col">Posted</th><th scope="col">Warnings</th></tr></thead>
   <tbody>
   {% for s, eps, warns in listed %}
@@ -17,7 +17,7 @@
     <td{% if warns %} class="failed"{% endif %}>{{ warns|length }}</td></tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endif %}
 {% else %}
 {% set s = o.series %}

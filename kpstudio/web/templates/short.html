@@ -68,7 +68,7 @@
     </ol>
     {% if d.scene_error %}<p class="problem small">{{ d.scene_error }}</p>{% endif %}
 
-    <h2>Note</h2>
+    <div class="bar tight"><h2>Note</h2><a class="button" href="/write/{{ s.series }}/{{ s.slug }}">Edit note</a></div>
     <p class="gap"><b>Hook:</b> {{ d.brief.hook or "none yet" }}</p>
     {% if d.scenes %}<ul class="plain">{% for line in d.scenes %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
     <p class="gap"><b>Catch:</b> {{ d.brief.catch or "none yet" }}</p>

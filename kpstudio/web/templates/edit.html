@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block tab %}write{% endblock %}
+{% block title %}Edit {{ s.title }} · Kwentong Pixel Studio{% endblock %}
+{% block main %}
+<div class="bar">
+  <h1><a href="/write">Write</a> <span class="muted">/</span> {{ s.title }}</h1>
+  <span class="muted small">{{ s.series }}, {{ s.status }}</span>
+  <a class="button push" href="/short/{{ s.series }}/{{ s.slug }}">Open short</a>
+</div>
+
+<div class="editor" data-action-base="/write/{{ s.series }}/{{ s.slug }}">
+  <section class="edit-main" data-fields aria-label="Note text">
+    <input type="hidden" name="version" value="{{ draft.version }}">
+    <label class="field" for="note-body">Note text, below the frontmatter</label>
+    <textarea id="note-body" name="body" class="note-text" spellcheck="true" maxlength="{{ limit }}"
+              data-draft-key="{{ s.series }}/{{ s.slug }}" data-version="{{ draft.version }}">{{ draft.body }}</textarea>
+    <div class="actions save-bar">
+      <button class="primary" data-action="save" data-label="Save note" data-keep-on-fail>Save note</button>
+      <label class="check small"><input type="checkbox" name="commit"{% if commit %} checked{% endif %}> commit</label>
+      <span class="small muted" id="dirty" aria-live="polite">No unsaved changes</span>
+      <button type="button" id="restore" hidden>Restore unsaved text</button>
+    </div>
+    <p class="small muted">Saving is refused if the note changed in Obsidian or Syncthing after this page opened, so nothing is overwritten. Ctrl+S saves.</p>
+  </section>
+
+  <aside class="edit-side" aria-label="What the studio reads">
+    <div class="panel">
+      <h2>What the studio reads</h2>
+      <p class="small muted gap">As of the last save. These lines feed the hook check and Create the scene.</p>
+      <dl class="facts">
+        <dt>Hook</dt><dd>{{ d.brief.hook or "missing: add a line like **Hook (first second):** …" }}</dd>
+        <dt>Scenes</dt><dd>{% if d.scenes %}{{ d.scenes|length }} line{{ "" if d.scenes|length == 1 else "s" }}{% else %}missing: add a “## Scenes” section with 1., 2., …{% endif %}</dd>
+        <dt>Catch</dt><dd>{{ d.brief.catch or "none yet" }}</dd>
+      </dl>
+    </div>
+    <details id="frontmatter">
+      <summary>Frontmatter</summary>
+      <pre class="gap">{{ draft.front|join("\n") or "none" }}</pre>
+      <p class="small muted">Status and the other fields change with the buttons on the short's page, so they stay valid.</p>
+    </details>
+    <p class="small muted">{{ note }}</p>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/write.js?v={{ assets_version }}"></script>{% endblock %}
