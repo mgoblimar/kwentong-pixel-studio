@@ -77,3 +77,32 @@ def test_backup_copies_only_what_git_lacks_and_never_deletes(tmp_path):
     assert "note.md" not in calls and ".env" not in calls and "frames/" not in calls and ".venv" not in calls
     assert "ARGS copy " in calls and "Kwentong Pixel backup/kwentong-pixel" in calls
     assert not any(word in calls for word in ("ARGS sync", "ARGS move", "--delete", "ARGS purge"))
+
+
+FAKE_SIGNIN = """#!/bin/bash
+case "$1 $2" in
+  "config create") echo "$*" >> "$HOME/created"; [ -e "$HOME/refuse" ] || touch "$HOME/token" ;;
+  "config dump") if [ -e "$HOME/token" ]; then echo '{"kpdrive":{"token":"t"}}'; else echo '{"kpdrive":{}}'; fi ;;
+esac
+"""
+
+
+@pytest.mark.skipif(not all(shutil.which(x) for x in ("bash", "jq")), reason="needs bash and jq")
+@pytest.mark.parametrize("secret, refuse, ok, created", [
+    ("GOCSPX-abc", False, True, True), ("GOCSPX-abcGOCSPX-abc", False, True, True),
+    ("GOCSPX-abc", True, False, True), ("wrong", False, False, False)])
+def test_drive_signin_checks_the_secret_and_the_token(tmp_path, secret, refuse, ok, created):
+    setup = (AZURE / "kp-setup.sh").read_text(encoding="utf-8")
+    functions = setup[setup.index("drive_ready()"):setup.index('[ "$(id -u)"')]
+    (tmp_path / "rclone").write_text(FAKE_SIGNIN)
+    (tmp_path / "rclone").chmod(0o755)
+    if refuse:
+        (tmp_path / "refuse").touch()
+    env = {"HOME": str(tmp_path), "PATH": f"{tmp_path}:/usr/bin:/bin"}
+    done = subprocess.run(["bash", "-c", functions + "\ndrive_signin"], env=env, capture_output=True, text=True,
+                          input=f"1-a.apps.googleusercontent.com\n{secret}\n")
+    assert (done.returncode == 0) is ok, done.stderr
+    assert (tmp_path / "created").exists() is created
+    if created:
+        assert (tmp_path / "created").read_text().strip().endswith("client_secret=GOCSPX-abc")
+    assert "GOCSPX-abc" not in done.stdout + done.stderr

@@ -12,6 +12,21 @@ UNITS=$HOME/.config/systemd/user
 step() { printf '\n== %s\n' "$*"; }
 ask() { local a; read -r -p "$1 [y/N] " a; [[ $a =~ ^[Yy] ]]; }
 die() { echo "Stopped: $*" >&2; exit 1; }
+# A sign-in that failed leaves an entry without a token, so look for the token, not the name
+drive_ready() { rclone config dump 2>/dev/null | jq -e '(.kpdrive.token // "") | length > 0' >/dev/null; }
+drive_signin() {
+  local id secret half
+  read -r -p "Client ID: " id
+  read -r -s -p "Client secret (stays hidden while you paste): " secret; echo
+  id=$(tr -d '[:space:]' <<<"$id"); secret=$(tr -d '[:space:]' <<<"$secret")
+  half=$((${#secret} / 2))   # nothing shows while pasting, so it is easy to paste twice
+  if [ "$half" -gt 0 ] && [ "${secret:0:half}" = "${secret:half}" ]; then secret=${secret:0:half}; echo "It was pasted twice; using one copy."; fi
+  [[ $id == *.apps.googleusercontent.com ]] || { echo "The client ID should end in .apps.googleusercontent.com"; return 1; }
+  [[ $secret == GOCSPX-* ]] || { echo "The client secret should start with GOCSPX-"; return 1; }
+  # rclone prints the finished entry with its token, so its normal output is dropped; the link still shows
+  rclone config create kpdrive drive scope=drive.file client_id="$id" client_secret="$secret" >/dev/null
+  drive_ready
+}
 [ "$(id -u)" -ne 0 ] || die "run kp-setup as your own user, not with sudo"
 
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}   # for systemctl --user over SSH
@@ -116,15 +131,16 @@ fi
 
 step "6/7 Backup to Google Drive (your UP Mail account)"
 command -v rclone >/dev/null || sudo apt-get install -y -q rclone
-if ! rclone listremotes | grep -qx "kpdrive:"; then
-  echo "Google sign-in opens a page at http://127.0.0.1:53682 on the tablet. That only works if this SSH"
-  echo "session forwards port 53682 (Termux: ssh -L 53682:127.0.0.1:53682 azureuser@kp-cloud)."
+if ! drive_ready; then
+  echo "This uses your own Google app, because rclone's shared one is often full (docs/azure.md, step 3)."
+  echo "Google opens a page at http://127.0.0.1:53682 in your browser. That only works if this SSH"
+  echo "session forwards port 53682: ssh -L 53682:127.0.0.1:53682 azureuser@kp-cloud"
   echo "Pick your UP Mail account. The studio can then see only the files it puts in Drive."
-  if ask "Sign in to Google Drive now?"; then
-    rclone config create kpdrive drive scope=drive.file || echo "Drive sign-in did not finish; run kp-setup again"
+  if ask "Sign in to Google Drive now? Have the app's client ID and secret ready"; then
+    drive_signin || echo "Drive sign-in did not finish; run kp-setup again"
   fi
 fi
-if rclone listremotes | grep -qx "kpdrive:"; then
+if drive_ready; then
   cat > "$UNITS/kp-backup.service" <<UNIT
 [Unit]
 Description=Copy exports, art and other files not in git to Google Drive
