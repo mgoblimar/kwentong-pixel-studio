@@ -23,35 +23,37 @@ def ffmpeg(*args: str) -> None:
         raise EncodeError(f"ffmpeg failed: {result.stderr.strip()[-800:]}")
 
 
-def still(overlay: Path | None, fps: int) -> list[str]:
-    """Input arguments that repeat the image for every frame. A single image would vanish
-    after a shot with another canvas size, because ffmpeg then rebuilds the filters."""
-    return ["-loop", "1", "-framerate", str(fps), "-i", str(overlay)] if overlay else []
+def frame_input(frames_dir: Path, fps: int) -> list[str]:
+    """Input arguments for the numbered frames. Frames may change size between shots. By default
+    ffmpeg then rebuilds the whole filter graph and drops what is still queued in it (a few MP4
+    frames, everything so far for the GIF palette). With the rebuild off, the scale filter
+    adapts to each new size by itself, so it must be the first filter."""
+    return ["-reinit_filter", "0", "-framerate", str(fps), "-i", str(frames_dir / "%04d.png")]
 
 
 def encode_mp4(frames_dir: Path, audio: Path, out: Path, fps: int, size: tuple[int, int],
                overlay: Path | None = None, tags: dict[str, str] | None = None) -> Path:
-    """Frames may change size between shots; the scale filter re-initialises on each change
-    and upscales nearest-neighbor, so every shot lands on the same output size.
-    overlay is a transparent PNG of that size (the watermark)."""
+    """Every frame is upscaled nearest-neighbor to the output size and encoded; the audio is
+    cut to the length of the frames. overlay is a transparent PNG of that size (the watermark)."""
     w, h = size
-    mark = still(overlay, fps)
-    chain = f"[0:v]scale={w}:{h}:flags=neighbor" + ("[v];[v][2:v]overlay=0:0:shortest=1" if overlay else "") + ",format=yuv420p[out]"
+    count = sum(1 for _ in frames_dir.glob("[0-9]*.png"))
+    mark = ["-i", str(overlay)] if overlay else []
+    chain = f"[0:v]scale={w}:{h}:flags=neighbor" + ("[v];[v][2:v]overlay=0:0" if overlay else "") + ",format=yuv420p[out]"
     meta = [arg for key, value in (tags or {}).items() for arg in ("-metadata", f"{key}={value}")]
-    ffmpeg("-framerate", str(fps), "-i", str(frames_dir / "%04d.png"), "-i", str(audio), *mark,
+    ffmpeg(*frame_input(frames_dir, fps), "-i", str(audio), *mark,
            "-filter_complex", chain, "-map", "[out]", "-map", "1:a", *meta,
            "-c:v", "libx264", "-preset", "slow", "-crf", "16",
-           "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out))
+           "-c:a", "aac", "-b:a", "192k", "-t", f"{count / fps:.6f}", "-movflags", "+faststart", str(out))
     return out
 
 
 def encode_gif(frames_dir: Path, out: Path, fps: int, gif_fps: int, size: tuple[int, int],
                overlay: Path | None = None) -> Path:
     w, h = size
-    mark = still(overlay, fps)
-    stamp = f"[v];[1:v]scale={w}:{h}:flags=neighbor[m];[v][m]overlay=0:0:shortest=1" if overlay else ""
-    ffmpeg("-framerate", str(fps), "-i", str(frames_dir / "%04d.png"), *mark,
-           "-filter_complex", f"[0:v]fps={gif_fps},scale={w}:{h}:flags=neighbor{stamp},split[a][b];"
+    mark = ["-i", str(overlay)] if overlay else []
+    stamp = f"[v];[1:v]scale={w}:{h}:flags=neighbor[m];[v][m]overlay=0:0" if overlay else ""
+    ffmpeg(*frame_input(frames_dir, fps), *mark,
+           "-filter_complex", f"[0:v]scale={w}:{h}:flags=neighbor,fps={gif_fps}{stamp},split[a][b];"
                   "[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none",
            "-loop", "0", str(out))
     return out

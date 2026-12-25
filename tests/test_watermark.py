@@ -54,6 +54,7 @@ def test_mp4_and_gif_carry_the_mark(project, make_short, tmp_path):
     encode.encode_gif(tmp_path / "frames", tmp_path / "a.gif", 30, 15, (270, 480), mark)
     for name in ("a.mp4", "a.gif"):
         for at in ("0.2", "0.7", "1.8"):                 # before, during and after the close-up
+            (tmp_path / "f.png").unlink(missing_ok=True)  # a seek past the end writes nothing
             encode.ffmpeg("-ss", at, "-i", str(tmp_path / name), "-frames:v", "1", str(tmp_path / "f.png"))
             assert Image.open(tmp_path / "f.png").convert("L").crop(box).getextrema()[1] > 200, (name, at)
     probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:format_tags=artist", "-of",
