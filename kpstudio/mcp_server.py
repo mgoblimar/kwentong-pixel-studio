@@ -8,7 +8,7 @@ from typing import Callable
 
 from mcp.server.mcpserver import Image, MCPServer
 
-from kpstudio import art, audio, gallery, hook, make, series, shorts, sprites, teaser
+from kpstudio import art, audio, dance, gallery, hook, make, series, shorts, sprites, teaser
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project
@@ -175,6 +175,18 @@ def gen_art_batch(file: str, dry_run: bool = False) -> str:
 def copy_art(image: str, short: str, name: str = "") -> str:
     """Copy a cleaned gen_art draft, "<run folder>/<seedN>", into the short's art/ as <name>.png. Never overwrites."""
     return run(gallery.copy_draft, image, short, name)
+
+
+@server.tool(structured_output=False)
+def extract_dance(short: str, video: str = "", person: int = 0, counts: int = 0, bpm: float = 0, start: float | None = None, beats: int = 32,
+                  post_bpm: float = 0, mirror: bool = False, rig: str = "", bold: float = 0, name: str = "", dancer: str = "", handle: str = "",
+                  link: str = "", choreographer: str = "", uploader: str = "", asked: str = "") -> str:
+    """Copy a dancer's moves from the video in the short's ref/ into dance.json, with ref/sheet.png to check. Takes a minute or two.
+    It stops and asks when several people dance (person: number in ref/people.png) or no tempo is known (counts: beats in
+    one round of a looping clip, else bpm). start: second of beat 1. post_bpm: tempo of the posted sound. rig: "tikbalang,kuya".
+    Credit fields only as the user gave them; never guess a dancer."""
+    credit = {"dancer": dancer, "handle": handle, "link": link, "choreographer": choreographer, "uploader": uploader, "asked": asked}
+    return run(dance.extract, short, name, video, person, bpm, start, counts, beats, post_bpm, mirror, rig, bold, credit)
 
 
 def main() -> None:

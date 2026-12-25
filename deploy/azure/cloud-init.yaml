@@ -287,7 +287,8 @@ write_files:
       # kp-backup: copy everything GitHub does not hold (exports, Modal art, renders, other untracked
       # files) from both repos on the VM to the Google Drive folder "Kwentong Pixel backup".
       # Copy only: nothing is ever deleted or moved on the Drive side. Secrets (.env, tokens) and
-      # things that can be rebuilt (.venv, caches, raw frame folders) stay out.
+      # things that can be rebuilt (.venv, caches, raw frame folders) stay out, and so do dance
+      # references (ref/), which are other people's videos.
       # Runs from a timer, at shutdown, and by hand: kp-backup [--dry-run]
       set -uo pipefail
 
@@ -296,7 +297,7 @@ write_files:
       STUDIO=$HOME/kwentong-pixel-studio
       CONTENT=$HOME/kwentong-pixel
       LOG=$HOME/.local/state/kp-backup.log
-      SKIP='(^|/)(\.git|\.venv|__pycache__|\.pytest_cache|node_modules|\.claude|frames)/|\.egg-info/|(^|/)\.env(\..*)?$|(^|/)\.modal\.toml$|\.pyc$'
+      SKIP='(^|/)(\.git|\.venv|__pycache__|\.pytest_cache|node_modules|\.claude|frames|\.venv-pose)/|^shorts/[^/]+/[^/]+/ref/|\.egg-info/|(^|/)\.env(\..*)?$|(^|/)\.modal\.toml$|\.pyc$'
       mkdir -p "$(dirname "$LOG")"
       exec >>"$LOG" 2>&1
       echo "== $(date '+%Y-%m-%d %H:%M') kp-backup $*"

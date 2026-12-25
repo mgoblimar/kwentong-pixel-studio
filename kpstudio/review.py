@@ -104,7 +104,7 @@ def waiting(project) -> Review:
                     shot_list=table(shorts.section(text, "Shot list")), hook_level=level, hook_lines=hook_reasons(d),
                     open_items=[m.group(1) for l in shorts.section(text, "Checklist") if (m := OPEN_ITEM.match(l))],
                     runs=[r for r in linked.get(s.slug, []) if undecided(r)],
-                    outdated=bool(video) and any(workflow.newer(s.folder / n, video) for n in ("scene.json", "effects.py")))
+                    outdated=bool(video) and any(workflow.newer(p, video) for p in workflow.sources(s.folder)))
         if flow.action == "status:scripted":
             out.scripts.append(w)
         if level in ("warn", "fail"):

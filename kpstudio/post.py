@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from kpstudio import vault
+from kpstudio import dance, vault
 from kpstudio.config import Project
 from kpstudio.schema import Scene
 
@@ -88,13 +88,25 @@ def template(scene: Scene) -> str:
     return "\n\n".join(body)
 
 
+def add_credit(path: Path, line: str) -> bool:
+    """Put the dance credit into an existing post.md. A credit that is already filled in is left alone."""
+    text = path.read_text(encoding="utf-8")
+    old = next((l for l in text.splitlines() if l.startswith("**Dance credit:**")), "")
+    if not line or old == line or (old and "TODO" not in old):
+        return False
+    path.write_text(text.replace(old, line) if old else f"{text.rstrip()}\n\n{line}\n", encoding="utf-8")
+    return True
+
+
 def write(project: Project, scene: Scene, out: Path, force: bool = True, runner: Runner = run_claude) -> tuple[bool, str]:
     """Write out/post.md. Returns (ok, one line for the report). Without force an existing file is kept."""
     cfg = settings(project)
     path = out / "post.md"
     label = path.relative_to(project.root).as_posix() if path.is_relative_to(project.root) else str(path)
+    credit = dance.credit_line(scene.folder)
     if path.is_file() and not force:
-        return True, f"post.md kept ({label}); write_post rewrites it"
+        done = "; dance credit line updated" if add_credit(path, credit) else ""
+        return True, f"post.md kept ({label}); write_post rewrites it{done}"
     if not cfg["enabled"]:
         return True, "post.md: off in kpstudio.toml"
     ok = True
@@ -105,6 +117,8 @@ def write(project: Project, scene: Scene, out: Path, force: bool = True, runner:
         body, how, ok = template(scene), f"template only ({exc})", False
     if scene.series != "legend":
         body += "\n\n**Source note:** not needed."
+    if credit:                                       # from dance.json, never from Haiku, so a name cannot be made up
+        body += f"\n\n{credit}"
     out.mkdir(parents=True, exist_ok=True)
     path.write_text(f"# {scene.title}: post draft\n\n{body}\n\n**Audio:** {cfg['audio']}\n", encoding="utf-8")
     return ok, f"post.md {how}: {label}"

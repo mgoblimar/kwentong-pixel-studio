@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from kpstudio import __version__, art, audio, gallery, hook, make, series, shorts, sprites, teaser
+from kpstudio import __version__, art, audio, dance, gallery, hook, make, series, shorts, sprites, teaser
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
@@ -75,6 +75,23 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("image", help="<run folder>/<seedN>")
     cmd.add_argument("short")
     cmd.add_argument("--name", default="", help="file name (default: from the run's name)")
+    cmd = sub.add_parser("dance", help="copy the moves of a dancer in the short's ref/ video into dance.json (docs/dance.md)")
+    cmd.add_argument("short")
+    cmd.add_argument("--video", default="", help="file name in ref/, when it holds more than one")
+    cmd.add_argument("--person", type=int, default=0, help="which dancer, as numbered in ref/people.png")
+    cmd.add_argument("--counts", type=int, default=0, help="the clip loops and one round holds this many beats; gives the tempo")
+    cmd.add_argument("--bpm", type=float, default=0, help="tempo of the video (default: guessed from its sound)")
+    cmd.add_argument("--start", type=float, help="second of beat 1 in the video")
+    cmd.add_argument("--beats", type=int, default=32, help="beats to take when the clip does not loop (default 32)")
+    cmd.add_argument("--post-bpm", type=float, default=0, help="tempo of the sound the short is posted with")
+    cmd.add_argument("--mirror", action="store_true", help="swap left and right")
+    cmd.add_argument("--rig", default="", help="characters in the sheet: tikbalang,kuya (default: [dance] rigs)")
+    cmd.add_argument("--bold", type=float, default=0, help="size of the moves, 1 is as in the video (default: the rig's, 1.6)")
+    cmd.add_argument("--name", default="", help="write dance-<name>.json, for a second dance")
+    for key, help_text in (("dancer", "name of the dancer"), ("handle", "@name on the platform"), ("link", "the original post"),
+                           ("choreographer", "who made the routine, if known"), ("uploader", "who posted this copy, if not the dancer")):
+        cmd.add_argument(f"--{key}", default="", help=f"credit: {help_text}")
+    cmd.add_argument("--asked", choices=("yes", "no"), default="", help="credit: was the dancer asked")
     sub.add_parser("mcp", help="run the MCP server on stdio")
     cmd = sub.add_parser("web", help="serve the local web page on 127.0.0.1")
     cmd.add_argument("--port", type=int, help="default: [web] port in kpstudio.toml, else 8765")
@@ -123,6 +140,9 @@ def dispatch(project, args) -> make.Report:
         return art.pixelize_file(project, args.image, args.grid, args.scene, not args.no_clean, args.bg_tol, args.lock_scene)
     if args.command == "art-copy":
         return gallery.copy_draft(project, args.image, args.short, args.name)
+    if args.command == "dance":
+        return dance.extract(project, args.short, args.name, args.video, args.person, args.bpm, args.start, args.counts, args.beats,
+                             args.post_bpm, args.mirror, args.rig, args.bold, {k: getattr(args, k) for k in dance.CREDIT})
     if args.command == "sprites":
         return make.Report(lines=sprites.load(project.root, project.settings).search(args.query))
     return make.Report(lines=audio.library(project.root, args.query))

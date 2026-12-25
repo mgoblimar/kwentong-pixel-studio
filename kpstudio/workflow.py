@@ -10,7 +10,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from kpstudio import hook
+from kpstudio import dance, hook
 from kpstudio.golden import GOLDEN_FILE
 from kpstudio.shorts import Details
 
@@ -48,6 +48,11 @@ def newer(path: Path, than: Path) -> bool:
     return path.is_file() and path.stat().st_mtime > than.stat().st_mtime
 
 
+def sources(folder: Path) -> list[Path]:
+    """The files a render is made from; an older video or contact sheet is out of date."""
+    return [folder / "scene.json", folder / "effects.py", *dance.files(folder)]
+
+
 def approved(details: Details) -> bool:
     """golden.json was saved from this video, or the last make matched it."""
     saved, video = details.short.folder / GOLDEN_FILE, details.files.get("mp4")
@@ -58,7 +63,7 @@ def flow(details: Details, drafts: int = 0) -> Flow:
     short, scene, files = details.short, details.scene, details.files
     posted, level = short.status == "posted", hook_level(details)
     video = files.get("mp4")
-    changed = bool(video) and not posted and any(newer(short.folder / n, video) for n in ("scene.json", "effects.py"))
+    changed = bool(video) and not posted and any(newer(p, video) for p in sources(short.folder))
     empty = empty_shots(scene) if scene else []
     drawn = bool(scene) and not empty
     ok = approved(details)
@@ -104,7 +109,7 @@ def flow(details: Details, drafts: int = 0) -> Flow:
     elif now == "animate":
         if video and not changed:
             todo, action = "Set to animated", "status:animated"
-        elif "contact" not in files or newer(short.scene, files["contact"]) or newer(short.folder / "effects.py", files["contact"]):
+        elif "contact" not in files or any(newer(p, files["contact"]) for p in sources(short.folder)):
             todo, action = "Render the frames", "frames"
         else:
             todo, action = "Make the video", "make"

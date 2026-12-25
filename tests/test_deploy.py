@@ -56,16 +56,17 @@ def test_backup_copies_only_what_git_lacks_and_never_deletes(tmp_path):
     home, bin_dir = tmp_path / "home", tmp_path / "bin"
     content = home / "kwentong-pixel"
     for d in (content / "exports" / "tikbalang", content / "art-out" / "run1", content / "shorts" / "t" / "01" / "frames",
-              content / ".venv" / "lib", bin_dir):
+              content / ".venv" / "lib", content / "shorts" / "t" / "01" / "ref", content / ".venv-pose" / "models", bin_dir):
         d.mkdir(parents=True)
-    (content / ".gitignore").write_text("art-out/\n.env\n.venv/\n")
+    (content / ".gitignore").write_text("art-out/\n.env\n.venv/\n.venv-pose/\n")
     (content / "kpstudio.toml").write_text("[canvas]\nw = 135\n")
     (content / "note.md").write_text("tracked")
     git = lambda *a: subprocess.run(["git", "-C", str(content), *a], check=True, capture_output=True)
     git("init", "-q")
     git("add", "note.md", ".gitignore", "kpstudio.toml")
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
-    for f in ("exports/tikbalang/01.mp4", "art-out/run1/seed1.png", "shorts/t/01/frames/0001.png", ".env", ".venv/lib/x.py"):
+    for f in ("exports/tikbalang/01.mp4", "art-out/run1/seed1.png", "shorts/t/01/frames/0001.png", ".env", ".venv/lib/x.py",
+              "shorts/t/01/ref/reference.mp4", ".venv-pose/models/pose.task"):
         (content / f).write_text("data")
     (bin_dir / "rclone").write_text(FAKE_RCLONE)
     (bin_dir / "rclone").chmod(0o755)
@@ -74,7 +75,7 @@ def test_backup_copies_only_what_git_lacks_and_never_deletes(tmp_path):
     assert done.returncode == 0, done.stderr
     calls = (home / "rclone-calls").read_text()
     assert "exports/tikbalang/01.mp4" in calls and "art-out/run1/seed1.png" in calls
-    assert "note.md" not in calls and ".env" not in calls and "frames/" not in calls and ".venv" not in calls
+    assert "note.md" not in calls and ".env" not in calls and "frames/" not in calls and ".venv" not in calls and "/ref/" not in calls
     assert "ARGS copy " in calls and "Kwentong Pixel backup/kwentong-pixel" in calls
     assert not any(word in calls for word in ("ARGS sync", "ARGS move", "--delete", "ARGS purge"))
 

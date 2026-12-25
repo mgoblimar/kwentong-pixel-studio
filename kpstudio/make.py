@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from kpstudio import audio, encode, gitops, golden, hook, post, vault, watermark
+from kpstudio import audio, dance, encode, gitops, golden, hook, post, vault, watermark
 from kpstudio.config import Project
 from kpstudio.render import contact_sheet, render_frames
 from kpstudio.schema import Scene, load_scene
@@ -130,7 +130,7 @@ def record(project: Project, scene: Scene, report: Report, golden_state: str, co
     if not commit or not project.settings.get("git", {}).get("commit", True):
         return
     folder = scene.folder
-    tracked = [folder / n for n in ("scene.json", "effects.py", "golden.json", hook.HOOK_FILE, "art")] + ([note] if note else [])
+    tracked = [folder / n for n in ("scene.json", "effects.py", "golden.json", hook.HOOK_FILE, "art")] + dance.files(folder) + ([note] if note else [])
     report.add(gitops.commit_paths(project.root, tracked, f"render: {scene.series}/{scene.id}"))
 
 
@@ -141,6 +141,8 @@ def make(project: Project, ref: str, commit: bool = True, skip_hook: bool = Fals
     paths = Paths.of(project, scene)
     encode_all(project, scene, paths, report)
     report.add(post.write(project, scene, paths.exports, force=False)[1])
+    if "TODO" in dance.credit_line(scene.folder):
+        report.add("WARN the dancer is not credited yet: kpstudio dance --dancer or --handle, and --link")
     diffs = golden.compare(scene, paths.frames, paths.mix)
     state = "none" if diffs is None else ("match" if not diffs else "CHANGED")
     if diffs:
