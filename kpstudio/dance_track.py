@@ -118,13 +118,14 @@ class Follower:
         return [[round(float(v), 2) for v in p] for p in body]
 
 
-def track(model: str, video: str, out: str, start: str, box: str) -> None:
+def follow(video: str, first: int, make) -> dict:
+    """One dancer through the whole video: forward from frame `first`, then back from it to the start. make(fps) gives
+    something with step(frame), which returns the points or None. Also used on Modal, by dance_modal.py."""
     import cv2
-    first, area = int(start), [float(v) for v in box.split(",")]
     cap = cv2.VideoCapture(video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
     before, points, size, n = [], [], None, 0
-    ahead = Follower(model, fps, area)
+    ahead = make(fps)
     while True:
         ok, frame = cap.read()
         if not ok:
@@ -138,14 +139,19 @@ def track(model: str, video: str, out: str, start: str, box: str) -> None:
     if not points:
         raise SystemExit(f"no frames could be read from {video}")
     if before:
-        back = Follower(model, fps, area)
+        back = make(fps)
         points = [back.step(cv2.imdecode(j, cv2.IMREAD_COLOR)) for j in reversed(before)][::-1] + points
     gap, lost = 0, None
     for i, p in enumerate(points):
         gap = 0 if p else gap + 1
         if gap > LOST_S * fps and lost is None:
             lost = round((i - gap + 1) / fps, 2)
-    Path(out).write_text(json.dumps({"fps": fps, "size": size, "lost_s": lost, "points": points}), encoding="utf-8")
+    return {"fps": fps, "size": size, "lost_s": lost, "points": points}
+
+
+def track(model: str, video: str, out: str, start: str, box: str) -> None:
+    area = [float(v) for v in box.split(",")]
+    Path(out).write_text(json.dumps(follow(video, int(start), lambda fps: Follower(model, fps, area))), encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -128,7 +128,8 @@ const kp = (() => {
   function collect(button) {
     const form = new FormData(), box = button.closest("[data-fields]");
     box?.querySelectorAll("[name]").forEach((el) => {
-      if (el.type !== "checkbox") form.set(el.name, el.value);
+      if (el.type === "file") el.files[0] && form.set(el.name, el.files[0]);
+      else if (el.type !== "checkbox") form.set(el.name, el.value);
       else if (el.checked) form.set(el.name, "on");
     });
     new URLSearchParams(button.dataset.send || "").forEach((v, k) => form.set(k, v));

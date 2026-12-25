@@ -66,7 +66,7 @@ def test_backup_copies_only_what_git_lacks_and_never_deletes(tmp_path):
     git("add", "note.md", ".gitignore", "kpstudio.toml")
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
     for f in ("exports/tikbalang/01.mp4", "art-out/run1/seed1.png", "shorts/t/01/frames/0001.png", ".env", ".venv/lib/x.py",
-              "shorts/t/01/ref/reference.mp4", ".venv-pose/models/pose.task"):
+              "shorts/t/01/ref/reference.mp4", "shorts/t/01/ref/sheet-a.png", "shorts/t/01/ref/goat.jpg", ".venv-pose/models/pose.task"):
         (content / f).write_text("data")
     (bin_dir / "rclone").write_text(FAKE_RCLONE)
     (bin_dir / "rclone").chmod(0o755)
@@ -75,7 +75,8 @@ def test_backup_copies_only_what_git_lacks_and_never_deletes(tmp_path):
     assert done.returncode == 0, done.stderr
     calls = (home / "rclone-calls").read_text()
     assert "exports/tikbalang/01.mp4" in calls and "art-out/run1/seed1.png" in calls
-    assert "note.md" not in calls and ".env" not in calls and "frames/" not in calls and ".venv" not in calls and "/ref/" not in calls
+    assert "note.md" not in calls and ".env" not in calls and "frames/" not in calls and ".venv" not in calls and "reference.mp4" not in calls
+    assert "sheet-a.png" not in calls and "shorts/t/01/ref/goat.jpg" in calls
     assert "ARGS copy " in calls and "Kwentong Pixel backup/kwentong-pixel" in calls
     assert not any(word in calls for word in ("ARGS sync", "ARGS move", "--delete", "ARGS purge"))
 

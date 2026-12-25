@@ -6,9 +6,13 @@ lengths, and writes the short's dance.json with the credit. rigs.py puts the mov
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import os
+import re
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Callable
 
@@ -18,7 +22,7 @@ from kpstudio.config import Project, ProjectError
 
 FORMAT = 2                                       # 1: the first Tikbalang-only file of 18-dance-1, never overwritten
 DEFAULTS = {"env": ".venv-pose", "model": ".venv-pose/models/pose_landmarker_heavy.task", "rigs": ["tikbalang"],
-            "tempo_warn": 0.15}
+            "tempo_warn": 0.15, "upload_mb": 200, "upload_s": 180}
 PER_BEAT = 8
 VIDEOS = (".mp4", ".mov", ".webm", ".mkv", ".gif")
 CREDIT = ("dancer", "handle", "link", "choreographer", "uploader", "asked")
@@ -28,6 +32,7 @@ BONES = [SHOULDER, HIP, *[(a[s], b[s]) for a, b in ((SHOULDER, HIP), (SHOULDER, 
                           for s in (0, 1)]]
 THIGH = 0.511                                    # one leg bone, as a share of the leg; a little over half, so knees never lock
 
+POSE = ("local", "dwpose")
 Tracker = Callable[..., None]
 
 
@@ -66,9 +71,13 @@ def credit_line(folder: Path) -> str:
 
 # ---------- tracking ----------
 
+def videos(ref: Path) -> list[Path]:
+    """The reference videos; from_gif and preview are made here."""
+    return [p for p in sorted(ref.glob("*")) if p.suffix.lower() in VIDEOS and not p.stem.startswith(("from_gif", "preview"))]
+
+
 def find_video(ref: Path, name: str = "") -> Path:
-    made = ("from_gif", "preview")
-    found = [p for p in sorted(ref.glob("*")) if p.suffix.lower() in VIDEOS and p.stem not in made] if ref.is_dir() else []
+    found = videos(ref)
     if name:
         found = [p for p in found if p.name == Path(name).name]
     if len(found) == 1:
@@ -76,6 +85,57 @@ def find_video(ref: Path, name: str = "") -> Path:
     if found:
         raise DanceError("more than one video in ref/, add --video with one of: " + ", ".join(p.name for p in found))
     raise DanceError(f"no video {name or 'yet'}: save it in {ref}")
+
+
+def ref_ignored(root: Path, folder: Path) -> bool:
+    """False only in a git repository that would pick up the files in ref/."""
+    from kpstudio import gitops
+    inside = gitops.run(root, "rev-parse", "--is-inside-work-tree").returncode == 0
+    return not inside or gitops.run(root, "check-ignore", "-q", str(folder / "ref" / "reference.mp4")).returncode == 0
+
+
+def upload(project: Project, ref: str, filename: str, source):
+    """Save a video sent by the web page in the short's ref/. source is a binary file. Never replaces a file."""
+    from kpstudio import shorts
+    from kpstudio.make import Report, rel
+    short, cfg = shorts.resolve(project, ref), settings(project)
+    given = Path(filename.replace("\\", "/"))
+    if given.suffix.lower() not in VIDEOS:
+        raise DanceError(f"choose a video ({', '.join(VIDEOS)})")
+    if not ref_ignored(project.root, short.folder):
+        raise DanceError("git does not ignore the ref/ folders: add shorts/*/*/ref/ to .gitignore first, reference videos are never committed")
+    stem = shorts.slugify(given.stem)[:60] or "reference"
+    if stem.startswith(("from-gif", "preview")):                           # names the app uses itself
+        stem = f"video-{stem}"
+    folder = short.folder / "ref"
+    dest = folder / f"{stem}{given.suffix.lower()}"
+    if dest.exists():
+        raise DanceError(f"{rel(project, dest)} is already there; rename the new video first")
+    folder.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=folder, prefix="upload-", suffix=".part")
+    part, size = Path(name), 0
+    try:
+        with os.fdopen(fd, "wb") as out:
+            while block := source.read(1 << 20):
+                size += len(block)
+                if size > cfg["upload_mb"] * 1_000_000:
+                    raise DanceError(f"the video is over {cfg['upload_mb']} MB; cut it to the dance")
+                out.write(block)
+        try:                                                               # real video files only, no playlists that point elsewhere
+            info = json.loads(ffmpeg("ffprobe", "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,gif", "-select_streams", "v:0",
+                                     "-show_entries", "stream=width,height:format=duration", "-of", "json", str(part)))
+            seconds, view = float(info["format"]["duration"]), info["streams"][0]
+        except (DanceError, KeyError, IndexError, ValueError) as exc:
+            raise DanceError("this file cannot be read as a video") from exc
+        if seconds > cfg["upload_s"]:
+            raise DanceError(f"the video is {seconds:.0f} s long, the most is {cfg['upload_s']} s; cut it to the dance")
+        with dest.open("xb"):                                              # fails when the name was taken meanwhile
+            pass
+        os.replace(part, dest)
+    finally:
+        part.unlink(missing_ok=True)
+    return Report(lines=[f"saved {rel(project, dest)}: {seconds:.1f} s, {view['width']}x{view['height']}, {size / 1e6:.1f} MB",
+                         "next: Read the video, under Dances to check"])
 
 
 def steady(video: Path, ref: Path) -> Path:
@@ -113,18 +173,72 @@ def run_tracker(project: Project, *args: str) -> None:
         raise DanceError(f"tracking failed: {last[-1]}")
 
 
-def cached(path: Path, key: list, make: Callable[[], None]) -> dict:
-    """The JSON file that make() writes to path, reused while key stays the same."""
+def kept(path: Path, key: list) -> dict | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if data.get("key") == key:
-            return data
+        return data if data.get("key") == key else None
     except (OSError, ValueError, AttributeError):
-        pass
+        return None
+
+
+def cached(path: Path, key: list, make: Callable[[], None]) -> dict:
+    """The JSON file that make() writes to path, reused while key stays the same."""
+    data = kept(path, key)
+    if data:
+        return data
     make()
     data = {"key": key, **json.loads(path.read_text(encoding="utf-8"))}
     path.write_text(json.dumps(data), encoding="utf-8")
     return data
+
+
+def track_file(ref: Path, data: dict) -> Path:
+    """The tracked points a dance.json was made from."""
+    return ref / f"track-{data['person']}{'-dwpose' if data.get('tracker') == 'dwpose' else ''}.json"
+
+
+def run_dwpose(clip: bytes, first: int, box: list[float]) -> dict:
+    try:
+        from kpstudio import dance_modal
+    except ImportError as exc:
+        raise DanceError('modal is not installed: run python -m pip install -e ".[art]" with the studio\'s .venv active') from exc
+    import modal.exception
+    try:
+        return dance_modal.run(clip, first, box)
+    except modal.exception.AuthError as exc:
+        raise DanceError("Modal is not signed in: run `modal setup` once") from exc
+    except modal.exception.Error as exc:
+        raise DanceError(f"Modal: {type(exc).__name__}: {exc}") from exc
+
+
+def dwpose(movie: Path, near: dict, first: int, box: list[float], out: Path, remote: Callable) -> None:
+    """Track with DWPose into out. Only the picture is sent, 720 lines at most, without sound or file details. DWPose has
+    no depth, so that comes from the local tracking `near` wherever both see the same hand."""
+    w, h = near["size"]
+    with tempfile.TemporaryDirectory(prefix="kpstudio-dance-") as tmp:
+        clip = Path(tmp) / "clip.mp4"
+        ffmpeg("ffmpeg", "-i", str(movie), "-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1", "-vf", "scale=-2:'min(720,trunc(ih/2)*2)'",
+               "-fps_mode", "passthrough", "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p", str(clip))
+        k = json.loads(ffmpeg("ffprobe", "-select_streams", "v:0", "-show_entries", "stream=height", "-of", "json", str(clip)))["streams"][0]["height"] / h
+        got = remote(clip.read_bytes(), first, [v * k for v in box])
+    seen = sum(p is not None for p in got["points"]) / max(1, len(got["points"]))
+    if seen < 0.3:                                                         # not kept, so a later try is a new one
+        raise DanceError(f"DWPose found the dancer in only {seen:.0%} of the frames; nothing was changed. --pose local goes on without it")
+    if abs(len(got["points"]) - len(near["points"])) > 1:
+        raise DanceError(f"DWPose read {len(got['points'])} frames, the video has {len(near['points'])}")
+    points = (got["points"] + [None])[:len(near["points"])]
+    for p, q in zip(points, near["points"]):
+        if not p:
+            continue
+        for j in p:
+            j[0], j[1] = round(j[0] * w / got["size"][0], 2), round(j[1] * h / got["size"][1], 2)
+        if q:
+            tall = abs(q[ANKLE[0]][1] - q[SHOULDER[0]][1])
+            shoulders = (q[SHOULDER[0]][2] + q[SHOULDER[1]][2]) / 2
+            for i in WRIST:
+                if math.dist(p[i][:2], q[i][:2]) < 0.12 * tall:
+                    p[i][2] = round(q[i][2] - shoulders, 2)
+    out.write_text(json.dumps({"fps": near["fps"], "size": near["size"], "lost_s": got["lost_s"], "points": points}), encoding="utf-8")
 
 
 # ---------- from points to movement ----------
@@ -293,28 +407,68 @@ def old_file(path: Path) -> dict:
     return data
 
 
+def fingerprint(data: dict) -> str:
+    """Of everything that changes how the dance looks; not of the credit or the approval."""
+    looks = {k: v for k, v in data.items() if k not in ("source", "approved", "tracking", "confirmed", "video", "tracker")}
+    return hashlib.sha256(json.dumps(looks, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def save(path: Path, data: dict) -> None:
+    """Write the file. When the dance looks the same (a credit, an approval) it keeps its time, so a finished
+    video does not count as out of date."""
+    same = None
+    if path.is_file():
+        try:
+            if fingerprint(json.loads(path.read_text(encoding="utf-8"))) == fingerprint(data):
+                same = path.stat()
+        except (ValueError, AttributeError):
+            pass
+    write_file(path, data)
+    if same:
+        os.utime(path, ns=(same.st_atime_ns, same.st_mtime_ns))
+
+
 def write_file(path: Path, data: dict) -> None:
     head = json.dumps({k: v for k, v in data.items() if k != "samples"}, indent=1, ensure_ascii=False)
     rows = ",\n".join("  " + json.dumps(s, separators=(",", ":")) for s in data["samples"])
     path.write_text(f'{head[:-2]},\n "samples": [\n{rows}\n ]\n}}\n', encoding="utf-8", newline="\n")
 
 
+ELSE = "DWPose on Modal may do better (--pose dwpose); it asks before the clip leaves this computer"
+
+
 def extract(project: Project, ref: str, name: str = "", video: str = "", person: int = 0, bpm: float = 0, start: float | None = None,
-            counts: int = 0, beats: int = 32, post_bpm: float = 0, mirror: bool = False, rigs: str = "", bold: float = 0,
-            credit: dict | None = None, tracker: Tracker = run_tracker):
-    """Reference video to dance.json and ref/sheet.png. Stops with a question when several people dance or no tempo is known."""
-    from kpstudio import rigs as rigging, shorts      # both import make, which imports this module through post
+            counts: int = 0, beats: int = 0, post_bpm: float = 0, mirror: bool | None = None, rigs: str = "", bold: float = 0,
+            credit: dict | None = None, pose: str = "", send: bool = False, remote: Callable = run_dwpose, tracker: Tracker = run_tracker):
+    """Reference video to dance.json, ref/sheet.png and ref/preview.mp4. Stops with a question when several people dance
+    or no tempo is known. What is left out is taken from the dance.json of an earlier run.
+    pose="dwpose" tracks on Modal instead. It sends the clip only with send=True, the owner's yes for this clip."""
+    from kpstudio import dance_check, rigs as rigging, shorts      # both import make, which imports this module through post
     from kpstudio.make import Report, rel
     if name and shorts.slugify(name) != name:
         raise DanceError("--name takes small letters, numbers and dashes")
-    if min(bpm, counts, post_bpm, person, bold) < 0 or beats < 1 or (start or 0) < 0:
+    if min(bpm, counts, post_bpm, person, bold) < 0 or beats < 0 or (start or 0) < 0:
         raise DanceError("numbers must be above 0")
+    if pose and pose not in POSE:
+        raise DanceError(f"--pose is {' or '.join(POSE)}")
     short, report, cfg = shorts.resolve(project, ref), Report(), settings(project)
     end = f"-{name}" if name else ""
     dest, folder = short.folder / f"dance{end}.json", short.folder / "ref"
     old = old_file(dest)
+    if not video and any(p.name == old.get("video") for p in videos(folder)):
+        video = old["video"]
     clip = find_video(folder, video)
-    names = [r for r in (rigs.replace(",", " ").split() or cfg["rigs"])]
+    names = rigs.replace(",", " ").split() or old.get("rigs") or cfg["rigs"]
+    sure = False
+    if old and old.get("video", clip.name) == clip.name:
+        pose = pose or (old.get("tracker", "") if person in (0, old["person"]) else "")
+        person = person or old["person"]
+        sure = old["confirmed"] and not (bpm or counts) and start is None
+        if not (bpm or counts):
+            counts, bpm = (old["beats"], 0) if old["loop"] else (0, old["ref_bpm"])
+            beats = beats or old["beats"]
+        start = old["ref_start_s"] if start is None and sure else start
+    beats, mirror = beats or 32, old.get("mirror", False) if mirror is None else mirror
     known = {r: rigging.load(project.root, r) for r in names}      # a wrong name fails before the slow part
     movie = steady(clip, folder)
 
@@ -332,17 +486,27 @@ def extract(project: Project, ref: str, name: str = "", video: str = "", person:
     points = folder / f"track-{person}.json"
     data = cached(points, [*stamp, person, boxes[person - 1]], lambda: tracker(
         project, "track", str(movie), str(points), str(found["frame"]), ",".join(map(str, boxes[person - 1]))))
+    if pose == "dwpose":
+        far, key = track_file(folder, {"person": person, "tracker": pose}), [*stamp, person, boxes[person - 1], pose]
+        better = kept(far, key)
+        if not better and not send:                                        # also when the kept tracking is gone: never sent twice on one yes
+            return report.fail(f"nothing was sent. DWPose would send {clip.name} to Modal: the picture of all {len(data['points']) / data['fps']:.0f} s, "
+                               "no sound; Modal may keep it for up to 7 days. With the owner's yes for this clip, run again with --pose dwpose --send; "
+                               "--pose local stays on this computer")
+        near = data
+        data = better or cached(far, key, lambda: dwpose(movie, near, found["frame"], boxes[person - 1], far, remote))
     if data["lost_s"] is not None and len(boxes) > 1:
-        return report.fail(f"person {person} is lost at {data['lost_s']} s, maybe behind somebody else: cut the clip there, or choose another person")
+        return report.fail(f"person {person} is lost at {data['lost_s']} s, maybe behind somebody else: cut the clip there, or choose another person"
+                           + ("" if pose == "dwpose" else f". {ELSE}"))
 
     # when: tempo and beat 1
     loop = counts > 0
     arr, good = filled(data, loop)
     fps, length = data["fps"], len(arr) / data["fps"]
     ok, text = quality(arr, good, fps)
-    report.add(f"{clip.name}, person {person} of {len(boxes)}: {text}")
+    report.add(f"{clip.name}, person {person} of {len(boxes)}{', DWPose' if pose == 'dwpose' else ''}: {text}")
     if not ok:
-        report.add("WARN tracking looks weak: check the sheet. DWPose on Modal is a fallback, only after the owner says yes")
+        report.add("WARN tracking looks weak: check the sheet" + ("" if pose == "dwpose" else f". {ELSE}"))
     given = bool((bpm or counts) and start is not None)
     if loop:
         bpm, beats = counts * 60 / length, counts
@@ -372,18 +536,22 @@ def extract(project: Project, ref: str, name: str = "", video: str = "", person:
             report.add(f"WARN that is {post_bpm / bpm - 1:+.0%} against the reference; the dance will look {'rushed' if post_bpm > bpm else 'slow'}")
 
     # the file
-    source = {**dict.fromkeys(CREDIT, ""), **old.get("source", {}), **{k: v for k, v in (credit or {}).items() if v}}
-    result = {"format": FORMAT, "beats": beats, "per_beat": PER_BEAT, "loop": loop, "confirmed": given, "ref_bpm": round(bpm, 3),
+    source = {**dict.fromkeys(CREDIT, ""), **old.get("source", {}), **(credit or {})}
+    result = {"format": FORMAT, "beats": beats, "per_beat": PER_BEAT, "loop": loop, "confirmed": given, "video": clip.name, "rigs": names, "tracker": pose or "local", "tracking": {"ok": bool(ok), "text": text},
+              "ref_bpm": round(bpm, 3),
               "ref_start_s": round(start, 3), "post_bpm": post_bpm or None, "person": person, "mirror": mirror,
-              "bold": bold or old.get("bold"), "source": source, "overrides": old.get("overrides", []),
+              "bold": bold or old.get("bold"), "source": source, "overrides": old.get("overrides", []), "approved": old.get("approved", ""),
               "samples": sample(movement(arr, fps, mirror, loop), fps, start, bpm, beats, loop)}
-    write_file(dest, result)
+    save(dest, result)
     rigging.forget()
     for rig in known.values():
         report.add(rigging.describe(rig, result))
     picture = folder / f"sheet{end}.png"
     rigging.sheet(project, short.folder, movie, arr[:, :, :2], fps, result, list(known.values()), picture)
-    report.add(f"wrote {rel(project, dest)}; check {rel(project, picture)}")
+    movie = dance_check.preview(project, short.folder, name)
+    report.add(f"wrote {rel(project, dest)}; watch {rel(project, movie)} and check {rel(project, picture)}")
+    if not dance_check.approved(result):
+        report.add("not approved yet: the To check tab, or --approve")
     if not (source["dancer"] or source["handle"]):
         report.add("WARN no credit yet: add --dancer or --handle, and --link")
     return report

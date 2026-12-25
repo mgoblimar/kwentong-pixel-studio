@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import shutil
 import subprocess
 
@@ -9,7 +10,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from kpstudio import dance, make, post, rigs, workflow
+from kpstudio import dance, dance_check, make, post, rigs, workflow
 from kpstudio.render import make_context
 from kpstudio.schema import load_scene
 
@@ -191,3 +192,200 @@ def test_make_commits_the_dance_and_warns_without_a_credit(project, short):
     tracked = git("ls-files")
     assert "shorts/demo/01-test/dance.json" in tracked and "ref/" not in tracked
     assert short / "dance.json" in workflow.sources(short)
+
+
+def test_preview_approval_and_what_a_later_run_keeps(project, short):
+    run = lambda **more: dance.extract(project, "01-test", tracker=fake_tracker(2), **more)
+    path = short / "dance.json"
+    first = run(person=2, counts=8, start=0.1, post_bpm=120, rigs="box", mirror=True)
+    assert first.ok and "not approved yet" in first.text() and dance_check.unapproved(short) == ["dance.json"]
+    movie = short / "ref/preview.mp4"
+    info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,duration", "-of", "json", str(movie)],
+                                     capture_output=True, check=True).stdout)["streams"]
+    assert {s["codec_type"] for s in info} == {"video", "audio"} and (info[0]["width"], info[0]["height"]) == (640 + 288, 480)
+    assert abs(float(info[0]["duration"]) - 8) < 0.1                    # 8 beats at 120, twice because it loops
+    assert not list((short / "ref").glob("*.part*"))
+
+    assert dance_check.approve(project, "01-test").ok and dance_check.unapproved(short) == []
+    os.utime(path, (1000, 1000))
+    credited = run(credit={"handle": "@someone"})                       # nothing else given: the same dance, still approved
+    data = json.loads(path.read_text())
+    assert credited.ok and data["source"]["handle"] == "@someone" and (data["person"], data["mirror"], data["confirmed"]) == (2, True, True)
+    assert dance_check.approved(data) and path.stat().st_mtime == 1000
+
+    data["overrides"] = [{"beats": [2, 2], "set": {"tilt": 9}}]          # a change by hand needs a new look and a new approval
+    dance.write_file(path, data)
+    assert dance_check.unapproved(short) == ["dance.json"]
+    refused = dance_check.approve(project, "01-test")
+    assert not refused.ok and "make the preview again" in refused.text()
+    assert dance_check.make_preview(project, "01-test").ok
+    assert not dance_check.approve(project, "01-test", seen="older").ok
+    assert dance_check.approve(project, "01-test").ok and dance_check.reopen(project, "01-test").ok
+    assert dance_check.unapproved(short) == ["dance.json"]
+
+
+def test_clicks_land_on_the_beats():
+    clicks = dance_check.click_track(4, 170, 2)
+    loud = np.flatnonzero(np.abs(clicks) > 0.05)
+    starts = loud[np.r_[True, np.diff(loud) > 2000]] / dance_check.RATE
+    assert np.allclose(starts, np.arange(4) * 60 / 170, atol=0.002)
+
+
+def test_to_check_tab_walks_from_video_to_approval(project, short, monkeypatch):
+    from test_gallery import client_for
+    monkeypatch.setattr(dance.extract, "__defaults__", (*dance.extract.__defaults__[:-1], fake_tracker(2)))
+    with (project.root / "kpstudio.toml").open("a") as toml:
+        toml.write('[dance]\nrigs = ["box"]\n')
+    client, act = client_for(project), "/action/demo/01-test/"
+    post = lambda what, **form: client.post(act + what, data=form).json()
+    page = lambda: client.get("/review").text
+    assert "Read the video" in page()
+    assert not post("dance")["ok"] and "2 people found. Which one" in page()
+    assert "tempo is needed" in post("dance", person="1", rigs="box")["text"] and "Make the dance" in page()
+    assert not post("dance", person="1", counts="x")["ok"] and not post("dance", person="1", bpm="nan")["ok"]
+    form = {"person": "1", "counts": "8", "start": "0.1", "rigs": "box", "handle": "<b>@x</b>"}
+    assert post("dance", **form)["ok"]
+    text = page()
+    assert "Approve dance" in text and "preview.mp4?v=" in text and "&lt;b&gt;@x" in text and "No posting tempo yet" in text
+    assert post("dance", **{**form, "handle": ""})["ok"] and "not credited yet" in page()          # a cleared credit is gone
+    assert client.get("/dance/media/demo/01-test/preview.mp4").status_code == 200
+    for hidden in ("reference.mp4", "track-1.json", "..%2Fscene.json"):
+        assert client.get(f"/dance/media/demo/01-test/{hidden}").status_code == 404
+    assert post("dance-approve")["ok"] and "Approve dance" not in page() and "Approved dances (1)" in page()
+    assert post("dance-reopen")["ok"] and "Approve dance" in page()
+    (short / "dance.json").write_text("{broken")
+    assert "cannot be read" in page()
+
+
+def test_notes_name_what_looks_wrong(project, short):
+    dance.extract(project, "01-test", person=1, bpm=120, beats=5, start=0.1, post_bpm=170, rigs="box", tracker=fake_tracker())
+    path = short / "dance.json"
+    data = json.loads(path.read_text())
+    data["samples"][-1]["right"]["hand"] = [-0.9, -0.9]
+    data["samples"][9]["left"]["foot"] = [-0.9, 0]
+    dance.write_file(path, data)
+    text = "\n".join(dance_check.notes(project, path, data))
+    for part in ("+42%", "jumps when the dance starts over", "foot slides along the floor on beats 2", "not credited"):
+        assert part in text, text
+
+
+def add_rig(project, name: str, **data) -> dict:
+    (project.root / "assets/rigs" / f"{name}.json").write_text(json.dumps(data))
+    return rigs.load(project.root, name)
+
+
+def test_sprite_bounces_on_the_beat_while_its_floor_stands_still(project, short):
+    rig = add_rig(project, "cat", type="sprite", image="assets/box.png", foot=5, give=[6, 14], bounce=4)
+    level = {"samples": [flat()] * 9, "per_beat": 8, "beats": 1}             # a dancer who keeps level
+    poses, _ = rigs.arrange(level, rig)
+    assert round(poses[0]["down"]) == 4 and round(poses[4]["down"]) == 0
+    ctx = rigs.lone_context(project, short)
+    box = ctx.img("assets/box.png").getbbox()
+    on, off = (rigs.picture(ctx, rig, poses[i]).getbbox() for i in (0, 4))
+    assert on[3] == off[3] == rig["at"][1] + 1 and on[1] == off[1] + 4 and off[3] - off[1] == box[3] - box[1]
+    with pytest.raises(dance.DanceError, match="missing foot, give"):
+        add_rig(project, "bad", type="sprite", image="assets/box.png")
+
+
+def test_skirt_reaches_the_floor_and_follows_a_kick(project, short):
+    rig = add_rig(project, "gown", **{**RIG, "skirt": True, "legs": False, "body": {"image": "assets/box.png", "pivot": [5, 4]}})
+    ctx = rigs.lone_context(project, short)
+    look = lambda s: rigs.skirted(ctx.img("assets/box.png"), rig, arranged([s], skirt=True)[0][0], 0).getbbox()
+    rest, kick = look(flat()), look(flat(right={"foot": [0.8, 0.4]}))
+    assert rest[3] == kick[3] == rig["at"][1] and kick[2] > rest[2] + 2
+
+
+def test_a_rig_like_another_follows_its_changes(project, short):
+    add_rig(project, "twin", like="box", colors={"skin": [1, 2, 3, 255]})
+    twin = rigs.load(project.root, "twin")
+    assert twin["leg"] == RIG["leg"] and twin["colors"]["skin"] == [1, 2, 3, 255] and twin["colors"]["leg"] == RIG["colors"]["leg"]
+    before = rigs.stamps(project.root, "twin")
+    os.utime(project.root / "assets/rigs/box.json", (1000, 1000))
+    assert rigs.stamps(project.root, "twin") != before
+    for bad in ("nobody", "twin"):
+        with pytest.raises(dance.DanceError, match="like names a rig"):
+            add_rig(project, "third", like=bad)
+
+
+def fake_dwpose(sent: list):
+    """What Modal would give back: the made-up dancer in a picture of the size that was sent, without depth."""
+    def remote(clip: bytes, first: int, box: list):
+        sent.append((clip, box))
+        return {"fps": FPS, "size": SIZE, "lost_s": None, "points": [[[x, y, 0, v] for x, y, _, v in body(i / FPS)] for i in range(FPS * SECONDS)]}
+    return remote
+
+
+def test_dwpose_sends_only_after_a_yes_and_once(project, short):
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"color=gray:s={SIZE[0]}x{SIZE[1]}:r={FPS}:d={SECONDS}", "-f", "lavfi",
+                    "-i", f"sine=440:d={SECONDS}", "-metadata", "title=secret", str(short / "ref/reference.mp4")], check=True)
+    sent = []
+    run = lambda **more: dance.extract(project, "01-test", rigs="box", tracker=fake_tracker(), remote=fake_dwpose(sent), **more)
+    assert run(counts=8, start=0).ok
+    before = (short / "dance.json").read_text()
+    blind = lambda clip, first, box: {"fps": FPS, "size": SIZE, "lost_s": 0, "points": [None] * (FPS * SECONDS)}
+    with pytest.raises(dance.DanceError, match="only 0%"):
+        dance.extract(project, "01-test", tracker=fake_tracker(), remote=blind, pose="dwpose", send=True)
+    assert (short / "dance.json").read_text() == before and not list((short / "ref").glob("*dwpose*"))     # nothing kept
+    asked = run(pose="dwpose")
+    assert not asked.ok and "nothing was sent" in asked.text() and "7 days" in asked.text() and not sent
+    done = run(pose="dwpose", send=True)
+    data = json.loads((short / "dance.json").read_text())
+    assert done.ok and "DWPose: found" in done.text() and data["tracker"] == "dwpose" and data["confirmed"] and len(sent) == 1
+    (short / "ref/sent.mkv").write_bytes(sent[0][0])
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:format_tags", "-of", "json", str(short / "ref/sent.mkv")],
+                           capture_output=True, text=True).stdout
+    (short / "ref/sent.mkv").unlink()
+    assert "audio" not in probe and "secret" not in probe
+    points = json.loads(dance.track_file(short / "ref", data).read_text())["points"]
+    assert points[3][15][2] == -5 and points[3][0][2] == 0               # depth of the hands is the local one
+
+    assert run(post_bpm=130).ok and run(pose="local").ok and run(pose="dwpose").ok and len(sent) == 1     # kept, nothing sent again
+    dance.track_file(short / "ref", data).unlink()
+    gone = run()
+    assert not gone.ok and "nothing was sent" in gone.text() and len(sent) == 1
+
+
+def test_dwpose_keeps_to_one_dancer():
+    modal = pytest.importorskip("modal")
+    from kpstudio import dance_modal
+    assert modal and dance_modal.overlap([0, 0, 10, 10], [5, 0, 15, 10]) == pytest.approx(1 / 3)
+    at = lambda x: np.array([[x, 10 + 10 * i] for i in range(17)], float)
+    boxes, seen = [[80, 0, 120, 180], [280, 0, 320, 180]], []
+
+    def pose(frame, box):
+        seen.append(box)
+        return at(frame), np.full(17, 0.9)
+    him = dance_modal.Follower(lambda frame: boxes, pose, [270, 0, 330, 190])
+    first = him.step(300)
+    assert first[11][:2] == [300, 60] and first[16][3] == 0.9 and first[1][3] == 0 and seen[0] == boxes[1]
+    assert him.step(100) is None and him.step(302)[0][0] == 302          # a jump to the other one does not count
+
+    unsure = np.full(17, 0.9)
+    unsure[15:] = 0.1                                                      # the feet: the box may not close above them at once
+    alone = dance_modal.Follower(lambda frame: [], lambda frame, box: (at(frame), unsure), [270, 0, 330, 190])
+    alone.step(300)
+    assert alone.step(310) and alone.box[3] > 180 and alone.box[0] > 270
+
+
+def test_web_upload_checks_the_video(project, short):
+    from test_gallery import client_for
+    client, clip = client_for(project), (short / "ref/reference.mp4").read_bytes()
+    (short / "ref/reference.mp4").unlink()
+
+    def send(name, content, **headers):
+        return client.post("/dance/upload", data={"short": "demo/01-test"}, files={"video": (name, content)}, headers=headers).json()
+    assert "Add a dance video" in client.get("/review").text and "Read the video" not in client.get("/review").text
+    assert "choose a video (" in send("notes.txt", b"x")["text"] and "cannot be read" in send("bad.mp4", b"not a video")["text"]
+    listing = b"#EXTM3U\n#EXTINF:1,\nhttp://127.0.0.1:9/x.ts\n"
+    assert "cannot be read" in send("list.mp4", listing)["text"] and not list((short / "ref").iterdir())
+    good = send("..\\..\\My Dance (1).MP4", clip)
+    assert good["ok"] and [p.name for p in (short / "ref").iterdir()] == ["my-dance-1.mp4"], good
+    assert "already there" in send("My Dance (1).mp4", clip)["text"] and "Read the video" in client.get("/review").text
+    assert send("preview.mp4", clip)["ok"] and (short / "ref/video-preview.mp4").is_file()
+    with (project.root / "kpstudio.toml").open("a") as toml:
+        toml.write("[dance]\nupload_mb = 0.001\nupload_s = 1\n")
+    assert "over 0.001 MB" in send("big.mp4", clip)["text"] and not (short / "ref/big.mp4").exists()
+    assert client.post("/dance/upload", data={"short": "demo/01-test"}).json()["text"] == "error: choose a video first"
+
+    subprocess.run(["git", "init", "-q", str(project.root)], check=True)
+    assert "does not ignore" in send("other.mp4", clip)["text"]

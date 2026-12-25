@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import os
 import re
 import threading
@@ -29,7 +30,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, assets, drafts, gallery, hook, make, review, series, shorts, workflow
+from kpstudio import art, assets, dance, dance_check, drafts, gallery, hook, make, review, series, shorts, workflow
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
@@ -65,6 +66,25 @@ def new_art(project: Project, form: dict) -> make.Report:
                        strength=number(form, "strength", 0), lock_scene=form.get("lock_scene") == "on")
 
 
+def real(form: dict, key: str) -> float | None:
+    value = form.get(key, "").strip().replace(",", ".")
+    try:
+        found = float(value) if value else None
+    except ValueError:
+        raise ArtError(f"{key} must be a number") from None
+    if found is not None and not math.isfinite(found):
+        raise ArtError(f"{key} must be a number")
+    return found
+
+
+def set_dance(project: Project, ref: str, form: dict) -> make.Report:
+    return dance.extract(project, ref, form.get("name", ""), form.get("video", ""), number(form, "person", 0), real(form, "bpm") or 0,
+                         real(form, "start"), number(form, "counts", 0), number(form, "beats", 0), real(form, "post_bpm") or 0,
+                         form.get("mirror") == "on", form.get("rigs", ""), real(form, "bold") or 0,
+                         {k: form.get(k, "").strip() for k in dance.CREDIT},
+                         pose=form.get("pose", ""), send=form.get("send") == "on")
+
+
 ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
     "new": lambda p, ref, form: shorts.new_short(p, ref),
     "validate": lambda p, ref, form: make.check(p, ref)[1],
@@ -75,6 +95,10 @@ ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
     "post": lambda p, ref, form: make.write_post(p, ref),
     "golden": lambda p, ref, form: make.save_golden(p, ref),
     "status": set_status,
+    "dance": set_dance,
+    "dance-preview": lambda p, ref, form: dance_check.make_preview(p, ref, form.get("name", "")),
+    "dance-approve": lambda p, ref, form: dance_check.approve(p, ref, form.get("name", ""), form.get("seen", "")),
+    "dance-reopen": lambda p, ref, form: dance_check.reopen(p, ref, form.get("name", "")),
 }
 
 
@@ -183,7 +207,8 @@ def create_app(root: Path) -> FastAPI:
 
     @app.get("/review")
     def review_page(request: Request):
-        return pages.TemplateResponse(request, "review.html", {"r": review.waiting(project())})
+        p = project()
+        return pages.TemplateResponse(request, "review.html", {"r": review.waiting(p), "limits": dance.settings(p)})
 
     @app.get("/short/{series}/{slug}")
     def short_page(request: Request, series: str, slug: str):
@@ -215,6 +240,13 @@ def create_app(root: Path) -> FastAPI:
         media_type = "text/plain; charset=utf-8" if kind == "post" else None
         return FileResponse(d.files[kind], media_type=media_type, headers={"Cache-Control": "no-cache"})
 
+    @app.get("/dance/media/{series}/{slug}/{file}")
+    def dance_media(series: str, slug: str, file: str):
+        path = dance_check.media_file(short_or_404(series, slug).short.folder, file)
+        if path is None:
+            raise HTTPException(404, "no such file")
+        return FileResponse(path, headers={"Cache-Control": "no-cache"})
+
     async def run_action(request: Request, label: str, fn: Callable[[Project, dict], make.Report]):
         form = {k: str(v) for k, v in (await request.form()).items()}
         if not busy.acquire(blocking=False):
@@ -235,6 +267,17 @@ def create_app(root: Path) -> FastAPI:
             return result
 
         return await run_in_threadpool(work)
+
+    @app.post("/dance/upload")
+    async def dance_upload(request: Request):
+        """A reference video for a short. The size is checked before the body is read."""
+        size, most = request.headers.get("content-length", ""), dance.settings(project())["upload_mb"]
+        if not size.isdigit() or int(size) > (most + 1) * 1_000_000:
+            return JSONResponse({"ok": False, "text": f"error: the video is over {most} MB; cut it to the dance"}, status_code=413)
+        video = (await request.form()).get("video")
+        if not getattr(video, "filename", ""):
+            return {"ok": False, "text": "error: choose a video first"}
+        return await run_action(request, "add video", lambda p, form: dance.upload(p, form.get("short", ""), video.filename, video.file))
 
     @app.get("/status")
     def status():

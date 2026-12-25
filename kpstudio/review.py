@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote
 
-from kpstudio import art, gallery, hook, shorts, vault, workflow
+from kpstudio import art, dance_check, gallery, hook, shorts, vault, workflow
 from kpstudio.make import rel
 
 OPEN_ITEM = re.compile(r"^\s*[-*] \[ \]\s+(.+?)\s*$")
@@ -48,6 +48,9 @@ class Review:
     art: list[Waiting] = field(default_factory=list)
     previews: list[Waiting] = field(default_factory=list)
     checklists: list[Waiting] = field(default_factory=list)
+    dances: list[dance_check.Item] = field(default_factory=list)
+    takers: list[shorts.Short] = field(default_factory=list)    # shorts a dance video can be added to
+    danced: list[dance_check.Item] = field(default_factory=list)    # approved ones, to reopen
 
 
 def table(lines: list[str]) -> list[list[str]]:
@@ -96,6 +99,10 @@ def waiting(project) -> Review:
     for s in active:
         d = shorts.details_of(project, s, strict=False)
         flow = workflow.flow(d)
+        if dance_check.takes_video(s):
+            out.takers.append(s)
+        for item in dance_check.items(project, s):
+            (out.danced if item.approved else out.dances).append(item)
         video = d.files.get("mp4")
         level = workflow.hook_level(d)
         text = vault.read(s.note)

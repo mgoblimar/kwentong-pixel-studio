@@ -4,7 +4,7 @@
 {% macro links(w) %}<a href="/short/{{ w.short.series }}/{{ w.short.slug }}">Open short</a> · <a href="{{ w.note_url }}" title="{{ w.note }}">Open note in Obsidian</a>{% endmacro %}
 {% macro title(w) %}<h3>{{ w.short.title }} <span class="small muted">{{ w.short.series }}, {{ w.short.status }}</span></h3>{% endmacro %}
 {% block main %}
-{% set sections = (("previews", "Previews to watch", r.previews), ("scripts", "Scripts to approve", r.scripts), ("hooks", "Hook warnings", r.hooks),
+{% set sections = (("previews", "Previews to watch", r.previews), ("dances", "Dances to check", r.dances), ("scripts", "Scripts to approve", r.scripts), ("hooks", "Hook warnings", r.hooks),
                    ("batches", "Art batches not run yet", r.batches), ("drafts", "Art to pick from", r.art), ("checklists", "Open checklist items", r.checklists)) %}
 <div class="bar">
   <h1>To check</h1>
@@ -25,6 +25,97 @@
     <p class="actions"><a class="button primary" href="/short/{{ w.short.series }}/{{ w.short.slug }}">Watch the video</a> {{ links(w) }}</p>
   </article>
   {% endfor %}
+</section>
+{% endif %}
+
+{% if r.takers %}
+<details class="panel add-video" id="add-video"><summary>Add a dance video</summary>
+  <div data-action-base="/dance" data-fields>
+    <div class="fields">
+      <label class="field grow">Short<select name="short">{% for s in r.takers %}<option value="{{ s.ref }}">{{ s.title }} ({{ s.series }})</option>{% endfor %}</select></label>
+      <label class="field grow">Video<input type="file" name="video" accept="video/*,.gif,.mkv"></label>
+    </div>
+    <p class="small muted">Up to {{ limits.upload_mb }} MB and {{ limits.upload_s }} seconds. It is saved in the short's ref/ folder and is never committed or posted.</p>
+    <p class="actions gap"><button class="primary" data-action="upload" data-keep-on-fail data-label="Add video">Add video</button></p>
+  </div>
+</details>
+{% endif %}
+
+{% if r.dances or r.danced %}
+<section class="check-list" aria-labelledby="dances"><h2 id="dances">Dances to check</h2>
+  {% for i in r.dances %}
+  {% set d, key = i.data, i.short.slug ~ "-" ~ i.name %}
+  <article class="panel" data-action-base="/action/{{ i.short.series }}/{{ i.short.slug }}">
+    <h3>{{ i.short.title }} <span class="small muted">{{ i.file if d or i.problem else i.videos|join(", ") }}</span></h3>
+    {% if i.problem %}<p class="gap failed">{{ i.problem }}</p>
+    {% else %}
+    {% if d %}
+      {% if i.media.preview %}
+      <video class="dance-video" controls loop playsinline preload="metadata" src="{{ i.media.preview }}" aria-label="The reference beside the characters, with a click on every beat"></video>{% endif %}
+      {% if not i.preview_ok %}<p class="gap failed">The dance changed after this preview, or it has none. Make it again before approving.</p>{% endif %}
+      {% if i.notes %}<ul class="small gap">{% for n in i.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+    {% elif not i.people %}<p class="gap">This video has not been read yet.</p>
+    {% elif i.people > 1 and not i.person %}<p class="gap">{{ i.people }} people found. Which one should be copied?</p>
+    {% else %}<p class="gap">Say how fast it is: count the beats in one round if the clip loops, or give the BPM.</p>{% endif %}
+    {% if i.media.people and i.people > 1 and not d %}<img class="dance-people gap" src="{{ i.media.people }}" alt="The people in the video, numbered from left to right">{% endif %}
+    <div data-fields>
+      <input type="hidden" name="name" value="{{ i.name }}">
+      {% if d %}
+      <div class="actions gap">
+        {% if i.preview_ok %}<button class="primary" data-action="dance-approve" data-send="seen={{ i.print }}" data-label="Approve dance">Approve dance</button>
+        {% else %}<button class="primary" data-action="dance-preview" data-label="Preview">Make the preview again</button>{% endif %}
+        <span class="small muted">Beat 1 at {{ d.ref_start_s }} s:</span>
+        {% for label, at in i.nudges %}<button data-key="{{ key }}-{{ loop.index }}" data-action="dance" data-send="start={{ at }}" data-label="Move beat 1">{{ label }}</button>{% endfor %}
+      </div>
+      {% endif %}
+      <div class="fields">
+        {% if i.videos|length > 1 %}<label class="field">Video<select name="video">{% for v in i.videos %}<option{{ " selected" if v == d.video }}>{{ v }}</option>{% endfor %}</select></label>{% endif %}
+        {% if i.people > 1 and (d or i.person) %}<label class="field">Dancer<select name="person">{% for n in range(1, i.people + 1) %}<option value="{{ n }}"{{ " selected" if n == i.person }}>Person {{ n }}</option>{% endfor %}</select></label>{% endif %}
+        {% if d or i.people == 1 or i.person %}
+        <label class="field">Beats in one round (loop)<input type="number" name="counts" min="1" inputmode="numeric" value="{{ d.beats if d.loop }}"></label>
+        <label class="field">or video BPM<input type="number" name="bpm" min="1" step="any" inputmode="decimal" value="{{ d.ref_bpm if d and not d.loop }}"></label>
+        <label class="field">Beat 1, seconds<input type="number" name="start" min="0" step="any" inputmode="decimal" value="{{ d.ref_start_s }}"></label>
+        <label class="field">Posting BPM<input type="number" name="post_bpm" min="1" step="any" inputmode="decimal" value="{{ d.post_bpm or '' }}"></label>
+        <label class="field">Size of moves<input type="number" name="bold" min="0.5" max="3" step="0.1" inputmode="decimal" placeholder="1.6" value="{{ d.bold or '' }}"></label>
+        <label class="field">Characters<input name="rigs" placeholder="tikbalang, kuya" value="{{ d.rigs|join(', ') if d.rigs }}"></label>
+        <label class="check"><input type="checkbox" name="mirror"{{ " checked" if d.mirror }}> Mirror</label>
+        {% endif %}
+      </div>
+      {% if i.rigs and (d or i.people == 1 or i.person) %}<details id="rigs-{{ key }}"><summary>Characters that can dance ({{ i.rigs|length }})</summary>
+        <p class="small gap">{{ i.rigs|join(", ") }}</p></details>{% endif %}
+      {% if d %}
+      <details id="credit-{{ key }}"><summary>Credit</summary>
+        <div class="fields">
+          {% for k, text in (("dancer", "Dancer"), ("handle", "@name"), ("link", "Original post"), ("choreographer", "Choreographer"), ("uploader", "Posted by, if someone else")) %}
+          <label class="field">{{ text }}<input name="{{ k }}" value="{{ d.source[k] }}"></label>{% endfor %}
+          <label class="field">Asked the dancer<select name="asked">{% for v, text in (("", "Not said"), ("yes", "Yes"), ("no", "No")) %}<option value="{{ v }}"{{ " selected" if v == d.source.asked }}>{{ text }}</option>{% endfor %}</select></label>
+        </div>
+      </details>
+      {% endif %}
+      {% if i.weak and d.tracker != "dwpose" %}
+      <p class="gap">The dancer was hard to follow. DWPose on Modal may do better, but the video has to leave this computer for it.
+        <button data-action="dance" data-send="pose=dwpose&amp;send=on" data-label="Track with DWPose"
+          data-confirm="Send this video to Modal? The picture of all {{ i.seconds|round|int }} seconds goes there, without the sound. Modal may keep it for up to 7 days. It uses a little Modal credit.">Track with DWPose on Modal</button></p>
+      {% elif d.tracker == "dwpose" %}
+      <p class="gap small muted">Tracked with DWPose on Modal. <button data-action="dance" data-send="pose=local" data-label="Track on this computer">Use this computer's tracking</button></p>
+      {% endif %}
+      <p class="actions">
+        {% if d %}<button data-action="dance" data-keep-on-fail data-label="Update dance">Save and update the preview</button>
+        {% elif i.people > 1 and not i.person %}{% for n in range(1, i.people + 1) %}<button class="primary" data-action="dance" data-send="person={{ n }}" data-label="Follow person {{ n }}">Person {{ n }}</button>{% endfor %}
+        {% elif i.people %}<button class="primary" data-action="dance" data-keep-on-fail data-label="Make dance">Make the dance</button>
+        {% else %}<button class="primary" data-action="dance" data-label="Read video">Read the video</button>{% endif %}
+        {% if i.media.sheet and d %}<a href="{{ i.media.sheet }}" target="_blank" rel="noopener">Beat by beat sheet</a>{% endif %}
+        <a href="/short/{{ i.short.series }}/{{ i.short.slug }}">Open short</a></p>
+    </div>
+    {% endif %}
+  </article>
+  {% endfor %}
+  {% if r.danced %}
+  <details id="danced"><summary>Approved dances ({{ r.danced|length }})</summary>
+    {% for i in r.danced %}<p class="actions gap" data-action-base="/action/{{ i.short.series }}/{{ i.short.slug }}"><span>{{ i.short.title }}, {{ i.file }}</span>
+      <button data-action="dance-reopen" data-send="name={{ i.name }}" data-label="Reopen dance">Change it</button></p>{% endfor %}
+  </details>
+  {% endif %}
 </section>
 {% endif %}
 

@@ -8,7 +8,7 @@ from typing import Callable
 
 from mcp.server.mcpserver import Image, MCPServer
 
-from kpstudio import art, audio, dance, gallery, hook, make, series, shorts, sprites, teaser
+from kpstudio import art, audio, dance, dance_check, gallery, hook, make, series, shorts, sprites, teaser
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project
@@ -25,9 +25,9 @@ server = MCPServer(
 )
 
 
-def run(action: Callable[..., make.Report], *args) -> str:
+def run(action: Callable[..., make.Report], *args, **more) -> str:
     try:
-        return action(find_project(), *args).text()
+        return action(find_project(), *args, **more).text()
     except ERRORS as exc:
         return f"error: {exc}"
 
@@ -178,15 +178,22 @@ def copy_art(image: str, short: str, name: str = "") -> str:
 
 
 @server.tool(structured_output=False)
-def extract_dance(short: str, video: str = "", person: int = 0, counts: int = 0, bpm: float = 0, start: float | None = None, beats: int = 32,
-                  post_bpm: float = 0, mirror: bool = False, rig: str = "", bold: float = 0, name: str = "", dancer: str = "", handle: str = "",
-                  link: str = "", choreographer: str = "", uploader: str = "", asked: str = "") -> str:
-    """Copy a dancer's moves from the video in the short's ref/ into dance.json, with ref/sheet.png to check. Takes a minute or two.
+def extract_dance(short: str, video: str = "", person: int = 0, counts: int = 0, bpm: float = 0, start: float | None = None, beats: int = 0,
+                  post_bpm: float = 0, mirror: bool | None = None, rig: str = "", bold: float = 0, name: str = "", dancer: str = "", handle: str = "",
+                  link: str = "", choreographer: str = "", uploader: str = "", asked: str = "",
+                  preview_only: bool = False, pose: str = "", send_to_modal: bool = False) -> str:
+    """Copy a dancer's moves from the video in the short's ref/ into dance.json, with ref/preview.mp4 and ref/sheet.png to check. Takes a minute or two.
     It stops and asks when several people dance (person: number in ref/people.png) or no tempo is known (counts: beats in
     one round of a looping clip, else bpm). start: second of beat 1. post_bpm: tempo of the posted sound. rig: "tikbalang,kuya".
-    Credit fields only as the user gave them; never guess a dancer."""
+    Credit fields only as the user gave them; never guess a dancer. What is left out is kept from the last run.
+    preview_only=true makes the preview again after an edit of dance.json. The owner approves on the To check tab.
+    pose="dwpose" tracks a hard clip on Modal and first says what would leave the computer; send_to_modal=true only after the
+    owner said yes to sending this very clip. pose="local" goes back."""
+    if preview_only:
+        return run(dance_check.make_preview, short, name)
     credit = {"dancer": dancer, "handle": handle, "link": link, "choreographer": choreographer, "uploader": uploader, "asked": asked}
-    return run(dance.extract, short, name, video, person, bpm, start, counts, beats, post_bpm, mirror, rig, bold, credit)
+    return run(dance.extract, short, name, video, person, bpm, start, counts, beats, post_bpm, mirror, rig, bold,
+               {k: v for k, v in credit.items() if v}, pose=pose, send=send_to_modal)
 
 
 def main() -> None:
