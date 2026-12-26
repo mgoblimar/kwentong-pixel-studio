@@ -44,13 +44,19 @@ class Panel:
 
 
 def defaults(d: shorts.Details, note: dict[str, str], cfg: dict) -> youtube.Answers:
-    """The answers of the last upload, else [youtube] made_for_kids, else: not made for kids, no AI label, and silent only for a dance."""
+    """The answers of the last upload, else [youtube] made_for_kids, else: not made for kids, no AI label, and silent only when it needs a song."""
     return youtube.Answers(kids=str(note.get("made_for_kids") or cfg.get("made_for_kids", "")).lower() in ("true", "yes"),
                            ai=note.get("ai_content", "").lower() in ("true", "yes"), sound=first_sound(d, note.get("upload_sound", "")))
 
 
+def needs_song(d: shorts.Details) -> bool:
+    """A dance, or a short whose post.md says that the export is silent."""
+    text = d.files["post"].read_text(encoding="utf-8", errors="replace") if "post" in d.files else ""
+    return bool(dance.files(d.short.folder)) or "the export is silent" in post.parts(text).get("Audio", "")
+
+
 def first_sound(d: shorts.Details, last: str) -> str:
-    return last if last in youtube.SOUNDS else "silent" if dance.files(d.short.folder) else "studio"
+    return last if last in youtube.SOUNDS else "silent" if needs_song(d) else "studio"
 
 
 def facebook_answers(form: dict[str, str]) -> facebook.Answers:
@@ -128,7 +134,7 @@ def view(project: Project, d: shorts.Details, stages: dict[str, str] | None = No
                  edited=post.MARK in text, planned=" ".join(x for x in (day(note.get("planned_date", "")), note.get("planned_date") and note.get("planned_time")) if x), answers=given,
                  plan=youtube.plan(project, d, given, note.get("youtube_id", "")), youtube=youtube_card(project, note, stages.get("youtube"), failed.get("youtube", "")),
                  facebook_answers=facebook.Answers(ai=note.get("facebook_ai", "").lower() in ("true", "yes"), sound=first_sound(d, note.get("facebook_sound", "")),
-                                                   draft=bool(dance.files(d.short.folder))),       # a dance needs its song, so its card is not ticked either
+                                                   draft=needs_song(d)),       # its card is not ticked either
                  facebook_plan=facebook.plan(project, d, note.get("facebook_id", "")),
                  facebook=facebook_card(note, stages.get("facebook"), failed.get("facebook", "")))
 

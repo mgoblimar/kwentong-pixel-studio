@@ -81,7 +81,7 @@ header says which. The label beside the name says which studio this is: Laptop, 
   the note. Upload to selected sends the ticked cards in the background; the box before it says when the video goes public.
   Once uploaded: Send thumbnail again, I deleted it on YouTube (clears the note's upload fields), and Upload again for a second copy.
 - **Facebook card:** Facebook Reels. The title is the first line of the text. A song cannot be added to an uploaded draft, so
-  a dance starts with Facebook unticked and Keep as draft ticked. Its own sound and AI label. Scheduled when the planned date is 30 minutes to 29 days ahead, else a
+  a dance or a silent export starts with Facebook unticked and Keep as draft ticked. Its own sound and AI label. Scheduled when the planned date is 30 minutes to 29 days ahead, else a
   Draft to publish in Meta Business Suite. Refuses a video that is not 3 to 90 seconds and 9:16, and more than 30 Reels in 24 hours
   (counted per computer). It sends a copy with 48 kHz stereo sound; Silent has a silent track.
 - **Status:** Not sent, Uploading, Processing, Sent, Draft, Scheduled, or Failed with the reason. The app cannot see whether YouTube is

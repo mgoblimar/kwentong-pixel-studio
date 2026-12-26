@@ -101,7 +101,7 @@
         <p class="small muted">Not ready: {{ panel.facebook_plan.problem }}</p>
       {% elif fb_live %}
         <p class="small">{{ facebook.text|replace("Connected to", "Goes to") }} <span id="fb-goes">{{ fb_goes }}</span>{{ unapproved }}</p>
-        {% if panel.facebook_answers.draft %}<p class="small muted">A dance is not ticked at first: Facebook cannot add a song to an uploaded draft. Post it by hand with its song, or tick it to send it as it is.</p>{% endif %}
+        {% if panel.facebook_answers.draft %}<p class="small muted">Not ticked at first, because this short needs a song and Facebook cannot add one to an uploaded draft. Post it by hand with its song, or tick it to send it as it is.</p>{% endif %}
         {{ fb_asks() }}
       {% endif %}
     </article>

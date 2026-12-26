@@ -191,6 +191,11 @@ def test_a_dance_starts_unticked_and_as_a_draft(ready, meta, google):
     page = client.get(f"/short/{REF}").text
     assert f"{box} checked>" in page and 'name="facebook">' in page and 'name="youtube" checked>' in page
     dance.unlink()
+    path = shorts.details(ready, REF).files["post"]
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text + "\n**Audio:** the export is silent, timed to 112 BPM.\n", encoding="utf-8")
+    assert 'name="facebook">' in client.get(f"/short/{REF}").text                 # silent, without a dance file
+    path.write_text(text, encoding="utf-8")
     assert client.post(f"/action/{REF}/upload", data=ASKED | {"fb_draft": "on"}).json()["ok"]
     assert meta.reels[0]["video_state"] == "DRAFT" and "scheduled_publish_time" not in meta.reels[0] and note_of(ready)["facebook_status"] == "draft"
     vault.set_fields(shorts.resolve(ready, REF).note, {"planned_date": ""})
