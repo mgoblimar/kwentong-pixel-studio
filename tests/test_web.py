@@ -69,7 +69,7 @@ def test_tailnet_host_and_login(project, make_short, monkeypatch):
     tablet = TestClient(app, base_url=f"https://{TAILNET}")
     assert tablet.get("/").status_code == 403
     assert tablet.get("/", headers={"Tailscale-User-Login": "you@example.com"}).status_code == 403
-    assert tablet.get("/", headers=LOGIN).status_code == 200
+    assert ">VM</span>" in tablet.get("/", headers=LOGIN).text
     assert TestClient(app, base_url=LOCAL).get("/").status_code == 403            # no way around it on localhost
     assert TestClient(app, base_url="https://evil.example").get("/", headers=LOGIN).status_code == 403
 
@@ -97,3 +97,8 @@ def test_buttons_that_spend_modal_credits_ask_first():
     spending = [b for page, b in buttons if "dry_run=on" not in b
                 and ('data-action="batch"' in b or page == "art.html" and 'data-action="new"' in b)]
     assert len(spending) >= 3 and all("data-confirm=" in b for b in spending)
+
+
+def test_the_header_says_laptop(project, make_short):
+    make_short()
+    assert ">Laptop</span>" in TestClient(create_app(project.root), base_url=LOCAL).get("/").text

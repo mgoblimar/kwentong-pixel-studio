@@ -155,6 +155,7 @@ def create_app(root: Path) -> FastAPI:
     pages.env.filters.update(querystring=querystring, viewer_items=viewer_items,
                              options=lambda values, names={}: [(v, names.get(v, v)) for v in values])
     pages.env.globals["assets_version"] = int(max(f.stat().st_mtime for f in (HERE / "static").iterdir()))
+    pages.env.globals["where"] = "VM" if web_host else "Laptop"     # only the VM's setup sets it
     busy = threading.Lock()        # held by the one action in progress
     job: dict = {}                 # what /status shows: running, stage, since, last
     signed: dict = {}              # how the last sign-in went, shown once on Connections

@@ -7,7 +7,7 @@ Start the page with `kpstudio web --open` inside the content repo (http://127.0.
 `scripts/look.py` saves pictures of the pages marked * in `look/web/`.
 
 Every button runs the same function as the CLI and shows its text in a box at the bottom right. One action runs at a time; the
-header says which. Filters and the open image are in the address, so a page can be linked.
+header says which. The label beside the name says which studio this is: Laptop, or VM (when `KP_WEB_HOST` is set). Filters and the open image are in the address, so a page can be linked.
 
 ## Web tabs
 

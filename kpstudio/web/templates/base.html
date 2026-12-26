@@ -11,6 +11,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="/">Kwentong Pixel Studio</a>
+  <span class="where{% if where == "VM" %} vm{% endif %}" title="Each computer has its own copy of the notes and videos">{{ where }}</span>
   {% set tab = self.tab() %}
   <nav aria-label="Main">
     {% for key, url, label in (("shorts", "/", "Shorts"), ("write", "/write", "Write"), ("review", "/review", "To check"), ("series", "/series", "Series"), ("art", "/art", "Art"), ("assets", "/assets", "Assets"), ("connections", "/connections", "Connections")) %}
