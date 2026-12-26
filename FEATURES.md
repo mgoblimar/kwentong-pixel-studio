@@ -91,7 +91,7 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **TikTok inbox (a try, off by default):** with `[tiktok] enabled = true`, Send to TikTok inbox on the TikTok card sends the MP4 to
   the owner's own TikTok inbox, to finish and post there. It uses a TikTok sandbox, without app review. Result: not tried on a real
   account yet. Setup: `docs/tiktok.md`.
-- **Privacy page:** `docs/privacy.html`, for the Meta app's privacy policy and data deletion links. GitHub Pages serves `docs/`.
+- **Privacy and terms pages:** `docs/privacy.html` and `docs/terms.html`, for the links that the Meta and TikTok apps ask for. GitHub Pages serves `docs/`.
 - **Sign-in end:** a Google app in Testing ends it 7 days after Connect. Connections shows the day; the short's page warns in the last day.
 - **Token store:** `tokens.json` (encrypted) and `secrets.env` (client ID and secret) in the `[secrets]` folder, outside both repos.
   `kpstudio connections` makes the folder and says what is missing.
