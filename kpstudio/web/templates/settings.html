@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Settings · Kwentong Pixel Studio{% endblock %}
+{% block tab %}settings{% endblock %}
+{% block main %}
+<div class="bar"><h1>Settings</h1></div>
+{% for problem in problems %}<p class="problem">kpstudio.toml: {{ problem }}</p>{% endfor %}
+<section aria-labelledby="theme-title">
+  <div class="bar">
+    <h2 id="theme-title">Theme</h2>
+    <span id="theme-now" role="status"></span>
+    <button type="button" id="theme-follow">Follow the default</button>
+  </div>
+  <div class="theme-cards">
+    {% for t in themes %}
+    <div class="panel theme-card">
+      <h3 id="theme-{{ t.key }}">{{ t.name }}</h3>
+      <div class="theme-swatches" data-theme="{{ t.key }}" aria-hidden="true">{% for s in swatches %}<span style="background:var(--{{ s }})"></span>{% endfor %}</div>
+      {% if look.mascots[t.key] %}{% set m = look.mascots[t.key] %}
+      <div class="theme-mascot"><img class="pixel" src="{{ m.src }}" width="{{ m.card[0] }}" height="{{ m.card[1] }}" alt=""></div>
+      {% endif %}
+      <p class="small muted">{% if t == look.theme %}The default. {% endif %}{% if t == look.dark_theme %}The default on devices that prefer dark.{% endif %}</p>
+      <button type="button" data-use-theme="{{ t.key }}" aria-pressed="false" aria-describedby="theme-{{ t.key }}">Use on this device</button>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+<section class="panel" aria-labelledby="default-title">
+  <h2 id="default-title">Default for every device</h2>
+  <p class="gap">Now {{ look.theme.name }}, and {{ look.dark_theme.name }} on devices that prefer dark. To change it, edit these lines under <code>[web]</code> in <code>kpstudio.toml</code>, then reload:</p>
+  <pre>theme = "{{ look.theme.key }}"
+dark_theme = "{{ look.dark_theme.key }}"</pre>
+  <p class="small muted gap">Themes: {% for t in themes %}<code>{{ t.key }}</code>{{ ", " if not loop.last }}{% endfor %}.</p>
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/settings.js?v={{ assets_version }}"></script>{% endblock %}

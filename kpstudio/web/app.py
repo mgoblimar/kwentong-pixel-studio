@@ -38,12 +38,12 @@ from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError
 from kpstudio.upload import UploadError, facebook, panel, tiktok, youtube
 from kpstudio.vault import STATUSES, VaultError
+from kpstudio.web import themes
 
 ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError, UploadError)
 HERE = Path(__file__).parent
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 ICON_SIZES = (192, 512)        # what Android asks for
-BACKGROUND, FRAME = "#FFF7EC", "#D8C3B0"      # --bg and --frame of site.css, for the browser's own bars, which cannot read it
 log = logging.getLogger("kpstudio.web")
 
 
@@ -187,11 +187,10 @@ def create_app(root: Path) -> FastAPI:
     web_host, allowed_login = access()
     app = FastAPI(title="Kwentong Pixel Studio", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
-    pages = Jinja2Templates(directory=HERE / "templates")
+    pages = Jinja2Templates(directory=HERE / "templates", context_processors=[lambda request: {"look": themes.look(project())}])
     pages.env.filters.update(querystring=querystring, viewer_items=viewer_items,
                              options=lambda values, names={}: [(v, names.get(v, v)) for v in values])
     pages.env.globals["assets_version"] = int(max(f.stat().st_mtime for f in (HERE / "static").rglob("*")))
-    pages.env.globals["frame_color"] = FRAME
     pages.env.globals["where"] = "VM" if web_host else "Laptop"     # only the VM's setup sets it
     busy = threading.Lock()        # held by the one action in progress
     job: dict = {}                 # what /status shows: running, stage, platform, since, last
@@ -262,11 +261,24 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/app.webmanifest")
     def manifest():
         """Lets Android keep the page on the home screen as an app with its own icon."""
+        colors = themes.chosen(project()).colors
         return JSONResponse({
             "name": "Kwentong Pixel Studio", "short_name": "KP Studio", "id": "/", "start_url": "/", "scope": "/",
-            "display": "standalone", "background_color": BACKGROUND, "theme_color": FRAME,
+            "display": "standalone", "background_color": colors["bg"], "theme_color": colors["frame"],
             "icons": [{"src": f"/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in ICON_SIZES]},
             media_type="application/manifest+json")
+
+    @app.get("/settings")
+    def settings_page(request: Request):
+        return pages.TemplateResponse(request, "settings.html", {
+            "themes": list(themes.every().values()), "swatches": themes.SWATCHES, "problems": themes.problems(project())})
+
+    @app.get("/mascot/{theme}")
+    def mascot(theme: str):
+        sprite = themes.mascot(project(), theme)
+        if sprite is None:
+            raise HTTPException(404, "no mascot for this theme")
+        return Response(sprite[0], media_type="image/png", headers={"Cache-Control": "no-cache"})
 
     @app.get("/review")
     def review_page(request: Request):

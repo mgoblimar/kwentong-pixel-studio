@@ -9,7 +9,8 @@ Start the page with `kpstudio web --open` inside the content repo (http://127.0.
 Every button runs the same function as the CLI. The status bar along the bottom shows the running action on the left (one runs at a
 time) and the last result's title on the right; click the title for the full text, Undo and Close. The label beside the name says which studio this is: Laptop, or VM (when `KP_WEB_HOST` is set). Filters and the open image are in the address, so a page can be linked.
 
-**Look:** `static/site.css`; the colours are the tokens under `[data-theme="mochi"]`, the only theme for now, so the Theme button does nothing yet.
+**Look:** `static/site.css` for the shapes, `static/themes.css` for the colours: one block of tokens per theme. A new theme is one more block;
+`tests/test_themes.py` checks its tokens and contrast. `scripts/look.py --theme <key>` takes the pictures in that theme.
 Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/icons.py`. Fonts and their licences are in `static/fonts/`.
 
 **On the tablet's home screen:** in Chrome, ⋮ menu > Add to Home screen. It opens without the address bar. The icon is `[web] icon` in
@@ -121,6 +122,16 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **Files:** `connections.html`, `upload.html`, `upload.js`, `posting.py` (states, marking), `upload/migrate.py`, `upload/panel.py` (cards, answers, status), `upload/sound.py` (studio-sound copy), `post.py` (saving the text),
   `upload/youtube.py`, `upload/facebook.py` and `upload/tiktok.py` (sign-in, upload), `upload/secrets.py` (token store),
   `deploy/azure/kp-setup.sh` (the key on the VM)
+
+### Settings * `/settings`
+- **Does:** picks the colour theme: Mochi Cat, Shark and Ocean, Bakery and Fruit, Dreamy Pastels, or the dark Tikbalang.
+- **Reach:** the gear at the right of the header.
+- **Click:** Use on this device keeps a theme in this browser only. Follow the default goes back to `kpstudio.toml`.
+- **Default:** `[web] theme` (`"mochi"`), and `[web] dark_theme` (`"tikbalang"`) on a device that prefers dark. The browser's own bar and
+  the home screen app always take the frame colour of `theme`. A wrong name counts as not set, and this page says so.
+- **Mascots:** `[web] mascots` maps a theme to an image in `assets/`, for example `mascots = { mochi = "assets/<path>.png" }`. It shows in the
+  header and on the theme's card; a theme without one shows none.
+- **Files:** `settings.html`, `settings.js`, `web/themes.py`, `static/themes.css`, and the script in `base.html` that picks the theme
 
 ## MCP tools
 

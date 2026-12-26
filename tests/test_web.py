@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from kpstudio.config import ProjectError
-from kpstudio.web.app import BACKGROUND, FRAME, HERE, create_app, serve
+from kpstudio.web.app import HERE, create_app, serve
 
 from test_phase3 import NOTE, add_note
 
@@ -109,10 +109,8 @@ def test_the_header_says_laptop(project, make_short):
 
 def test_colours_come_from_the_theme_only():
     css = (HERE / "static" / "site.css").read_text(encoding="utf-8")
-    rest = css[:css.index('[data-theme="mochi"] {')] + css[css.index(":root {"):]
     pages = [page.read_text(encoding="utf-8") for page in (HERE / "templates").glob("*.html")]
-    assert not [found for text in (rest, *pages) for found in re.findall(r"(?<!&)#[0-9a-fA-F]{6}\b|(?:color|background): ?#[0-9a-fA-F]{3}\b|\brgba?\(", text)]
-    assert all(f"{name}: {colour};" in css for name, colour in (("--bg", BACKGROUND), ("--frame", FRAME)))       # app.py repeats these two
+    assert not [found for text in (css, *pages) for found in re.findall(r"(?<!&)#[0-9a-fA-F]{6}\b|(?:color|background): ?#[0-9a-fA-F]{3}\b|\brgba?\(", text)]
 
 
 def test_home_screen_icon(project, make_short):

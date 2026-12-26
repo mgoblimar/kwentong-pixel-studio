@@ -1,0 +1,123 @@
+/* One block per theme and nothing else: web/themes.py reads this file, and tests/test_themes.py checks the contrast of
+   every block. A new theme needs only a block here, with --name and the same tokens. --ink is for outlines and for text
+   on fills, --text for text on --bg, --panel and --raise; light themes give both the same colour. */
+
+[data-theme="mochi"] {
+  color-scheme: light;
+  --name: "Mochi Cat";
+  --bg: #FFF7EC;
+  --panel: #FFFDF8;
+  --raise: #F3E6D8;
+  --frame: #D8C3B0;
+  --on-frame: #3A3535;
+  --ink: #3A3535;
+  --text: #3A3535;
+  --muted: #6B605B;
+  --link: #3B6A97;
+  --focus: #3B6A97;
+  --accent: #F7B7C8;
+  --on-accent: #3A3535;
+  --posted: #BFE3D0;
+  --sched: #9EC5E8;
+  --uploaded: #FBE3A6;
+  --skip: #9AA3AD;
+  --bad: #A63D52;
+  --hi: #FFFFFF;
+  --lo: #D8C3B0;
+}
+
+[data-theme="shark"] {
+  color-scheme: light;
+  --name: "Shark and Ocean";
+  --bg: #F6F9FC;
+  --panel: #FFFFFF;
+  --raise: #E4ECF5;
+  --frame: #B8C0F0;
+  --on-frame: #2C3442;
+  --ink: #2C3442;
+  --text: #2C3442;
+  --muted: #5A6474;
+  --link: #2E5E8C;
+  --focus: #2E5E8C;
+  --accent: #B8C0FF;
+  --on-accent: #2C3442;
+  --posted: #BFE3D0;
+  --sched: #9EC5E8;
+  --uploaded: #FBE3A6;
+  --skip: #9AA3AD;
+  --bad: #A63D52;
+  --hi: #FFFFFF;
+  --lo: #B8C0F0;
+}
+
+[data-theme="bakery"] {
+  color-scheme: light;
+  --name: "Bakery and Fruit";
+  --bg: #FFF8E7;
+  --panel: #FFFDF6;
+  --raise: #F6E7C9;
+  --frame: #C99A6B;
+  --on-frame: #3D2F2A;
+  --ink: #3D2F2A;
+  --text: #3D2F2A;
+  --muted: #6E5A4F;
+  --link: #8A4A2E;
+  --focus: #8A4A2E;
+  --accent: #F2A7B8;
+  --on-accent: #3D2F2A;
+  --posted: #BDE8D4;
+  --sched: #C5D3F0;
+  --uploaded: #FBE7A1;
+  --skip: #C99A6B;
+  --bad: #A63D52;
+  --hi: #FFFFFF;
+  --lo: #C99A6B;
+}
+
+[data-theme="dreamy"] {
+  color-scheme: light;
+  --name: "Dreamy Pastels";
+  --bg: #FAF6FF;
+  --panel: #FFFFFF;
+  --raise: #EDE4F8;
+  --frame: #D9C8F0;
+  --on-frame: #3A3450;
+  --ink: #3A3450;
+  --text: #3A3450;
+  --muted: #655D7A;
+  --link: #5A4C9E;
+  --focus: #5A4C9E;
+  --accent: #FFC8E1;
+  --on-accent: #3A3450;
+  --posted: #C8EBDD;
+  --sched: #B8C0FF;
+  --uploaded: #FBE3A6;
+  --skip: #D9C8F0;
+  --bad: #A63D6A;
+  --hi: #FFFFFF;
+  --lo: #D9C8F0;
+}
+
+[data-theme="tikbalang"] {
+  color-scheme: dark;
+  --name: "Tikbalang";
+  --bg: #1E2921;
+  --panel: #27352B;
+  --raise: #324537;
+  --frame: #3F5A44;
+  --on-frame: #EDE6D6;
+  --ink: #0F1611;
+  --text: #EDE6D6;
+  --muted: #B7C1AE;
+  --link: #A9D8C3;
+  --focus: #A9D8C3;
+  --accent: #D9B45A;
+  --on-accent: #0F1611;
+  --posted: #8FCB8F;
+  --sched: #8FB8C9;
+  --uploaded: #E8C46A;
+  --skip: #6E7F70;
+  --bad: #F19A8E;
+  --hi: #6F8C72;
+  --lo: #0F1611;
+}

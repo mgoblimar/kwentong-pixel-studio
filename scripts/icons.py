@@ -5,9 +5,10 @@
 Order, left to right. site.css finds an icon by this number (--i), so keep the grid and the order:
   0 YT letters    1 FB letters    2 TT letters
   3 outline: not sent    4 dot: uploaded    5 clock: scheduled    6 check: posted    7 cross: skipped or failed
-  8 gear: connections
+  8 gear: Settings, in the header
 
-The page shows them at 2x, nearest neighbour, on top of the state's own colour. Redraw the PNG in Aseprite at the same
+The page shows them at 2x, nearest neighbour, in the colour of the text around them: only the shape counts, not the
+colour in the PNG. Redraw the PNG in Aseprite at the same
 size. Running this again replaces the sheet with the placeholder, so it asks for --force when the file is there."""
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from tools import ROOT
 
 SHEET = ROOT / "kpstudio" / "web" / "static" / "ui" / "icons.png"
 SIZE = 16
-INK = (0x3A, 0x35, 0x35, 255)      # --ink in site.css
+INK = (0x3A, 0x35, 0x35, 255)      # any solid colour does
 
 LETTERS = {
     "Y": ("XX..XX", "XX..XX", "XX..XX", "XXXXXX", ".XXXX.", "..XX..", "..XX..", "..XX..", "..XX..", "..XX.."),

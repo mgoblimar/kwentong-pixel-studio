@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="mochi">
+<html lang="en" data-theme="{{ look.theme.key }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,37 @@
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="manifest" href="/app.webmanifest">
-<meta name="theme-color" content="{{ frame_color }}">
+<meta name="theme-color" content="{{ look.theme.colors.frame }}">
+<script>
+// This device's own theme, else the dark default when it prefers dark, else the default. In the head, so no other theme shows first.
+const kpTheme = (() => {
+  const KEY = "kpstudio:theme", names = {{ look.names|tojson }}, mascots = {{ look.mascots|tojson }};
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const own = () => { const key = localStorage.getItem(KEY); return Object.hasOwn(names, key) ? key : ""; };
+  function paint() {
+    const key = own() || (dark.matches ? {{ look.dark_theme.key|tojson }} : {{ look.theme.key|tojson }});
+    document.documentElement.dataset.theme = key;
+    const box = document.getElementById("mascot"), found = mascots[key];
+    if (box) {
+      box.hidden = !found;
+      if (found) [box.firstElementChild.src, box.firstElementChild.width, box.firstElementChild.height] = [found.src, ...found.header];
+    }
+    document.dispatchEvent(new Event("kp:theme"));
+  }
+  function pick(key) {
+    key ? localStorage.setItem(KEY, key) : localStorage.removeItem(KEY);
+    paint();
+  }
+  const old = localStorage.getItem(KEY);                   // before there were themes: light, dark or auto
+  if (old === "auto") localStorage.removeItem(KEY);
+  else if (old === "light" || old === "dark") localStorage.setItem(KEY, old === "dark" ? "tikbalang" : "mochi");
+  dark.addEventListener("change", paint);
+  addEventListener("storage", (e) => e.key === KEY && paint());     // picked in another tab
+  paint();
+  return { names, own, pick, paint };
+})();
+</script>
+<link rel="stylesheet" href="/static/themes.css?v={{ assets_version }}">
 <link rel="stylesheet" href="/static/site.css?v={{ assets_version }}">
 <style>:root { --icons: url("/static/ui/icons.png?v={{ assets_version }}"); }</style>
 </head>
@@ -19,11 +49,13 @@
   {% set tab = self.tab() %}
   <nav aria-label="Main">
     {% for key, url, label in (("shorts", "/", "Shorts"), ("write", "/write", "Write"), ("review", "/review", "To check"), ("series", "/series", "Series"), ("art", "/art", "Art"), ("assets", "/assets", "Assets"), ("connections", "/connections", "Connections")) %}
-      <a href="{{ url }}"{% if key == tab %} aria-current="page"{% endif %}>{% if key == "connections" %}<span class="icon gear" aria-hidden="true"></span>{% endif %}{{ label }}</a>
+      <a href="{{ url }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
-  <button class="theme" type="button" title="The only theme for now">Theme<span class="roomy">: Mochi Cat</span></button>
+  <span class="mascot" id="mascot" hidden><img class="pixel" alt=""></span>
+  <a class="button settings" href="/settings" aria-label="Settings" title="Settings"{% if tab == "settings" %} aria-current="page"{% endif %}><span class="icon gear" aria-hidden="true"></span></a>
 </header>
+<script>kpTheme.paint();</script>
 <main id="main" tabindex="-1">
 {% block main %}{% endblock %}
 </main>
