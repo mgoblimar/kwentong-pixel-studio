@@ -15,7 +15,6 @@
     return review === "" ? mark !== "reject" : review === "none" ? !mark : mark === review;
   }
 
-  // ---------- marks ----------
   async function setMark(it, mark, quiet = false) {
     const old = it.mark, form = new FormData();
     form.set("run", it.run); form.set("image", it.image); form.set("mark", mark);
@@ -65,7 +64,6 @@
       next?.querySelector(`[data-mark="${button.dataset.mark}"]`)?.focus({ preventScroll: true });
   });
 
-  // ---------- large view ----------
   function urlFor(id) {
     const q = params();
     id ? q.set("open", id) : q.delete("open");

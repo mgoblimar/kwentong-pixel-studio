@@ -63,8 +63,6 @@ def palette(path: Path) -> tuple[str, ...]:
     return tuple("#" + "".join(f"{min(255, int(v)):02x}" for v in rgb) for rgb in re.findall(r"^\s*(\d+)\s+(\d+)\s+(\d+)", text, re.M))
 
 
-# ---------- who uses it ----------
-
 def _strings(value) -> set[str]:
     if isinstance(value, str):
         return {value}

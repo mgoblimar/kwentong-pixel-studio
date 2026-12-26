@@ -54,8 +54,6 @@ def unapproved(folder: Path) -> list[str]:
     return out
 
 
-# ---------- what to watch for ----------
-
 @lru_cache(maxsize=32)
 def _rig_notes(root: Path, path: Path, name: str, changed: tuple) -> tuple[str, ...]:
     data = read(path)
@@ -104,8 +102,6 @@ def notes(project: Project, path: Path, data: dict) -> list[str]:
 def shown(project: Project, data: dict) -> list[str]:
     return data.get("rigs") or dance.settings(project)["rigs"]
 
-
-# ---------- the preview ----------
 
 def click_track(beats: int, bpm: float, seconds: float) -> np.ndarray:
     """A click on every beat, a higher one on the first of each eight."""
@@ -197,8 +193,6 @@ def current(short: Path, name: str, data: dict) -> bool:
         return False
 
 
-# ---------- actions ----------
-
 def _open(project: Project, ref: str, name: str):
     from kpstudio import shorts
     if name and shorts.slugify(name) != name:
@@ -233,8 +227,6 @@ def reopen(project: Project, ref: str, name: str = ""):
     dance.save(path, {**data, "approved": ""})
     return Report(lines=[f"{short.slug}: {path.name} is back in the list to check"])
 
-
-# ---------- the To check tab ----------
 
 @dataclass(frozen=True)
 class Item:

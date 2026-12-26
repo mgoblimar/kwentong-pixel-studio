@@ -40,7 +40,7 @@ def paste(canvas: Image.Image, im: Image.Image, x: float, y: float) -> None:
         canvas.alpha_composite(im.crop((left, top, right, bottom)), (x + left, y + top))
 
 
-SHADE = (14, 11, 24)          # silhouette fill: the darkest ink of the palette
+SHADE = (14, 11, 24)          # silhouette fill
 
 
 def silhouette(im: Image.Image, color=SHADE, rim=None) -> Image.Image:

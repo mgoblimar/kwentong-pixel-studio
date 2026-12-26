@@ -4,7 +4,6 @@ const kp = (() => {
   const $ = (id) => document.getElementById(id);
   const main = $("main");
 
-  // ---------- theme ----------
   const themes = ["auto", "light", "dark"];
   const paintTheme = () => ($("theme").textContent = "Theme: " + document.documentElement.dataset.theme);
   $("theme").addEventListener("click", () => {
@@ -15,7 +14,6 @@ const kp = (() => {
   });
   paintTheme();
 
-  // ---------- messages ----------
   let hide = 0;
   function toast(title, text = "", tone = "", { undo = null, brief = false } = {}) {
     clearTimeout(hide);
@@ -29,7 +27,6 @@ const kp = (() => {
   }
   $("toast-close").addEventListener("click", () => ($("toast").hidden = true));
 
-  // ---------- soft loads ----------
   let turn = 0;
   const openParts = () => [...main.querySelectorAll("details[id][open]")].map((d) => d.id);
   const keepers = () => [...main.querySelectorAll("[data-keep] [name]")];
@@ -104,7 +101,6 @@ const kp = (() => {
     load(location.pathname + location.search);
   });
 
-  // ---------- actions ----------
   let since = 0, clock = 0, busy = false;
   function setBusy(label, seconds = 0) {
     busy = !!label;

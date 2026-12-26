@@ -110,8 +110,6 @@ def bars_for(style: str, bpm: int | None, seconds: float) -> int:
     return max(1, int(np.ceil(seconds / bar_s - 1e-9)))
 
 
-# ---------- sound effects ----------
-
 def _sweep(length: float, f0: float, f1: float, kind: str = "square", duty: float = 0.5) -> np.ndarray:
     t = np.arange(int(length * RATE)) / RATE
     f = f0 * (f1 / f0) ** (t / length)

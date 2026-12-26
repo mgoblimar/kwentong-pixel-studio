@@ -38,8 +38,6 @@ POINTS = ("hip", "chest", "neck", "near", "far", "nfoot", "ffoot")
 EASE = 2                                         # samples an override takes to come and go
 
 
-# ---------- rigs ----------
-
 def names(root: Path) -> list[str]:
     return sorted(p.stem for p in (root / FOLDER).glob("*.json"))
 
@@ -90,8 +88,6 @@ def _module(path: Path):
     spec.loader.exec_module(module)
     return module
 
-
-# ---------- from movement to joints ----------
 
 def pose(s: dict, rig: dict, bold: float) -> dict:
     """One sample as joints in the rig's own pixels; rig["at"] is the middle of the feet on the floor.
@@ -258,8 +254,6 @@ def describe(rig: dict, data: dict) -> str:
     face = f"; kept out of the face on beats {', '.join(map(str, did['faces']))}" if did["faces"] else ""
     return f"{rig['name']}: the rules moved the hands by {did['moved']:.0%} of an arm on average{face}"
 
-
-# ---------- drawing ----------
 
 def outline(im: Image.Image, color=INK) -> Image.Image:
     alpha = im.getchannel("A").point(lambda a: 255 if a else 0)
@@ -448,8 +442,6 @@ def draw(ctx, canvas: Image.Image, name: str, path: Path, b: float, x: float, fe
     paste(canvas, im, round(x) - ax * scale, round(feet) - ay * scale)
     return p
 
-
-# ---------- looking at it ----------
 
 def stills(movie: Path, wanted: list[int], folder: Path) -> dict[int, Path]:
     """Some frames of the video, by number, in one ffmpeg pass."""

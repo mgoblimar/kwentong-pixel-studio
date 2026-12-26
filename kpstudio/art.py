@@ -4,7 +4,7 @@ Endesga 32 palette, lone pixels cleared, whole-number preview).
 
 Runs land in [art] out (default art-out/) as <date>-<slug>/ with seedN_raw.png,
 seedN_<width>px.png, seedN_<width>px_x<scale>.png and prompt.txt. Nothing goes into
-assets/: pick a result and copy it there by hand.
+assets/ by itself; `kpstudio art-copy` puts a cleaned draft into a short's art/ folder.
 
 The GPU half (kpstudio.art_modal) needs the optional `modal` package and a one-time
 `modal setup`. The cleanup runs locally, so `pixelize` redoes it for free. Two kinds, set by
@@ -86,8 +86,6 @@ BatchGenerator = Callable[[list[tuple[str, list[int]]], str, str, str, int], Ite
 class ArtError(Exception):
     """Bad art options, or Modal is missing or not signed in."""
 
-
-# ---------- cleanup (Pillow only) ----------
 
 def remove_background(img: Image.Image, tol: int = 40) -> Image.Image:
     """Make the flat background transparent: flood fill from the edges over
@@ -211,8 +209,6 @@ def pixelize(img: Image.Image, grid: int = 48, remove_bg: bool = True, crop: boo
     return despeckle(art) if clean else art
 
 
-# ---------- the "proper" cleanup ----------
-
 def oklab(rgb, hue: float = 2.0) -> np.ndarray:
     """OKLab, where distance is close to what the eye sees; hue counts double so teal stays teal."""
     c = np.asarray(rgb, float) / 255
@@ -275,8 +271,6 @@ def proper_pixelize(img: Image.Image, grid: int = 0, scene: bool = False, palett
         art = art.crop(art.getchannel("A").getbbox())
     return art if scene and not lock_scene else lock_palette(art, palette)
 
-
-# ---------- settings and runs ----------
 
 def settings(project) -> dict:
     return {**DEFAULTS, **project.settings.get("art", {})}
@@ -462,8 +456,6 @@ def gen_art(project, prompt: str, count: int = 0, seed: int = -1, grid: int = 0,
     report.add(f"saved to {rel(project, run)}; copy a keeper into assets/ by hand")
     return report
 
-
-# ---------- batches ----------
 
 BATCH_KEYS = {"short": str, "name": str, "prompt": str, "count": int, "seed": int, "grid": int,
               "scene": bool, "raw_prompt": bool, "lock_scene": bool, "refs": list}

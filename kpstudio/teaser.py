@@ -182,9 +182,6 @@ def add_teaser(project: Project, ref: str, commit: bool = True) -> Report:
     return report
 
 
-# Trailer
-
-
 def heading_section(text: str, prefix: str) -> list[str]:
     """Non-empty lines under the first '## <prefix>...' heading, up to the next heading."""
     lines = text.splitlines()

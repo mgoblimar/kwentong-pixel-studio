@@ -44,8 +44,6 @@ def settings(project: Project) -> dict:
     return {**DEFAULTS, **project.settings.get("dance", {})}
 
 
-# ---------- dance files and their credit ----------
-
 def files(folder: Path) -> list[Path]:
     return sorted(folder.glob("dance*.json"))
 
@@ -68,8 +66,6 @@ def credit_line(folder: Path) -> str:
             parts.append(text)
     return "**Dance credit:** " + "; ".join(parts) if parts else ""
 
-
-# ---------- tracking ----------
 
 def videos(ref: Path) -> list[Path]:
     """The reference videos; from_gif and preview are made here."""
@@ -241,8 +237,6 @@ def dwpose(movie: Path, near: dict, first: int, box: list[float], out: Path, rem
     out.write_text(json.dumps({"fps": near["fps"], "size": near["size"], "lost_s": got["lost_s"], "points": points}), encoding="utf-8")
 
 
-# ---------- from points to movement ----------
-
 def filled(data: dict, loop: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """(frames x 33 x 4 without gaps and lightly smoothed, which frames had the dancer)."""
     points = data["points"]
@@ -338,8 +332,6 @@ def quality(arr: np.ndarray, good: np.ndarray, fps: float) -> tuple[bool, str]:
     return ok, text
 
 
-# ---------- the beat ----------
-
 def rhythm(times: np.ndarray, strength: np.ndarray, tries: np.ndarray, prior: bool = False) -> list[tuple[float, float, float]]:
     """[(score, bpm, second of the first beat)], best first; neighbours of a better one are left out."""
     strength = strength - strength.mean()
@@ -391,8 +383,6 @@ def ask_tempo(arr: np.ndarray, fps: float, gif: bool) -> str:
                  + " or ".join(str(max(1, round(length * b / 60))) for b in options) + ". Otherwise")
     return text + " use --bpm"
 
-
-# ---------- the command ----------
 
 def old_file(path: Path) -> dict:
     """What a new run keeps from the file it replaces: the credit and the overrides made by hand."""
@@ -472,7 +462,6 @@ def extract(project: Project, ref: str, name: str = "", video: str = "", person:
     known = {r: rigging.load(project.root, r) for r in names}      # a wrong name fails before the slow part
     movie = steady(clip, folder)
 
-    # who dances
     stamp = [clip.name, clip.stat().st_mtime]
     found = cached(folder / "people.json", stamp, lambda: tracker(project, "people", str(movie), str(folder / "people.json"), str(folder / "people.png")))
     boxes = found["boxes"]
@@ -499,7 +488,6 @@ def extract(project: Project, ref: str, name: str = "", video: str = "", person:
         return report.fail(f"person {person} is lost at {data['lost_s']} s, maybe behind somebody else: cut the clip there, or choose another person"
                            + ("" if pose == "dwpose" else f". {ELSE}"))
 
-    # when: tempo and beat 1
     loop = counts > 0
     arr, good = filled(data, loop)
     fps, length = data["fps"], len(arr) / data["fps"]
@@ -535,7 +523,6 @@ def extract(project: Project, ref: str, name: str = "", video: str = "", person:
         if abs(post_bpm / bpm - 1) > cfg["tempo_warn"]:
             report.add(f"WARN that is {post_bpm / bpm - 1:+.0%} against the reference; the dance will look {'rushed' if post_bpm > bpm else 'slow'}")
 
-    # the file
     source = {**dict.fromkeys(CREDIT, ""), **old.get("source", {}), **(credit or {})}
     result = {"format": FORMAT, "beats": beats, "per_beat": PER_BEAT, "loop": loop, "confirmed": given, "video": clip.name, "rigs": names, "tracker": pose or "local", "tracking": {"ok": bool(ok), "text": text},
               "ref_bpm": round(bpm, 3),
