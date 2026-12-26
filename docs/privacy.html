@@ -14,7 +14,7 @@ li { margin: .35rem 0; }
 </head>
 <body>
 <h1>Privacy: Kwentong Pixel Studio</h1>
-<p>Kwentong Pixel Studio is a private tool that its owner uses to post their own videos to their own Facebook Page. It has no other users, no ads and no analytics.</p>
+<p>Kwentong Pixel Studio is a private tool that its owner uses to post their own videos to their own Facebook Page, and to send them to their own TikTok inbox. It has no other users, no ads and no analytics.</p>
 
 <h2>What it asks Facebook for</h2>
 <ul>
@@ -23,22 +23,29 @@ li { margin: .35rem 0; }
 <li><code>pages_manage_posts</code>: to add Reels to the Page you chose.</li>
 </ul>
 
+<h2>What it asks TikTok for</h2>
+<ul>
+<li><code>video.upload</code>: to send a video to your own TikTok inbox, where you finish and post it yourself. It cannot post, and it does not read your profile, videos, messages or followers.</li>
+</ul>
+
 <h2>What it stores</h2>
 <ul>
+<li>For TikTok: the sign-in tokens and when they end, in the same kind of encrypted file as below. No name, profile or video list.</li>
 <li>The chosen Page's ID, name and access token, and when you connected it. These are in an encrypted file on the owner's own computer or server.</li>
 <li>The IDs of unfinished uploads and the times Reels were sent, in the same encrypted file. The times keep the studio within Facebook's limit of 30 Reels in 24 hours.</li>
 <li>For each uploaded video, its Facebook ID, whether it is a draft or scheduled, the upload time, and the chosen sound and AI label. These are in the owner's private project notes.</li>
 </ul>
-<p>Your Facebook password never reaches the studio. The sign-in token for your personal account is used once to list your Pages and is not stored. The studio does not read your friends, messages, comments or followers.</p>
+<p>Your Facebook and TikTok passwords never reach the studio. The sign-in token for your personal Facebook account is used once to list your Pages and is not stored. The studio does not read your friends, messages, comments or followers.</p>
 
 <h2>Who gets the data</h2>
-<p>Videos and their descriptions go to Facebook when the owner presses Upload. Nothing is sold or shared with anyone else.</p>
+<p>Videos and their descriptions go to Facebook when the owner presses Upload. A video goes to TikTok, without a description, when the owner presses Send to TikTok inbox. Nothing is sold or shared with anyone else.</p>
 
 <h2 id="delete">How to delete your data</h2>
 <ol>
 <li>In the studio, open <b>Connections</b> and press <b>Disconnect</b> under Facebook. This deletes the Page's ID, name and token, and the IDs of unfinished uploads, from that computer.</li>
 <li>On Facebook, open <a href="https://www.facebook.com/settings?tab=business_tools">Settings &gt; Business integrations</a>, choose the app and press <b>Remove</b>. This ends its access.</li>
 <li>Reels stay on the Page until you delete them on Facebook. Afterwards, press <b>I deleted it on Facebook</b> on the video's page in the studio to clear its ID, status and time from the notes.</li>
+<li>For TikTok, open <b>Connections</b> and press <b>Disconnect</b> under TikTok inbox. This deletes the sign-in tokens from that computer and asks TikTok to end the access. You can also remove the app in the TikTok app's settings. Videos in your inbox stay there until you delete them in TikTok.</li>
 <li>To delete the upload times as well, delete <code>tokens.json</code> in the studio's secrets folder. This also removes its other sign-ins.</li>
 </ol>
 
