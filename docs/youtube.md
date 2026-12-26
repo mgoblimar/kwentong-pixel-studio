@@ -54,7 +54,8 @@ In Testing, Google ends the sign-in 7 days after you connect. Press **Reconnect*
 - **Description:** the description, the source note, the dance credit and the hashtags. The hashtags are also the tags.
 - A `post.md` with TODO in one of these is refused.
 - **Private or scheduled:** with a `planned_date` that is at least 30 minutes ahead, the video is private and YouTube makes it public that day at `publish_time`. A date that has passed, no date, or a short already marked as posted stays private.
-- The note gets `youtube_id`, `youtube_status` (`private` or `scheduled`) and `uploaded_at`. With a `youtube_id` a short is not uploaded again; clear the field to allow it.
+- The note gets `youtube_id`, `youtube_status` (`private` or `scheduled`) and `uploaded_at`. With a `youtube_id` a short is not uploaded again.
+- **Deleted videos:** the app cannot see your channel, so it does not notice a video you delete in YouTube Studio. Press **I deleted it on YouTube** on the short's page afterwards; it clears the three fields and sends nothing to YouTube.
 - If the connection breaks for good, press Upload again. It continues the same video.
 
 - **Made for kids:** the answer in `made_for_kids`. It is your legal statement, so there is no default and nothing uploads without it. For one short, write `made_for_kids: true` (or `false`) in its note.

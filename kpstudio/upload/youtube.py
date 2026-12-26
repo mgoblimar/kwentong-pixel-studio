@@ -334,7 +334,7 @@ def plan(project: Project, d: shorts.Details) -> Plan:
         if not cfg["enabled"]:
             raise UploadError("uploads are off in kpstudio.toml")
         if note.get("youtube_id"):
-            raise UploadError(f"already on YouTube as {note['youtube_id']}; clear youtube_id in the note to upload it again")
+            raise UploadError(f"already on YouTube as {note['youtube_id']}; if you deleted it there, press I deleted it on YouTube")
         if "mp4" not in d.files:
             raise UploadError("no video yet; run Make video")
         if "post" not in d.files:
@@ -496,6 +496,26 @@ def upload(project: Project, ref: str) -> Report:
         report.lines += done.lines
         if not done.ok:
             report.add("the video itself is uploaded; press Send thumbnail again on the short's page")
+    return report
+
+
+def forget(project: Project, ref: str, video_id: str) -> Report:
+    """The owner deleted the video on YouTube: empty the upload fields, so the short can be uploaded again.
+    Nothing is sent to YouTube. video_id is the one the page showed, so an old page cannot clear a newer upload."""
+    short = shorts.resolve(project, ref)
+    found = vault.fields(vault.read(short.note)).get("youtube_id", "")
+    if not found or found != video_id:
+        return Report().fail("error: the note has another upload now, or none; reload the page")
+    try:
+        data = secrets.load(project, NAME) or {}
+        if short.ref in data.get("pending", {}):         # else the next upload would find the deleted video again
+            remember(project, short.ref, None)
+    except secrets.SecretsError:
+        pass                                             # an unreadable sign-in has nothing to go on with
+    vault.set_fields(short.note, dict.fromkeys(vault.UPLOAD_FIELDS, ""))
+    report = Report(lines=[f"{rel(project, short.note)}: upload {found} cleared; the short can be uploaded again"])
+    if project.settings.get("git", {}).get("commit", True):
+        report.add(gitops.commit_paths(project.root, [short.note], f"docs: {short.slug} upload cleared"))
     return report
 
 

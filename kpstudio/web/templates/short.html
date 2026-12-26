@@ -72,7 +72,10 @@
     <div class="bar tight"><h2>YouTube</h2></div>
     {% if youtube_id %}
       <p class="gap">Uploaded: <a href="https://studio.youtube.com/video/{{ youtube_id }}/edit" target="_blank" rel="noopener">{{ youtube_id }}</a></p>
-      {% if thumbnail and youtube.state in ("on", "soon") %}<div class="actions gap" data-fields><button data-action="thumbnail" data-label="Send thumbnail" data-confirm="Send the thumbnail in {{ folder }} to this YouTube video? It replaces the one there.">Send thumbnail again</button></div>{% endif %}
+      <div class="actions gap" data-fields>
+        {% if thumbnail and youtube.state in ("on", "soon") %}<button data-action="thumbnail" data-label="Send thumbnail" data-confirm="Send the thumbnail in {{ folder }} to this YouTube video? It replaces the one there.">Send thumbnail again</button>{% endif %}
+        <button data-action="forget-upload" data-send="video={{ youtube_id|urlencode }}" data-label="Clear upload" data-confirm="Did you already delete this video in YouTube Studio? This only clears it from the note, so the short can be uploaded again. If the video is still on YouTube, you could end up with two.">I deleted it on YouTube</button>
+      </div>
     {% else %}
       {% if youtube.state in ("soon", "ended", "error") %}<p class="problem small">{{ youtube.text }} <a href="/connections">Connections</a></p>{% endif %}
       {% if upload.problem %}

@@ -336,6 +336,23 @@ def test_a_wrong_thumbnail_stops_the_upload_first(ready, google, size, kind, say
     assert not report.ok and says in report.text() and not google.video
 
 
+def test_a_deleted_video_is_cleared_and_can_be_uploaded_again(ready, google):
+    before = vault.read(shorts.resolve(ready, REF).note)
+    sign_in(ready)
+    assert youtube.upload(ready, REF).ok
+    client = TestClient(create_app(ready.root), base_url=LOCAL)
+    assert 'data-send="video=-vid_1"' in client.get(f"/short/{REF}").text
+    assert not client.post(f"/action/{REF}/forget-upload", data={"video": "old"}).json()["ok"]
+    youtube.remember(ready, REF, {"session": SESSION, "print": "x"})             # left over from a stop at the wrong moment
+    calls = len(google.calls)
+    assert client.post(f"/action/{REF}/forget-upload", data={"video": "-vid_1"}).json()["ok"]
+    assert len(google.calls) == calls and secrets.load(ready, "youtube")["pending"] == {}
+    assert vault.read(shorts.resolve(ready, REF).note) == before.replace("\r\n---\r\n#", "\r\nyoutube_id:\r\nyoutube_status:\r\nuploaded_at:\r\n---\r\n#")
+    assert 'data-action="upload"' in client.get(f"/short/{REF}").text
+    assert not client.post(f"/action/{REF}/forget-upload", data={"video": ""}).json()["ok"]
+    assert youtube.upload(ready, REF).ok
+
+
 def test_an_upload_address_elsewhere_gets_no_token(ready, google, monkeypatch):
     sign_in(ready)
     monkeypatch.setattr(youtube, "send", lambda *a, **k: youtube.Reply(200, {"location": "https://evil.example/x"}, b""))

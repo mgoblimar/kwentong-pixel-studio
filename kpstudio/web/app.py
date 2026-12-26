@@ -101,6 +101,7 @@ ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
     "dance-approve": lambda p, ref, form: dance_check.approve(p, ref, form.get("name", ""), form.get("seen", "")),
     "upload": lambda p, ref, form: youtube.upload(p, ref),
     "thumbnail": lambda p, ref, form: youtube.set_thumbnail(p, ref),
+    "forget-upload": lambda p, ref, form: youtube.forget(p, ref, form.get("video", "")),
     "dance-reopen": lambda p, ref, form: dance_check.reopen(p, ref, form.get("name", "")),
 }
 
