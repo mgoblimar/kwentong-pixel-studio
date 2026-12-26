@@ -36,7 +36,7 @@ from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError
-from kpstudio.upload import UploadError, facebook, panel, youtube
+from kpstudio.upload import UploadError, facebook, panel, tiktok, youtube
 from kpstudio.vault import STATUSES, VaultError
 
 ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError, UploadError)
@@ -202,6 +202,10 @@ def create_app(root: Path) -> FastAPI:
         except ProjectError as exc:
             raise HTTPException(404, str(exc)) from exc
 
+    def tiktok_connection(p: Project) -> youtube.Connection | None:
+        """None while the setting is off: the pages then show nothing of it."""
+        return tiktok.connection(p) if tiktok.settings(p)["enabled"] is True else None
+
     def draft_counts(p: Project, every: list[shorts.Short]) -> dict[str, int]:
         """Art images per short slug, from the names of the run folders."""
         slugs = [s.slug for s in every]
@@ -260,7 +264,7 @@ def create_app(root: Path) -> FastAPI:
         note = vault.fields(vault.read(d.short.note))
         return pages.TemplateResponse(request, "short.html", {
             "d": d, "s": d.short, "mtime": mtime, "post": post, "statuses": STATUSES, "drafts": drafts,
-            "youtube": youtube.connection(p), "facebook": facebook.connection(p), "panel": panel.view(p, d, stages, failed.get(d.short.ref)), "uploads": youtube.settings(p)["enabled"],
+            "youtube": youtube.connection(p), "facebook": facebook.connection(p), "tiktok": tiktok_connection(p), "panel": panel.view(p, d, stages, failed.get(d.short.ref)), "uploads": youtube.settings(p)["enabled"],
             "approved": workflow.approved(d), "thumbnail": any((d.short.folder / n).is_file() for n in youtube.THUMBNAIL_FILES), "folder": make.rel(p, d.short.folder),
             "youtube_id": note.get("youtube_id", ""), "facebook_id": note.get("facebook_id", ""),
             "flow": workflow.flow(d, drafts), "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
@@ -340,6 +344,9 @@ def create_app(root: Path) -> FastAPI:
         if name == "upload":
             return await run_action(request, f"upload {ref}", lambda p, form: panel.upload(
                 p, ref, form, lambda platform, text: job.update(platform=platform, stage=text), failed.setdefault(ref, {})))
+        if name == "tiktok-inbox":               # its own button, never part of Upload to selected
+            return await run_action(request, f"upload {ref}", lambda p, form: tiktok.to_inbox(
+                p, ref, lambda text: job.update(platform="tiktok", stage=text)))
         if name not in ACTIONS:
             raise HTTPException(404, f"unknown action '{name}'")
         if name in ("forget-upload", "forget-facebook"):
@@ -431,12 +438,13 @@ def create_app(root: Path) -> FastAPI:
         return pages.TemplateResponse(request, "connections.html", {
             "c": youtube.connection(project()), "callback": callback(request, "youtube"), "said": said,
             "fb": facebook.connection(project()), "fb_callback": callback(request, "facebook"),
+            "tt": tiktok_connection(project()), "tt_callback": callback(request, "tiktok"),
             "choices": [(p["id"], p["name"]) for p in facebook.choices()]})
 
-    platforms = {"youtube": youtube, "facebook": facebook}
+    platforms = {"youtube": youtube, "facebook": facebook, "tiktok": tiktok}
 
     def platform(name: str):
-        if name not in platforms:
+        if name not in platforms or (name == "tiktok" and not tiktok_connection(project())):
             raise HTTPException(404, "unknown platform")
         return platforms[name]
 
@@ -470,7 +478,7 @@ def create_app(root: Path) -> FastAPI:
     @app.post("/connections/{name}/disconnect")
     async def disconnect(request: Request, name: str):
         service = platform(name)
-        return await run_action(request, f"disconnect {panel.PLATFORMS[name]}", lambda p, form: service.disconnect(p))
+        return await run_action(request, f"disconnect {name}", lambda p, form: service.disconnect(p))
 
     @app.get("/series")
     def series_list(request: Request):

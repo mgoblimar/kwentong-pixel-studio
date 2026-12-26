@@ -2,7 +2,7 @@
 
 YouTube and Facebook are uploaded from here. A status comes from the note, the action in progress and the last failure.
 The YouTube permission is upload-only, so the app cannot see whether YouTube is done; no text here claims it.
-TikTok is shared by the owner from the tablet's share sheet (upload.js).
+TikTok is shared by the owner from the tablet's share sheet (upload.js); with [tiktok] enabled its card can also send to the inbox.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from kpstudio import dance, encode, post, shorts, vault
 from kpstudio.config import Project
 from kpstudio.make import Report, rel
-from kpstudio.upload import UploadError, facebook, secrets, youtube
+from kpstudio.upload import UploadError, facebook, secrets, tiktok, youtube
 
 PLATFORMS = {"facebook": "Facebook", "youtube": "YouTube"}      # in upload order: YouTube ends with a wait for the thumbnail
 PROCESSING = timedelta(hours=1)        # how long the card still says YouTube may be busy with the video
@@ -190,4 +190,7 @@ def upload(project: Project, ref: str, form: dict[str, str], stage: Callable[[st
 def setup(project: Project) -> Report:
     """Make the secrets folder and its empty secrets.env, then say where things stand."""
     path = secrets.prepare(project)
-    return Report(lines=[f"secrets folder: {path}", f"YouTube: {youtube.connection(project).text}", f"Facebook: {facebook.connection(project).text}"])
+    report = Report(lines=[f"secrets folder: {path}", f"YouTube: {youtube.connection(project).text}", f"Facebook: {facebook.connection(project).text}"])
+    if tiktok.settings(project)["enabled"] is True:
+        report.add(f"TikTok: {tiktok.connection(project).text}")
+    return report

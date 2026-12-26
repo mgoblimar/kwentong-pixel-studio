@@ -43,4 +43,21 @@
   </div>
   <p class="small muted gap">The app may only list your Pages, read a Page's own posts and add posts to it. For this address, the Meta app needs this redirect address:<br><code>{{ fb_callback }}</code></p>
 </section>
+{% if tt %}
+<section class="panel" aria-labelledby="tiktok-title" data-action-base="/connections/tiktok">
+  <h2 id="tiktok-title">TikTok inbox (a try)</h2>
+  {% if not (said and said.ok and said.name == "tiktok") %}<p class="{{ 'problem' if tt.state in ('ended', 'error') else 'gap' }}">{{ tt.text }}</p>{% endif %}
+  <div class="actions gap">
+    {% if tt.state != "setup" %}
+    <form method="post" action="/connections/tiktok/connect">
+      <button{% if tt.state != "on" %} class="primary"{% endif %}>{{ "Connect" if tt.state == "off" else "Reconnect" }}</button>
+    </form>
+    {% endif %}
+    {% if tt.state in ("on", "ended", "error") %}
+    <button data-action="disconnect" data-label="Disconnect TikTok" data-confirm="Disconnect TikTok on this computer?">Disconnect</button>
+    {% endif %}
+  </div>
+  <p class="small muted gap">The app may only send videos to your TikTok inbox; it cannot post them. For this address, the TikTok sandbox needs this redirect address:<br><code>{{ tt_callback }}</code></p>
+</section>
+{% endif %}
 {% endblock %}

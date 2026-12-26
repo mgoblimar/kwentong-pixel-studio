@@ -2,7 +2,7 @@
 
 A local app that turns a short's `scene.json` into an MP4, GIF, `post.md` and an updated vault note. Every action is one function in `kpstudio`; the CLI, the MCP server and the web page all call it and show the same text. No database: the content project's files are the only state.
 
-Bug reports: find the tab or tool in `FEATURES.md`. How a part works: the text at the top of its module. Setup and models: `docs/art.md`, `docs/dance.md`, `docs/azure.md`, `docs/youtube.md`, `docs/facebook.md`. Before adding a feature: `docs/backlog.md`.
+Bug reports: find the tab or tool in `FEATURES.md`. How a part works: the text at the top of its module. Setup and models: `docs/art.md`, `docs/dance.md`, `docs/azure.md`, `docs/youtube.md`, `docs/facebook.md`, `docs/tiktok.md`. Before adding a feature: `docs/backlog.md`.
 
 ## Content project
 
@@ -17,7 +17,7 @@ A separate git repo, usually `../kwentong-pixel` (vault, assets, `shorts/<series
 
 ## Never
 
-- Press Upload or Connect, or start an upload or a sign-in any other way: only the owner does, on the web page. No MCP tool or CLI command may upload. Nothing is sent to TikTok.
+- Press Upload or Connect, or start an upload or a sign-in any other way: only the owner does, on the web page. No MCP tool or CLI command may upload. Nothing is sent to TikTok, except to the owner's own inbox with that button while `[tiktok] enabled` is on.
 - Read, print or ask for `secrets.env`, `tokens.json` or `token.key`; they stay in the `[secrets]` folder, outside both repos.
 - Guess a dancer's name. Only the owner types it; without one `post.md` says TODO.
 - Commit, export or back up a short's `ref/` (other people's videos).

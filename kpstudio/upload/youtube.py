@@ -85,7 +85,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def send(method: str, url: str, headers: dict[str, str], body: bytes | IO[bytes] | None = None, timeout: float = 60) -> Reply:
-    """The one place that reaches Google and Facebook; the tests replace it. Raises OSError when there is no answer."""
+    """The one place that reaches Google, Facebook and TikTok; the tests replace it. Raises OSError when there is no answer."""
     request = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout) as r:

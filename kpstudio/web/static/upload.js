@@ -36,7 +36,7 @@
     const state = $(detail.platform + "-state"), text = $(detail.platform + "-text");
     state.textContent = detail.stage ? "Processing" : "Uploading";
     state.className = "state busy";
-    text.textContent = detail.stage || "Sending the video to " + { youtube: "YouTube", facebook: "Facebook" }[detail.platform];
+    text.textContent = detail.stage || "Sending the video to " + { youtube: "YouTube", facebook: "Facebook", tiktok: "TikTok" }[detail.platform];
     text.className = "small muted";
     text.hidden = false;
     const done = $(detail.platform === "youtube" ? "facebook-state" : null);      // Facebook goes first
