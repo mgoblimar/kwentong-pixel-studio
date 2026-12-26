@@ -99,7 +99,6 @@ ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
     "dance": set_dance,
     "dance-preview": lambda p, ref, form: dance_check.make_preview(p, ref, form.get("name", "")),
     "dance-approve": lambda p, ref, form: dance_check.approve(p, ref, form.get("name", ""), form.get("seen", "")),
-    "upload": lambda p, ref, form: youtube.upload(p, ref),
     "thumbnail": lambda p, ref, form: youtube.set_thumbnail(p, ref),
     "forget-upload": lambda p, ref, form: youtube.forget(p, ref, form.get("video", "")),
     "dance-reopen": lambda p, ref, form: dance_check.reopen(p, ref, form.get("name", "")),
@@ -157,7 +156,7 @@ def create_app(root: Path) -> FastAPI:
                              options=lambda values, names={}: [(v, names.get(v, v)) for v in values])
     pages.env.globals["assets_version"] = int(max(f.stat().st_mtime for f in (HERE / "static").iterdir()))
     busy = threading.Lock()        # held by the one action in progress
-    job: dict = {}                 # what /status shows: running, since, last
+    job: dict = {}                 # what /status shows: running, stage, since, last
     signed: dict = {}              # how the last sign-in went, shown once on Connections
 
     def project() -> Project:
@@ -259,7 +258,7 @@ def create_app(root: Path) -> FastAPI:
         form = {k: str(v) for k, v in (await request.form()).items()}
         if not busy.acquire(blocking=False):
             return JSONResponse({"ok": False, "text": f"busy: {job.get('running', 'an action')} is still running"}, status_code=409)
-        job.update(running=label, since=time.monotonic())
+        job.update(running=label, stage="", since=time.monotonic())
 
         def work() -> dict:   # frees the lock itself, so a closed page cannot free it while the work goes on
             try:
@@ -270,7 +269,7 @@ def create_app(root: Path) -> FastAPI:
             except Exception as exc:   # show it on the page too, not only in the server log
                 log.exception("%s failed", label)
                 result = {"ok": False, "text": f"error: {type(exc).__name__}: {exc} (traceback in the server window)"}
-            job.update(running="", last={"name": label, **result})
+            job.update(running="", stage="", last={"name": label, **result})
             busy.release()
             return result
 
@@ -292,13 +291,16 @@ def create_app(root: Path) -> FastAPI:
     def status():
         """The action in progress and the last result, for a page opened or reloaded meanwhile."""
         now = job.get("running", "")
-        return {"running": now, "seconds": round(time.monotonic() - job["since"]) if now else 0, "last": job.get("last")}
+        return {"running": now, "seconds": round(time.monotonic() - job["since"]) if now else 0, "last": job.get("last"),
+                **({"stage": job["stage"]} if job.get("stage") else {})}
 
     @app.post("/action/{series}/{slug}/{name}")
     async def action(request: Request, series: str, slug: str, name: str):
+        ref = f"{series}/{slug}"
+        if name == "upload":
+            return await run_action(request, f"upload {ref}", lambda p, form: youtube.upload(p, ref, lambda text: job.update(stage=text)))
         if name not in ACTIONS:
             raise HTTPException(404, f"unknown action '{name}'")
-        ref = f"{series}/{slug}"
         return await run_action(request, f"{name} {ref}", lambda p, form: ACTIONS[name](p, ref, form))
 
     @app.get("/write")

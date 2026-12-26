@@ -336,6 +336,16 @@ def test_a_wrong_thumbnail_stops_the_upload_first(ready, google, size, kind, say
     assert not report.ok and says in report.text() and not google.video
 
 
+def test_status_says_when_only_the_thumbnail_is_left(ready, google, monkeypatch):
+    sign_in(ready)
+    Image.new("RGB", (1080, 1920)).save(shorts.resolve(ready, REF).folder / "thumbnail.png")
+    client, seen = TestClient(create_app(ready.root), base_url=LOCAL), []
+    monkeypatch.setattr(youtube.time, "sleep", lambda s: seen.append(client.get("/status").json()))
+    assert client.post(f"/action/{REF}/upload").json()["ok"]
+    assert seen[0]["running"] == f"upload {REF}" and seen[0]["stage"].startswith("Video uploaded")
+    assert "stage" not in client.get("/status").json()
+
+
 def test_a_deleted_video_is_cleared_and_can_be_uploaded_again(ready, google):
     before = vault.read(shorts.resolve(ready, REF).note)
     sign_in(ready)

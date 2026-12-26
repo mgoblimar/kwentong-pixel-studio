@@ -139,7 +139,14 @@ const kp = (() => {
     const base = button.closest("[data-action-base]").dataset.actionBase;
     setBusy(label);
     toast(label + " is running", "You can keep browsing. The result shows here.");
-    let data;
+    let data, stage = "", over = false;
+    const watch = setInterval(async () => {                 // a long action may say how far it is
+      const state = await fetch("/status").then((r) => r.json()).catch(() => ({}));
+      if (over || !state.stage || state.stage === stage) return;
+      stage = state.stage;
+      setBusy(stage, state.seconds);
+      toast(stage, "You can keep browsing. The result shows here.");
+    }, 2000);
     try {
       const res = await fetch(base + "/" + button.dataset.action, { method: "POST", body: form });
       data = res.headers.get("content-type")?.includes("json") ? await res.json() : { ok: false, text: await res.text() };
@@ -149,6 +156,9 @@ const kp = (() => {
       }
     } catch {
       data = { ok: false, text: "The studio stopped answering. Look at the window where `kpstudio web` runs." };
+    } finally {
+      over = true;
+      clearInterval(watch);
     }
     setBusy("");
     if (data.ok && data.url) await load(data.url, { push: data.url !== location.pathname });
@@ -166,7 +176,7 @@ const kp = (() => {
     try {
       const state = await (await fetch("/status")).json();
       if (state.running) {
-        setBusy(state.running, state.seconds);
+        setBusy(state.stage || state.running, state.seconds);
         return setTimeout(follow, 1500);
       }
       if (busy) {

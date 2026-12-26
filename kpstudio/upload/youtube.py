@@ -26,6 +26,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from datetime import time as clock
@@ -448,8 +449,9 @@ def set_thumbnail(project: Project, ref: str) -> Report:
     return Report(lines=[f"{path.name} sent to YouTube; it can take a few minutes to show"])
 
 
-def upload(project: Project, ref: str) -> Report:
-    """The short's exported MP4 to YouTube, then youtube_id, youtube_status and uploaded_at in its note, then the thumbnail."""
+def upload(project: Project, ref: str, stage: Callable[[str], object] = lambda text: None) -> Report:
+    """The short's exported MP4 to YouTube, then youtube_id, youtube_status and uploaded_at in its note, then the thumbnail.
+    stage gets a line to show when the video is up and only the thumbnail is left."""
     d = shorts.details(project, ref)
     p, short = plan(project, d), d.short
     if p.problem:
@@ -490,6 +492,7 @@ def upload(project: Project, ref: str) -> Report:
     if project.settings.get("git", {}).get("commit", True):
         report.add(gitops.commit_paths(project.root, [short.note], f"docs: {short.slug} uploaded to YouTube"))
     if p.thumbnail:                              # last, so a stop during the wait loses nothing
+        stage("Video uploaded, waiting to send the thumbnail")
         time.sleep(float(settings(project)["thumbnail_wait_s"]))
         done = set_thumbnail(project, short.ref)
         report.ok = done.ok
