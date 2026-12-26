@@ -6,7 +6,7 @@ sign-in after 7 days ([youtube] sign_in_days), so the connect time is kept and a
 
 Upload: Google's resumable protocol. A broken connection continues from the last byte Google has, also when the owner
 presses Upload again later, so one short does not become two videos. A video is never sent as public. With a
-planned_date it is private plus publishAt, and YouTube makes it public at [youtube] publish_time.
+planned_date it is private plus publishAt, and YouTube makes it public at the note's planned_time, else [youtube] publish_time.
 "Made for kids" is the owner's legal statement: the Upload panel asks every time. Without an answer it is
 [youtube] made_for_kids, or made_for_kids in the note, and never assumed.
 
@@ -300,8 +300,9 @@ def video_text(text: str) -> dict:
     return {"title": clean(parts["Title"], TITLE_MAX), "description": clean("\n\n".join(x for x in lines if x), TEXT_MAX), "tags": tags}
 
 
-def publish_at(planned: str, cfg: dict) -> datetime | None:
-    """planned_date at the usual time, or None when there is none or it is not safely ahead."""
+def publish_at(note: dict[str, str], cfg: dict) -> datetime | None:
+    """planned_date at planned_time, else at the usual time; None without a date or when it is not safely ahead."""
+    planned, hour = note.get("planned_date", ""), note.get("planned_time", "")
     if not planned:
         return None
     try:
@@ -309,8 +310,10 @@ def publish_at(planned: str, cfg: dict) -> datetime | None:
     except ValueError:
         raise UploadError(f"planned_date '{planned}' is not YYYY-MM-DD") from None
     try:
-        at = clock.fromisoformat(str(cfg["publish_time"]))
+        at = clock.fromisoformat(hour or str(cfg["publish_time"]))
     except ValueError:
+        if hour:
+            raise UploadError(f"planned_time '{hour}' must look like 18:00") from None
         raise UploadError("[youtube] publish_time in kpstudio.toml must look like 18:00") from None
     when = datetime.combine(day, at, zone(cfg))
     return when if when - now() > LEAD else None
@@ -358,7 +361,7 @@ def plan(project: Project, d: shorts.Details, answers: Answers | None = None, ag
             raise UploadError("no post.md yet; run Write post")
         snippet = video_text(d.files["post"].read_text(encoding="utf-8", errors="replace"))
         # a short marked as posted is public already, so a second copy must not go public by itself
-        when = None if d.short.status == "posted" else publish_at(note.get("planned_date", ""), cfg)
+        when = None if d.short.status == "posted" else publish_at(note, cfg)
         kids, picture = answers.kids if answers else made_for_kids(note, cfg), thumbnail(d.short.folder)
     except UploadError as exc:
         return Plan(str(exc))

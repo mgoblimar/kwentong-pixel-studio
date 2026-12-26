@@ -6,7 +6,7 @@ token is stored; it has no end date, but Facebook can end it, which shows as err
 
 Upload: start, send the bytes, finish. An unfinished upload keeps its video id, so pressing Upload again goes on with
 the same Reel instead of making a second one. A Reel is never sent as published: with a planned_date 30 minutes to 29
-days ahead Facebook posts it at [youtube] publish_time, else it is a draft.
+days ahead Facebook posts it at the note's planned_time, else [youtube] publish_time; otherwise it is a draft.
 Facebook allows 30 Reels per Page in 24 hours; the count is kept per computer, beside the sign-in.
 Every Reel is a copy with 48 kHz stereo sound, silent or not: Facebook asks for that and does not say whether a video
 without an audio track is accepted. The exported MP4 is never changed.
@@ -275,14 +275,13 @@ def plan(project: Project, d: shorts.Details, again: str = "") -> Plan:
         check_fit(measure(d.files["mp4"], d.files["mp4"].stat().st_mtime_ns))
         if data := secrets.load(project, NAME):
             check_limit(project, data["id"])
-        planned = note.get("planned_date", "")
-        when = youtube.publish_at(planned, youtube.settings(project))
+        when = youtube.publish_at(note, youtube.settings(project))
     except UploadError as exc:
         return Plan(str(exc))
     if d.short.status == "posted":               # public already, so a second copy must not post itself
         return Plan("", text, None, "this short is marked as posted")
     if when is None:
-        return Plan("", text, None, "the planned date is too close or has passed" if planned else "there is no planned date")
+        return Plan("", text, None, "the planned date is too close or has passed" if note.get("planned_date") else "there is no planned date")
     if when - youtube.now() > FARTHEST:
         return Plan("", text, None, "Facebook schedules at most 29 days ahead")
     return Plan("", text, when)

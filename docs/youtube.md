@@ -53,7 +53,7 @@ In Testing, Google ends the sign-in 7 days after you connect. Press **Reconnect*
 - **Title:** from `post.md`, cut to 100 characters, without `<` and `>`.
 - **Description:** the description, the source note, the dance credit and the hashtags. The hashtags are also the tags.
 - A `post.md` with TODO in one of these is refused.
-- **Private or scheduled:** with a `planned_date` that is at least 30 minutes ahead, the video is private and YouTube makes it public that day at `publish_time`. A date that has passed, no date, or a short already marked as posted stays private.
+- **Private or scheduled:** with a `planned_date` that is at least 30 minutes ahead, the video is private and YouTube makes it public that day at the note's `planned_time` (like `"19:00"`), or at `publish_time` without one. A date that has passed, no date, or a short already marked as posted stays private.
 - The note gets `youtube_id`, `youtube_status` (`private` or `scheduled`) and `uploaded_at`. With a `youtube_id` a short is not uploaded again.
 - **Deleted videos:** the app cannot see your channel, so it does not notice a video you delete in YouTube Studio. Press **I deleted it on YouTube** on the short's page afterwards; it clears the three fields and sends nothing to YouTube.
 - **Sound:** Silent sends a copy without an audio track, made in the short's `render/` folder; the exported MP4 is never changed. Studio sound sends the MP4 as it is. A short with a `dance*.json` starts on Silent, the others on Studio sound.

@@ -42,7 +42,7 @@ If Facebook asks for a login configuration, make one under **Facebook Login for 
 ## What is uploaded
 
 - **Text:** a Reel shows no title of its own, so the title is the first line. Then the same as on YouTube: the description, source note, dance credit and hashtags from `post.md`. TODO in one of these is refused.
-- **Scheduled or draft:** scheduled at `[youtube] publish_time` when `planned_date` is 30 minutes to 29 days ahead. Otherwise, or when the short is already marked as posted, it is a draft that you publish in Meta Business Suite.
+- **Scheduled or draft:** scheduled at the note's `planned_time`, or `[youtube] publish_time` without one, when `planned_date` is 30 minutes to 29 days ahead. Otherwise, or when the short is already marked as posted, it is a draft that you publish in Meta Business Suite.
 - **Checks:** 3 to 90 seconds, 9:16, at least 540x960, 24 to 60 frames a second.
 - **Sound:** Facebook asks for 48 kHz stereo AAC, and its docs do not say whether a video without an audio track is accepted. So the studio sends a copy, made in the short's `render/` folder: Studio sound has the MP4's own sound converted, Silent has a silent track. The exported MP4 is never changed.
 - **Songs:** Facebook's upload cannot attach a song from its music library. Add it in Facebook's own editor before you publish. Which songs a Page may use is up to Facebook, and it can mute or block a Reel over its music.

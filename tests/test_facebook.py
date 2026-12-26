@@ -179,6 +179,29 @@ def test_a_scheduled_reel_fills_the_note(ready, meta):
     assert send(ready, again="77").ok and len(meta.reels) == 2
 
 
+def add_time(project, value: str) -> None:
+    note = shorts.resolve(project, REF).note
+    text = note.read_bytes().decode()
+    note.write_bytes(text.replace("status: ", f"planned_time: {value}\r\nstatus: ", 1).encode())
+
+
+def test_both_platforms_use_the_planned_time(ready, meta, google):
+    sign_in(ready)
+    test_upload.sign_in(ready)
+    planned = plan_in(ready, 10)
+    add_time(ready, '"19:30"')
+    assert "19:30" in TestClient(create_app(ready.root), base_url=LOCAL).get(f"/short/{REF}").text
+    assert send(ready).ok and youtube.upload(ready, REF).ok
+    assert google.video["status"]["publishAt"] == f"{planned}T19:30:00+08:00"
+    assert int(meta.reels[0]["scheduled_publish_time"]) == int(datetime.fromisoformat(f"{planned}T19:30:00+08:00").timestamp())
+
+
+def test_a_wrong_planned_time_is_not_guessed(ready):
+    add_time(ready, "7pm")
+    d = shorts.details(ready, REF)
+    assert "'7pm' must look like" in facebook.plan(ready, d).problem and "'7pm' must look like" in youtube.plan(ready, d).problem
+
+
 @pytest.mark.parametrize("days, why", [(30, "at most 29 days"), (-1, "has passed"), (None, "no planned date")])
 def test_these_become_drafts(ready, meta, days, why):
     sign_in(ready)
