@@ -68,30 +68,7 @@
     </ol>
     {% if d.scene_error %}<p class="problem small">{{ d.scene_error }}</p>{% endif %}
 
-    {% if uploads %}
-    <div class="bar tight"><h2>YouTube</h2></div>
-    {% if youtube_id %}
-      <p class="gap">Uploaded: <a href="https://studio.youtube.com/video/{{ youtube_id }}/edit" target="_blank" rel="noopener">{{ youtube_id }}</a></p>
-      <div class="actions gap" data-fields>
-        {% if thumbnail and youtube.state in ("on", "soon") %}<button data-action="thumbnail" data-label="Send thumbnail" data-confirm="Send the thumbnail in {{ folder }} to this YouTube video? It replaces the one there.">Send thumbnail again</button>{% endif %}
-        <button data-action="forget-upload" data-send="video={{ youtube_id|urlencode }}" data-label="Clear upload" data-confirm="Did you already delete this video in YouTube Studio? This only clears it from the note, so the short can be uploaded again. If the video is still on YouTube, you could end up with two.">I deleted it on YouTube</button>
-      </div>
-    {% else %}
-      {% if youtube.state in ("soon", "ended", "error") %}<p class="problem small">{{ youtube.text }} <a href="/connections">Connections</a></p>{% endif %}
-      {% if upload.problem %}
-        <p class="small muted gap">Upload: {{ upload.problem }}</p>
-      {% elif youtube.state in ("on", "soon") %}
-        {% set goes = "It goes public by itself on " ~ upload.when.strftime("%a %d %b %Y, %H:%M") ~ "." if upload.when else "It stays private." %}
-        <p class="small gap">“{{ upload.title }}”. {{ goes }}{% if not approved %} This render is not approved yet.{% endif %}</p>
-        <p class="small muted gap">{{ "Made for kids" if upload.body.status.selfDeclaredMadeForKids else "Not made for kids" }}. Thumbnail: {% if upload.thumbnail %}{{ upload.thumbnail.name }}, sent about two minutes after the video{% else %}YouTube picks a frame; to use your own, put a 1080x1920 thumbnail.png in {{ folder }}{% endif %}.</p>
-        <div class="actions gap" data-fields>
-          <button data-action="upload" data-label="Upload to YouTube" data-confirm="Upload this video to YouTube? {{ goes }}{% if not approved %} This render is not approved yet.{% endif %}">Upload</button>
-        </div>
-      {% elif youtube.state in ("off", "setup") %}
-        <p class="small muted gap">Not connected. <a href="/connections">Connections</a></p>
-      {% endif %}
-    {% endif %}
-    {% endif %}
+    {% if uploads and ("mp4" in d.files or youtube_id) %}{% include "upload.html" %}{% endif %}
 
     <div class="bar tight"><h2>Note</h2><a class="button" href="/write/{{ s.series }}/{{ s.slug }}">Edit note</a></div>
     <p class="gap"><b>Hook:</b> {{ d.brief.hook or "none yet" }}</p>
@@ -105,7 +82,7 @@
         {% if d.scene or d.scene_error %}
           <button data-action="validate" data-label="Validate">Validate</button>
           <button data-action="frames" data-label="Render frames">Frames</button>
-          <button data-action="post" data-label="Write post">{{ "Rewrite" if post else "Write" }} post</button>
+          <button data-action="post" data-label="Write post"{% if panel.edited %} data-send="replace=on" data-confirm="Replace post.md with a new text? Your own title, caption and hashtags are lost."{% endif %}>{{ "Rewrite" if post else "Write" }} post</button>
           <button data-action="golden" data-label="Save golden" data-confirm="Store this output as the short's golden.json?">Save golden</button>
         {% else %}
           <button data-action="new" data-label="New scene">New scene</button>
@@ -144,3 +121,4 @@
   </section>
 </div>
 {% endblock %}
+{% block scripts %}<script src="/static/upload.js?v={{ assets_version }}"></script>{% endblock %}

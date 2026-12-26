@@ -154,6 +154,7 @@ const kp = (() => {
         toast("One action at a time", data.text, "bad");
         return follow();
       }
+      if (data.started) return follow();                    // it runs without this page
     } catch {
       data = { ok: false, text: "The studio stopped answering. Look at the window where `kpstudio web` runs." };
     } finally {
@@ -175,6 +176,7 @@ const kp = (() => {
   async function follow() {
     try {
       const state = await (await fetch("/status")).json();
+      document.dispatchEvent(new CustomEvent("kp:status", { detail: state }));
       if (state.running) {
         setBusy(state.stage || state.running, state.seconds);
         return setTimeout(follow, 1500);

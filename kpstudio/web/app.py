@@ -36,7 +36,7 @@ from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError
-from kpstudio.upload import UploadError, youtube
+from kpstudio.upload import UploadError, panel, youtube
 from kpstudio.vault import STATUSES, VaultError
 
 ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError, UploadError)
@@ -93,7 +93,8 @@ ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
     "make": lambda p, ref, form: make.make(p, ref, commit=form.get("commit") == "on",
                                          skip_hook=form.get("skip_hook") == "on"),
     "hook": lambda p, ref, form: hook.check_hook(p, ref),
-    "post": lambda p, ref, form: make.write_post(p, ref),
+    "post": lambda p, ref, form: make.write_post(p, ref, replace=form.get("replace") == "on"),
+    "post-text": panel.save_text,
     "golden": lambda p, ref, form: make.save_golden(p, ref),
     "status": set_status,
     "dance": set_dance,
@@ -158,6 +159,7 @@ def create_app(root: Path) -> FastAPI:
     pages.env.globals["where"] = "VM" if web_host else "Laptop"     # only the VM's setup sets it
     busy = threading.Lock()        # held by the one action in progress
     job: dict = {}                 # what /status shows: running, stage, since, last
+    failed: dict[str, str] = {}    # short -> why its last upload stopped, until the next try or a restart
     signed: dict = {}              # how the last sign-in went, shown once on Connections
 
     def project() -> Project:
@@ -222,9 +224,10 @@ def create_app(root: Path) -> FastAPI:
         mtime = {k: int(path.stat().st_mtime) for k, path in d.files.items()}
         post = d.files["post"].read_text(encoding="utf-8", errors="replace") if "post" in d.files else ""
         drafts = draft_counts(p, shorts.all_shorts(p)).get(d.short.slug, 0)
+        stage = job.get("stage", "") if job.get("running") == f"upload {d.short.ref}" else None
         return pages.TemplateResponse(request, "short.html", {
             "d": d, "s": d.short, "mtime": mtime, "post": post, "statuses": STATUSES, "drafts": drafts,
-            "youtube": youtube.connection(p), "upload": youtube.plan(p, d), "uploads": youtube.settings(p)["enabled"],
+            "youtube": youtube.connection(p), "panel": panel.view(p, d, stage, failed.get(d.short.ref, "")), "uploads": youtube.settings(p)["enabled"],
             "approved": workflow.approved(d), "thumbnail": any((d.short.folder / n).is_file() for n in youtube.THUMBNAIL_FILES), "folder": make.rel(p, d.short.folder),
             "youtube_id": vault.fields(vault.read(d.short.note)).get("youtube_id", ""),
             "flow": workflow.flow(d, drafts), "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
@@ -274,6 +277,9 @@ def create_app(root: Path) -> FastAPI:
             busy.release()
             return result
 
+        if form.get("background") == "on":       # the page follows /status, so a tablet may sleep or leave
+            threading.Thread(target=work, daemon=True).start()
+            return {"ok": True, "text": "started", "started": True}
         return await run_in_threadpool(work)
 
     @app.post("/dance/upload")
@@ -299,9 +305,25 @@ def create_app(root: Path) -> FastAPI:
     async def action(request: Request, series: str, slug: str, name: str):
         ref = f"{series}/{slug}"
         if name == "upload":
-            return await run_action(request, f"upload {ref}", lambda p, form: youtube.upload(p, ref, lambda text: job.update(stage=text)))
+            sent = await request.form()
+            if sent.get("asked") == "on" and sent.get("youtube") != "on":
+                return {"ok": False, "text": "error: tick a platform first"}
+
+            def send(p: Project, form: dict) -> make.Report:
+                failed.pop(ref, None)
+                try:
+                    report = panel.upload(p, ref, form, lambda text: job.update(stage=text))
+                except Exception as exc:
+                    failed[ref] = str(exc)
+                    raise
+                if not report.ok:
+                    failed[ref] = " ".join(line.removeprefix("error: ") for line in report.lines if line.startswith("error: "))
+                return report
+            return await run_action(request, f"upload {ref}", send)
         if name not in ACTIONS:
             raise HTTPException(404, f"unknown action '{name}'")
+        if name == "forget-upload":
+            failed.pop(ref, None)
         return await run_action(request, f"{name} {ref}", lambda p, form: ACTIONS[name](p, ref, form))
 
     @app.get("/write")

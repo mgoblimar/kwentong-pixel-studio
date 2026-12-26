@@ -97,7 +97,7 @@ def make_short(short: str, commit: bool = True, contact_sheet: bool = False, ski
 
 @server.tool(structured_output=False)
 def write_post(short: str) -> str:
-    """Rewrite exports/<series>/<NN-slug>/post.md with Haiku from the vault note."""
+    """Rewrite exports/<series>/<NN-slug>/post.md with Haiku from the vault note. A file the owner edited is left alone."""
     return run(make.write_post, short)
 
 

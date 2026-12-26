@@ -4,10 +4,16 @@ Runs `claude -p` lean: from an empty temp folder, no tools, no MCP servers, no
 settings, no slash commands, no saved session. If claude is missing or fails, a
 template with TODO lines is written instead, so make never stops on it.
 Settings: [post] in kpstudio.toml (enabled, model, timeout_s, tags, audio).
+
+The Upload panel edits the title, caption and hashtags. An edited file gets a MARK line, and from then on it is
+only rewritten when the owner says so on the web page: these are their own words.
 """
 
 from __future__ import annotations
 
+import hashlib
+import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -22,9 +28,17 @@ SYSTEM = ("You write post drafts for silent pixel-art shorts on YouTube Shorts a
           "Plain, warm, brief. Follow the format exactly and output nothing else.")
 DEFAULTS = {"enabled": True, "model": "haiku", "timeout_s": 120, "tags": ["#pixelart", "#shorts"],
             "audio": "original music and sound effects (made for this short). Swap in a platform sound if you like."}
+EDITED = ("Title", "Description", "Hashtags")      # what the Upload panel may change
+MARK = "<!-- edited by the owner on the Upload panel -->"
+LABEL = re.compile(r"^\s*\*\*([^*:]+):\*\*[ \t]*(.*)$")
+TITLE_MAX, CAPTION_MAX = 100, 4000               # YouTube takes 100 and 5000; the credit and hashtags follow the caption
 REQUIRED = ("**Title:**", "**Description:**", "**Hashtags:**")
 
 Runner = Callable[[str, dict], str]
+
+
+class PostError(Exception):
+    """post.md cannot be saved like this."""
 
 
 def settings(project: Project) -> dict:
@@ -88,6 +102,63 @@ def template(scene: Scene) -> str:
     return "\n\n".join(body)
 
 
+def parts(text: str) -> dict[str, str]:
+    """{label: text} of the '**Label:** text' blocks. A text runs until the next label, so it may have several lines."""
+    found: dict[str, list[str]] = {}
+    lines: list[str] = []
+    for line in text.replace(MARK, "").splitlines():
+        if m := LABEL.match(line):
+            lines = found.setdefault(m.group(1).strip(), [])
+            line = m.group(2)
+        lines.append(line.rstrip())
+    return {label: "\n".join(some).strip() for label, some in found.items()}
+
+
+def version(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def hashtags(text: str) -> str:
+    """'pixelart, #shorts' -> '#pixelart #shorts', each once."""
+    return " ".join(dict.fromkeys(f"#{t}" for t in re.split(r"[\s,#]+", text) if t))
+
+
+def save(path: Path, seen: str, title: str, caption: str, tags: str) -> bool:
+    """Put the owner's title, caption and hashtags into post.md; every other line stays. False when nothing changed.
+    seen is the version() the page showed, so an old page cannot undo a newer text."""
+    text = path.read_text(encoding="utf-8")
+    title, caption = " ".join(title.split()), "\n".join(l.rstrip() for l in caption.strip().splitlines())
+    new = dict(zip(EDITED, (title, caption, hashtags(tags)), strict=True))
+    old = parts(text)
+    if all(old.get(k, "") == v for k, v in new.items()):
+        return False
+    if seen != version(text):
+        raise PostError("post.md was changed somewhere else meanwhile; check the text and try again")
+    if not title or not caption:
+        raise PostError("the title and the caption cannot be empty")
+    if len(title) > TITLE_MAX or len(caption) > CAPTION_MAX:
+        raise PostError(f"the title may have {TITLE_MAX} characters and the caption {CAPTION_MAX}; now {len(title)} and {len(caption)}")
+    if any(LABEL.match(l) or MARK in l for l in caption.splitlines()) or MARK in title:
+        raise PostError("a caption line cannot look like **Label:**; that is how post.md is divided")
+    out: list[str] = []
+    skip, left = False, dict(new)
+    for line in text.replace(MARK, "").rstrip().splitlines():
+        m = LABEL.match(line)
+        label = m.group(1).strip() if m else ""
+        if label in left:
+            out += [f"**{label}:** {left.pop(label)}", ""]
+            skip = True
+        elif m or not skip:
+            skip = False
+            out.append(line)
+    for label, value in left.items():
+        out += ["", f"**{label}:** {value}"]
+    part = path.with_name("post.md.part")
+    part.write_text("\n".join(out).rstrip() + f"\n\n{MARK}\n", encoding="utf-8")
+    os.replace(part, path)
+    return True
+
+
 def add_credit(path: Path, line: str) -> bool:
     """Put the dance credit into an existing post.md. A credit that is already filled in is left alone."""
     text = path.read_text(encoding="utf-8")
@@ -98,8 +169,10 @@ def add_credit(path: Path, line: str) -> bool:
     return True
 
 
-def write(project: Project, scene: Scene, out: Path, force: bool = True, runner: Runner = run_claude) -> tuple[bool, str]:
-    """Write out/post.md. Returns (ok, one line for the report). Without force an existing file is kept."""
+def write(project: Project, scene: Scene, out: Path, force: bool = True, runner: Runner = run_claude,
+          replace: bool = False) -> tuple[bool, str]:
+    """Write out/post.md. Returns (ok, one line for the report). Without force an existing file is kept;
+    the owner's own edits are kept unless replace is set."""
     cfg = settings(project)
     path = out / "post.md"
     label = path.relative_to(project.root).as_posix() if path.is_relative_to(project.root) else str(path)
@@ -107,6 +180,8 @@ def write(project: Project, scene: Scene, out: Path, force: bool = True, runner:
     if path.is_file() and not force:
         done = "; dance credit line updated" if add_credit(path, credit) else ""
         return True, f"post.md kept ({label}); write_post rewrites it{done}"
+    if path.is_file() and not replace and MARK in path.read_text(encoding="utf-8"):
+        return False, f"post.md has your own edits, so it was not rewritten ({label}). To replace them, use Rewrite post on the web page"
     if not cfg["enabled"]:
         return True, "post.md: off in kpstudio.toml"
     ok = True

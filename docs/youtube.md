@@ -56,13 +56,16 @@ In Testing, Google ends the sign-in 7 days after you connect. Press **Reconnect*
 - **Private or scheduled:** with a `planned_date` that is at least 30 minutes ahead, the video is private and YouTube makes it public that day at `publish_time`. A date that has passed, no date, or a short already marked as posted stays private.
 - The note gets `youtube_id`, `youtube_status` (`private` or `scheduled`) and `uploaded_at`. With a `youtube_id` a short is not uploaded again.
 - **Deleted videos:** the app cannot see your channel, so it does not notice a video you delete in YouTube Studio. Press **I deleted it on YouTube** on the short's page afterwards; it clears the three fields and sends nothing to YouTube.
-- If the connection breaks for good, press Upload again. It continues the same video.
+- **Sound:** Silent sends a copy without an audio track, made in the short's `render/` folder; the exported MP4 is never changed. Studio sound sends the MP4 as it is. A short with a `dance*.json` starts on Silent, the others on Studio sound.
+- **AI label:** YouTube's "altered or synthetic content" answer, for videos that look real. It is off unless you tick it.
+- **Upload again** sends a second video and puts the new id in the note. The first one stays on YouTube until you delete it there.
+- If the connection breaks for good, upload again from the same panel. It continues the same video.
 
-- **Made for kids:** the answer in `made_for_kids`. It is your legal statement, so there is no default and nothing uploads without it. For one short, write `made_for_kids: true` (or `false`) in its note.
+- **Made for kids:** the answer in `made_for_kids`. It is your legal statement, so the panel asks at every upload, with **Not made for kids** ticked unless `made_for_kids` says otherwise. Your answer is saved in the note as `made_for_kids`.
 - **Thumbnail:** your own `thumbnail.png` or `thumbnail.jpg` in the short's folder, `shorts/<series>/<NN-slug>/`. It must be 9:16, at least 640 high (1080x1920 is good) and at most 50 MB. Without one, YouTube picks a frame. YouTube needs to finish processing first, so the app waits `thumbnail_wait_s` and then sends it. If it does not show after a few minutes, press **Send thumbnail again** on the short's page. The channel must be verified (youtube.com/verify).
 - **Playlist:** set it yourself in YouTube Studio. Google allows it only with a permission that can also change and delete videos, which this app does not ask for.
 
-## Settings (kpstudio.toml, all optional except made_for_kids)
+## Settings (kpstudio.toml, all optional)
 
 ```toml
 [secrets]
@@ -74,7 +77,7 @@ enabled = true
 sign_in_days = 7           # 0 once the Google app is published
 publish_time = "18:00"
 utc_offset = "+08:00"
-made_for_kids = false      # required, no default: true or false
+made_for_kids = false      # where the box on the panel starts
 thumbnail_wait_s = 120     # raise it if thumbnails often do not show
 ```
 

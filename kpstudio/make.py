@@ -155,10 +155,10 @@ def make(project: Project, ref: str, commit: bool = True, skip_hook: bool = Fals
     return report
 
 
-def write_post(project: Project, ref: str) -> Report:
-    """(Re)write exports/<series>/<id>/post.md with Haiku, even if one exists."""
+def write_post(project: Project, ref: str, replace: bool = False) -> Report:
+    """(Re)write exports/<series>/<id>/post.md with Haiku, even if one exists. replace: also over the owner's own edits."""
     scene = load_scene(project.short_dir(ref) / "scene.json")
-    ok, line = post.write(project, scene, Paths.of(project, scene).exports, force=True)
+    ok, line = post.write(project, scene, Paths.of(project, scene).exports, force=True, replace=replace)
     return Report(lines=[line]) if ok else Report().fail(line)
 
 

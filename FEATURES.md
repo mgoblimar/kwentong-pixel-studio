@@ -67,15 +67,24 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **Click:** a type, Used by, search, or an image to see it large. "No use found" does not prove a file is unused.
 - **Files:** `assets.html`, `assets.js`, `assets.py`
 
-### Uploads: Connections * `/connections`, and YouTube on a short's page
-- **Does:** signs in to YouTube, and uploads a short's exported MP4 as a private or scheduled video. Setup: `docs/youtube.md`.
-- **Click:** Connections > Connect, Reconnect or Disconnect. On a short: Upload, which first says whether the video will go public by
-  itself, the made for kids answer and the thumbnail. Once uploaded: Send thumbnail again, and I deleted it on YouTube
-  (clears the note's upload fields). The Upload button shows only with a video, a finished `post.md`, a live sign-in and no `youtube_id` in the note.
+### Uploads: Connections * `/connections`, and the Upload panel on a short's page
+- **Does:** signs in to YouTube, uploads a short's exported MP4 as a private or scheduled video, and shares it to TikTok from the
+  tablet. The panel shows once a short has a video. Setup: `docs/youtube.md`.
+- **Click:** Connections > Connect, Reconnect or Disconnect.
+- **Post text:** Title, Caption and Hashtags save to `post.md` (Save text, or by uploading). Make keeps that file; Rewrite post asks
+  before replacing your own text, and the CLI and MCP refuse to.
+- **YouTube card:** choose Silent or Studio sound (Silent first for a short with a dance), Not made for kids, and the AI label. The answers go in
+  the note. Upload to selected sends the ticked cards in the background; the box before it says when the video goes public.
+  Once uploaded: Send thumbnail again, I deleted it on YouTube (clears the note's upload fields), and Upload again for a second copy.
+- **Status:** Not sent, Uploading, Processing, Sent, Scheduled, or Failed with the reason. The app cannot see whether YouTube is done.
+- **TikTok card:** Share to TikTok copies the caption and opens Android's share sheet with the MP4. It needs the https address;
+  a browser that cannot share files gets Download. "Shared" is remembered on that device only.
+- **Facebook card:** a placeholder, no upload yet.
 - **Sign-in end:** a Google app in Testing ends it 7 days after Connect. Connections shows the day; the short's page warns in the last day.
 - **Token store:** `tokens.json` (encrypted) and `secrets.env` (client ID and secret) in the `[secrets]` folder, outside both repos.
   `kpstudio connections` makes the folder and says what is missing.
-- **Files:** `connections.html`, `short.html`, `upload/youtube.py` (sign-in, upload), `upload/secrets.py` (token store),
+- **Files:** `connections.html`, `upload.html`, `upload.js`, `upload/panel.py` (cards, answers), `post.py` (saving the text),
+  `upload/youtube.py` (sign-in, upload), `upload/secrets.py` (token store),
   `deploy/azure/kp-setup.sh` (the key on the VM)
 
 ## MCP tools

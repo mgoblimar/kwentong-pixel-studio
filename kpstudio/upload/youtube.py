@@ -7,7 +7,8 @@ sign-in after 7 days ([youtube] sign_in_days), so the connect time is kept and a
 Upload: Google's resumable protocol. A broken connection continues from the last byte Google has, also when the owner
 presses Upload again later, so one short does not become two videos. A video is never sent as public. With a
 planned_date it is private plus publishAt, and YouTube makes it public at [youtube] publish_time.
-"Made for kids" is the owner's legal statement: [youtube] made_for_kids, or made_for_kids in the note. Never assumed.
+"Made for kids" is the owner's legal statement: the Upload panel asks every time. Without an answer it is
+[youtube] made_for_kids, or made_for_kids in the note, and never assumed.
 
 Thumbnail: thumbnail.png or .jpg in the short's folder. Google applies it to a Short only once the video is processed,
 and youtube.upload may not ask whether that is so; hence the wait, and a button to send it again.
@@ -35,7 +36,7 @@ from typing import IO
 
 from PIL import Image
 
-from kpstudio import gitops, shorts, vault
+from kpstudio import encode, gitops, post, shorts, vault
 from kpstudio.config import Project
 from kpstudio.make import Report, rel
 from kpstudio.upload import UploadError, secrets
@@ -250,6 +251,20 @@ def access_token(project: Project) -> str:
 
 # ---- what is sent
 
+SOUNDS = ("silent", "studio")                    # no audio track, or the MP4 as it is
+
+
+@dataclass(frozen=True)
+class Answers:
+    """What the Upload panel asks before each upload."""
+    kids: bool                                   # made for kids
+    ai: bool                                     # YouTube's label for realistic altered or synthetic content
+    sound: str
+
+    def note(self) -> dict[str, str]:
+        return {"made_for_kids": str(self.kids).lower(), "ai_content": str(self.ai).lower(), "upload_sound": self.sound}
+
+
 @dataclass(frozen=True)
 class Plan:
     problem: str = ""                            # why this short cannot be uploaded now
@@ -267,10 +282,10 @@ def clean(text: str, most: int) -> str:
     return re.sub(r"[<>]", "", text).strip()[:most].strip()
 
 
-def video_text(post: str) -> dict:
+def video_text(text: str) -> dict:
     """Title, description and tags from post.md. The description ends with the source, the dance credit and the hashtags."""
-    parts = {k: shorts.bold_line(post, k) for k in ("Title", "Description", "Source note", "Dance credit", "Hashtags")}
-    parts = {k: "" if v.startswith("**") else v for k, v in parts.items()}      # an empty line picks up the next label
+    found = post.parts(text)
+    parts = {k: found.get(k, "") for k in ("Title", "Description", "Source note", "Dance credit", "Hashtags")}
     if missing := [k for k in ("Title", "Description") if not clean(parts[k], TITLE_MAX)]:
         raise UploadError(f"post.md has no {' or '.join(missing).lower()}")
     if todo := [k for k, v in parts.items() if "TODO" in v]:
@@ -328,14 +343,15 @@ def thumbnail(folder: Path) -> Path | None:
     return path
 
 
-def plan(project: Project, d: shorts.Details) -> Plan:
+def plan(project: Project, d: shorts.Details, answers: Answers | None = None, again: str = "") -> Plan:
+    """again: the video already on YouTube that the owner chose to upload once more."""
     cfg = settings(project)
     note = vault.fields(vault.read(d.short.note))
     try:
         if not cfg["enabled"]:
             raise UploadError("uploads are off in kpstudio.toml")
-        if note.get("youtube_id"):
-            raise UploadError(f"already on YouTube as {note['youtube_id']}; if you deleted it there, press I deleted it on YouTube")
+        if note.get("youtube_id") and note["youtube_id"] != again:
+            raise UploadError(f"already on YouTube as {note['youtube_id']}; press Upload again for a second copy, or I deleted it on YouTube if it is gone")
         if "mp4" not in d.files:
             raise UploadError("no video yet; run Make video")
         if "post" not in d.files:
@@ -343,10 +359,14 @@ def plan(project: Project, d: shorts.Details) -> Plan:
         snippet = video_text(d.files["post"].read_text(encoding="utf-8", errors="replace"))
         # a short marked as posted is public already, so a second copy must not go public by itself
         when = None if d.short.status == "posted" else publish_at(note.get("planned_date", ""), cfg)
-        kids, picture = made_for_kids(note, cfg), thumbnail(d.short.folder)
+        kids, picture = answers.kids if answers else made_for_kids(note, cfg), thumbnail(d.short.folder)
     except UploadError as exc:
         return Plan(str(exc))
-    status = {"privacyStatus": "private", "selfDeclaredMadeForKids": kids} | ({"publishAt": when.isoformat()} if when else {})
+    status = {"privacyStatus": "private", "selfDeclaredMadeForKids": kids}
+    if answers:
+        status["containsSyntheticMedia"] = answers.ai
+    if when:
+        status["publishAt"] = when.isoformat()
     return Plan("", {"snippet": snippet, "status": status}, when, picture)
 
 
@@ -449,15 +469,18 @@ def set_thumbnail(project: Project, ref: str) -> Report:
     return Report(lines=[f"{path.name} sent to YouTube; it can take a few minutes to show"])
 
 
-def upload(project: Project, ref: str, stage: Callable[[str], object] = lambda text: None) -> Report:
+def upload(project: Project, ref: str, stage: Callable[[str], object] = lambda text: None,
+           answers: Answers | None = None, again: str = "") -> Report:
     """The short's exported MP4 to YouTube, then youtube_id, youtube_status and uploaded_at in its note, then the thumbnail.
     stage gets a line to show when the video is up and only the thumbnail is left."""
     d = shorts.details(project, ref)
-    p, short = plan(project, d), d.short
+    p, short = plan(project, d, answers, again), d.short
     if p.problem:
         return Report().fail(f"error: {p.problem}")
     access_token(project)
     movie = d.files["mp4"]
+    if answers and answers.sound == "silent":
+        movie = encode.without_sound(movie, short.folder / "render" / f"{short.slug}_silent.mp4")
     stat = movie.stat()
     print_ = hashlib.sha256(json.dumps([p.body, stat.st_size, stat.st_mtime_ns], sort_keys=True).encode()).hexdigest()
     waiting = ((secrets.load(project, NAME) or {}).get("pending") or {}).get(short.ref) or {}
@@ -484,7 +507,7 @@ def upload(project: Project, ref: str, stage: Callable[[str], object] = lambda t
     at = now().astimezone(zone(settings(project)))
     try:
         vault.set_fields(short.note, {"youtube_id": vault.scalar(found), "youtube_status": vault.scalar(status),
-                                      "uploaded_at": vault.scalar(f"{at:%Y-%m-%d %H:%M}")})
+                                      "uploaded_at": vault.scalar(f"{at:%Y-%m-%d %H:%M}"), **(answers.note() if answers else {})})
     except (vault.VaultError, OSError) as exc:
         return report.fail(f"error: the note was not updated ({exc}); add youtube_id: {found} yourself, or it can be uploaded twice")
     remember(project, short.ref, None)

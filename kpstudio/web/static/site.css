@@ -158,6 +158,25 @@ summary { cursor: pointer; font-weight: 600; }
 .sheet { display: block; overflow: auto; }
 .sheet img { display: block; max-width: 100%; }
 
+/* ---------- upload panel ---------- */
+.upload { margin: 0 0 22px; }
+.upload .field { margin: 0 0 12px; }
+.upload .field > input, .upload .field > textarea { width: 100%; }
+.platforms { display: grid; gap: 10px; margin: 14px 0; }
+.platform { padding: 12px 16px; }
+.platform-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.platform-head label.check, .platform-head b { font-weight: 650; }
+.platform-head b { display: inline-flex; align-items: center; min-height: 36px; }
+.state { margin-left: auto; padding: 1px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
+.state.good { border-color: var(--good); color: var(--good); }
+.state.bad { border-color: var(--bad); color: var(--bad); }
+.state.busy { border-color: var(--next); color: var(--next); font-weight: 600; }
+.platform .problem { margin: 6px 0; }
+.asks { display: grid; gap: 2px; margin: 8px 0 0; }
+.upload .asks .field { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; margin: 0 0 4px; }
+.upload .asks .field select { width: auto; justify-self: start; }
+.platform details { margin-top: 10px; padding-bottom: 0; }
+
 @media (max-width: 1100px) {
   .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
   .short { grid-template-columns: minmax(240px, 36%) minmax(0, 1fr); gap: 22px; }

@@ -99,7 +99,7 @@ def pages(project: Project, short: str) -> dict[str, str]:
     if notes := series.series_notes(project):
         found["one-series"] = f"/series/{notes[0].key}"
     if one:
-        found |= {"short": f"/short/{one.ref}", "edit-note": f"/write/{one.ref}"}
+        found |= {"short": f"/short/{one.ref}", "upload": f"/short/{one.ref}#upload", "edit-note": f"/write/{one.ref}"}
     return found
 
 

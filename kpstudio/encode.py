@@ -47,6 +47,20 @@ def encode_mp4(frames_dir: Path, audio: Path, out: Path, fps: int, size: tuple[i
     return out
 
 
+def without_sound(movie: Path, out: Path) -> Path:
+    """A copy of the MP4 with the same picture and no audio track. Kept until the MP4 changes, and dated like it, so an
+    interrupted upload of the copy can go on."""
+    made = movie.stat()
+    if out.is_file() and int(out.stat().st_mtime) == int(made.st_mtime):
+        return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    part = out.with_name(f"{out.stem}.part.mp4")
+    ffmpeg("-i", str(movie), "-map", "0:v", "-c", "copy", "-movflags", "+faststart", str(part))
+    os.utime(part, ns=(made.st_atime_ns, made.st_mtime_ns))
+    os.replace(part, out)
+    return out
+
+
 def encode_gif(frames_dir: Path, out: Path, fps: int, gif_fps: int, size: tuple[int, int],
                overlay: Path | None = None) -> Path:
     w, h = size
