@@ -33,6 +33,7 @@ class Meta:
         self.calls, self.got, self.reels, self.faults = [], b"", [], []
         self.granted, self.finish_fault, self.token_dead = list(facebook.SCOPES), None, False
         self.processing = {"status": "complete"}
+        self.reel: dict = {}             # what a read back says
 
     def __call__(self, method, url, headers, body=None, timeout=60):
         self.calls.append((method, url))
@@ -66,6 +67,9 @@ class Meta:
         assert form.pop("access_token") == PAGE
         if self.token_dead:
             return ok({"error": {"code": 190, "message": f"Malformed access token {PAGE}"}}, 400)
+        if form.get("fields", "").startswith("published"):
+            assert method == "GET"
+            return ok(self.reel) if self.reel else ok({"error": {"code": 100, "message": "no such Reel"}}, 400)
         if path == "77":
             return ok({"status": {"video_status": "processing", "processing_phase": self.processing, "uploading_phase": {
                 "status": "in_progress", "bytes_transfered": len(self.got)}, "publishing_phase": {"publish_status": "draft"} if self.reels else {}}})
@@ -229,11 +233,12 @@ def test_facebook_can_have_its_own_date(ready, meta, google):
     assert send(ready).ok and youtube.upload(ready, REF).ok
     assert google.video["status"]["publishAt"] == f"{planned}T18:00:00+08:00"
     assert int(meta.reels[0]["scheduled_publish_time"]) == int(datetime.fromisoformat(f"{own}T14:00:00+08:00").timestamp())
-    vault.set_fields(shorts.resolve(ready, REF).note, {"status": "posted"})
+    assert note_of(ready)["facebook_publish_at"] == f"{own} 14:00"
+    vault.set_fields(shorts.resolve(ready, REF).note, {"status": "posted", "posted_facebook": "2026-12-20"})
     d = shorts.details(ready, REF)
     assert facebook.plan(ready, d, "77").when is None                            # a second copy never posts itself
-    vault.set_fields(d.short.note, {"facebook_id": ""})
-    assert facebook.plan(ready, d).when is not None
+    vault.set_fields(d.short.note, {"facebook_id": "", "posted_facebook": "", "posted_youtube": "yes"})
+    assert facebook.plan(ready, d).when is not None                              # posted elsewhere is no reason to hold it back
 
 
 def test_a_wrong_planned_time_is_not_guessed(ready):

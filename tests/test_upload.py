@@ -233,6 +233,7 @@ def test_upload_sends_a_scheduled_private_video_and_fills_the_note(ready, google
     assert google.got == bytes(range(256)) * 40
     note = note_of(ready)
     assert note["youtube_id"] == "-vid_1" and note["youtube_status"] == "scheduled" and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d", note["uploaded_at"])
+    assert note["youtube_publish_at"] == f"{planned} 18:00"
     assert 'youtube_id: "-vid_1"\r\n' in vault.read(shorts.resolve(ready, REF).note)
     again = youtube.upload(ready, REF)
     assert not again.ok and "already on YouTube" in again.text()
@@ -243,7 +244,7 @@ def test_these_stay_private_without_a_date(ready, google, monkeypatch, change):
     short = shorts.resolve(ready, REF)
     planned = datetime.fromisoformat(f"{note_of(ready)['planned_date']}T18:00:00+08:00")
     if change == "posted":
-        vault.set_fields(short.note, {"status": "posted"})
+        vault.set_fields(short.note, {"posted_youtube": "yes"})
     elif change == "none":
         vault.set_fields(short.note, {"planned_date": ""})
     else:                                                                        # YouTube publishes at once when the time has passed
@@ -351,6 +352,7 @@ def test_a_deleted_video_is_cleared_and_can_be_uploaded_again(ready, google):
     before = vault.read(shorts.resolve(ready, REF).note)
     sign_in(ready)
     assert youtube.upload(ready, REF).ok
+    vault.set_fields(shorts.resolve(ready, REF).note, {"posted_youtube": "yes", "youtube_url": "https://x.example/1"})
     client = TestClient(create_app(ready.root), base_url=LOCAL)
     assert 'data-send="video=-vid_1"' in client.get(f"/short/{REF}").text
     assert not client.post(f"/action/{REF}/forget-upload", data={"video": "old"}).json()["ok"]
@@ -358,7 +360,7 @@ def test_a_deleted_video_is_cleared_and_can_be_uploaded_again(ready, google):
     calls = len(google.calls)
     assert client.post(f"/action/{REF}/forget-upload", data={"video": "-vid_1"}).json()["ok"]
     assert len(google.calls) == calls and secrets.load(ready, "youtube")["pending"] == {}
-    assert vault.read(shorts.resolve(ready, REF).note) == before.replace("\r\n---\r\n#", "\r\nyoutube_id:\r\nyoutube_status:\r\nuploaded_at:\r\n---\r\n#")
+    assert vault.read(shorts.resolve(ready, REF).note) == before.replace("\r\n---\r\n#", "\r\nyoutube_id:\r\nyoutube_status:\r\nyoutube_publish_at:\r\nuploaded_at:\r\nyoutube_url:\r\n---\r\n#")
     assert 'data-action="upload"' in client.get(f"/short/{REF}").text
     assert not client.post(f"/action/{REF}/forget-upload", data={"video": ""}).json()["ok"]
     assert youtube.upload(ready, REF).ok
