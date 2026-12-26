@@ -115,7 +115,9 @@
         <button type="button" id="share-tiktok" hidden disabled>Loading the video…</button>
         <a class="button" id="download-video" href="{{ media }}/mp4?v={{ mtime.mp4 }}" download="{{ s.slug }}.mp4">Download</a>
         <button type="button" id="copy-caption">Copy caption</button>
+        {% if tiktok and tiktok.state == "on" %}<button data-action="tiktok-inbox" data-send="background=on" data-label="Send to TikTok inbox" data-confirm="Send this video to your TikTok inbox?{{ unapproved }} Nothing is posted: you finish it in the TikTok app. The caption is not sent, so copy it first.">Send to TikTok inbox</button>{% endif %}
       </div>
+      {% if tiktok and tiktok.state != "on" %}<p class="small muted gap">TikTok inbox: {{ tiktok.text }} <a href="/connections">Connections</a></p>{% endif %}
     </article>
     {% endif %}
   </div>

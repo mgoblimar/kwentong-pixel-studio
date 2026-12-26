@@ -1,4 +1,4 @@
-"""Uploads: secrets.py keeps the sign-ins, youtube.py and facebook.py sign in and upload, panel.py is the page. Only the web page's buttons start an upload."""
+"""Uploads: secrets.py keeps the sign-ins, youtube.py, facebook.py and tiktok.py (a try, off by default) sign in and upload, panel.py is the page. Only the web page's buttons start an upload."""
 
 
 class UploadError(Exception):

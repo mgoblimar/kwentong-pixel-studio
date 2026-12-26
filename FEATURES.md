@@ -88,12 +88,15 @@ header says which. The label beside the name says which studio this is: Laptop, 
   done; for Facebook it waits up to 2 minutes for the answer, and clears the note when Facebook could not use the video.
 - **TikTok card:** Share to TikTok copies the caption and opens Android's share sheet with the MP4. It needs the https address;
   a browser that cannot share files gets Download. "Shared" is remembered on that device only.
+- **TikTok inbox (a try, off by default):** with `[tiktok] enabled = true`, Send to TikTok inbox on the TikTok card sends the MP4 to
+  the owner's own TikTok inbox, to finish and post there. It uses a TikTok sandbox, without app review. Result: not tried on a real
+  account yet. Setup: `docs/tiktok.md`.
 - **Privacy page:** `docs/privacy.html`, for the Meta app's privacy policy and data deletion links. GitHub Pages serves `docs/`.
 - **Sign-in end:** a Google app in Testing ends it 7 days after Connect. Connections shows the day; the short's page warns in the last day.
 - **Token store:** `tokens.json` (encrypted) and `secrets.env` (client ID and secret) in the `[secrets]` folder, outside both repos.
   `kpstudio connections` makes the folder and says what is missing.
 - **Files:** `connections.html`, `upload.html`, `upload.js`, `upload/panel.py` (cards, answers), `post.py` (saving the text),
-  `upload/youtube.py` and `upload/facebook.py` (sign-in, upload), `upload/secrets.py` (token store),
+  `upload/youtube.py`, `upload/facebook.py` and `upload/tiktok.py` (sign-in, upload), `upload/secrets.py` (token store),
   `deploy/azure/kp-setup.sh` (the key on the VM)
 
 ## MCP tools
