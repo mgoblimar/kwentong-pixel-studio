@@ -223,6 +223,26 @@ def mark(project: Project, ref: str, platform: str, date: str = "", time: str = 
     return report
 
 
+def pips(project: Project, note: dict[str, str]) -> list[dict[str, str]]:
+    """One mark per platform for a card. The page has a colour for each of the five looks; a passed schedule looks posted."""
+    out = []
+    for p in (p for p in PLATFORMS if p in platforms(project)):
+        s = state(project, note, p)
+        out.append({"platform": p, "look": POSTED if s.public else s.name, "text": f"{PLATFORMS[p]}: {s.text[0].lower()}{s.text[1:]}"})
+    return out
+
+
+def planned_chip(project: Project, note: dict[str, str]) -> tuple[str, bool]:
+    """(planned date in short, overdue). Overdue: the day is over and a platform is still neither posted, scheduled nor skipped."""
+    planned = note.get("planned_date", "")
+    try:
+        on, today = day.fromisoformat(planned), clock(project)[1].date()
+    except (ValueError, UploadError):
+        return planned, False
+    waiting = any(s.name != SCHEDULED for s in still_open(project, note).values())
+    return f"{on.day} {on:%b}" + (f" {on.year}" if on.year != today.year else ""), on < today and waiting
+
+
 def due(project: Project, note: dict[str, str], ready: bool) -> bool:
     """Belongs in To post: something is open, and its day has come, or it has no day but is ready."""
     if not still_open(project, note):

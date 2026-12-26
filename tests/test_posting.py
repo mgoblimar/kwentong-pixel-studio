@@ -60,6 +60,18 @@ def test_done_with_a_skip_and_the_setting(project):
     assert posting.skipped(vault.fields(text)) == ["tiktok", "facebook"]
 
 
+def test_card_pips_and_the_planned_chip(project):
+    today = posting.clock(project)[1].date()
+    past, ahead = (today - timedelta(days=400)).isoformat(), (today + timedelta(days=1)).isoformat()
+    note = {"posted_youtube": "2026-12-20", "facebook_status": "scheduled", "facebook_publish_at": "2099-01-01 10:00", "skip_platforms": "[tiktok]"}
+    assert [(p["platform"], p["look"]) for p in posting.pips(project, note)] == [("youtube", "posted"), ("facebook", "scheduled"), ("tiktok", "skipped")]
+    assert not posting.planned_chip(project, note | {"planned_date": past})[1]                    # nothing waits for the owner
+    text, late = posting.planned_chip(project, {"planned_date": past})
+    assert late and text.endswith(past[:4])                                                       # another year is written out
+    assert not posting.planned_chip(project, {"planned_date": today.isoformat()})[1] and not posting.planned_chip(project, {"planned_date": ahead})[1]
+    assert posting.planned_chip(project, {}) == ("", False) and posting.planned_chip(project, {"planned_date": "soon"}) == ("soon", False)
+
+
 def test_mark_and_undo_flip_the_status(project):
     note = add_note(project.root, NOTE.replace("status: idea", "status: animated"))
 

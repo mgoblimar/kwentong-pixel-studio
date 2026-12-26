@@ -13,7 +13,7 @@
       ...(youtube ? [$("ask-kids")?.checked ? "Not made for kids" : "MADE FOR KIDS"] : []), `AI label: ${yes(youtube ? "ask-ai" : "fb-ai")}`].join("\n");
   }
   function paint() {
-    if (!$("upload")) return;
+    if (!$("upload-panel")) return;
     const changed = ["post-title", "post-caption", "post-hashtags"].some((id) => {
       const tidy = id === "post-hashtags" ? hashtags : (text) => text.trim();
       return $(id) && tidy($(id).value) !== tidy($(id).defaultValue);
@@ -32,7 +32,7 @@
 
   // ---- a card, while its upload runs
   document.addEventListener("kp:status", ({ detail }) => {
-    if (!$("upload") || !detail.platform || detail.running !== "upload " + $("upload").dataset.ref) return;
+    if (!$("upload-panel") || !detail.platform || detail.running !== "upload " + $("upload-panel").dataset.ref) return;
     const state = $(detail.platform + "-state"), text = $(detail.platform + "-text");
     state.textContent = detail.stage ? "Processing" : "Uploading";
     state.className = "state busy";
@@ -62,25 +62,25 @@
   function copyCaption() {
     const text = caption();
     if (!text || text.includes("TODO")) {
-      kp.toast("Finish the caption first", "It is empty or still says TODO.", "bad");
+      kp.result("Finish the caption first", "It is empty or still says TODO.", "bad");
       return null;
     }
     return (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => true, () => false);
   }
   async function share() {
-    const ref = $("upload").dataset.ref;
+    const ref = $("upload-panel").dataset.ref;
     const copying = copyCaption();                           // no waiting for the network here: Android only allows it right after the tap
     if (!copying) return;
     const copied = await copying;
     try {
       await navigator.share({ files: [video.file] });
     } catch (e) {
-      if (e.name === "AbortError") return kp.toast("Not shared", "The share sheet was closed.", "", { brief: true });
-      return kp.toast("Could not share", "Use Download, then add the video in TikTok yourself.", "bad");
+      if (e.name === "AbortError") return kp.result("Not shared", "The share sheet was closed.", "", { brief: true });
+      return kp.result("Could not share", "Use Download, then add the video in TikTok yourself.", "bad");
     }
     const noted = await noteShared(ref);
-    if (noted && $("upload")?.dataset.ref === ref) await kp.refresh();
-    kp.toast("Shared", (copied ? "The caption is copied: paste it in TikTok." : "The caption could not be copied. Use Copy caption.")
+    if (noted && $("upload-panel")?.dataset.ref === ref) await kp.refresh();
+    kp.result("Shared", (copied ? "The caption is copied: paste it in TikTok." : "The caption could not be copied. Use Copy caption.")
       + (noted ? "" : " The note could not be updated, so the card still says Not sent."), copied && noted ? "good" : "bad");
   }
   async function loadVideo() {
@@ -111,8 +111,8 @@
     $("copy-caption").onclick = async () => {
       const copying = copyCaption();
       if (!copying) return;
-      if (await copying) kp.toast("Copied", "", "good", { brief: true });
-      else kp.toast("Could not copy", "The browser blocked the clipboard.", "bad");
+      if (await copying) kp.result("Copied", "", "good", { brief: true });
+      else kp.result("Could not copy", "The browser blocked the clipboard.", "bad");
     };
     loadVideo();
   }

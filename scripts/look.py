@@ -4,7 +4,7 @@
   .venv/Scripts/python scripts/look.py 39-regift ...   the web tabs and the exported video of each short
   .venv/Scripts/python scripts/look.py --no-web 39-regift
 
-Web: starts the app on a free port and saves look/web/<laptop|tablet>-<page>.png in the installed Edge or Chrome.
+Web: starts the app on a free port and saves look/web/<laptop|tablet|phone>-<page>.png in the installed Edge or Chrome.
 It only looks: anything but a GET is refused. Fails on a page error, a failed request or a page wider than the screen.
 Video: compares the exported MP4 with scene.json and kpstudio.toml (size, frames, seconds, loudness), then saves
 look/<short>/preview.gif and frames.png, the same moments side by side. It never renders; run make first.
@@ -38,7 +38,9 @@ from kpstudio.upload import sound
 OUT = ROOT / "look"
 SIBLING = ROOT.parent / "kwentong-pixel"
 SCREENS = {"laptop": {"viewport": {"width": 1440, "height": 900}},
-           "tablet": {"viewport": {"width": 820, "height": 1180}, "has_touch": True, "is_mobile": True}}
+           "tablet": {"viewport": {"width": 800, "height": 1180}, "has_touch": True, "is_mobile": True},
+           "phone": {"viewport": {"width": 390, "height": 844}, "has_touch": True, "is_mobile": True}}
+BROWSERS = 2             # at a time; each takes a few hundred MB
 LOUDNESS_SLACK = 1.0     # LUFS; AAC moves the level a little after the loudness pass
 GIF_FPS, GIF_WIDTH = 10, 270
 SHEET = 12               # moments in frames.png
@@ -101,7 +103,7 @@ def pages(project: Project, short: str) -> dict[str, str]:
     if notes := series.series_notes(project):
         found["one-series"] = f"/series/{notes[0].key}"
     if one:
-        found |= {"short": f"/short/{one.ref}", "upload": f"/short/{one.ref}#upload", "edit-note": f"/write/{one.ref}"}
+        found |= {"short": f"/short/{one.ref}", "upload": f"/short/{one.ref}#upload", "note": f"/short/{one.ref}#note", "details": f"/short/{one.ref}#details", "edit-note": f"/write/{one.ref}"}
     return found
 
 
@@ -112,7 +114,8 @@ def look_at(page: Page, url: str, out: Path) -> list[str]:
     page.on("response", lambda r: problems.append(f"{r.status} {r.url}") if r.status >= 400 else None)
     page.route("**/*", lambda route: route.continue_() if route.request.method == "GET" else route.abort())
     page.goto(url, wait_until="load")
-    page.wait_for_function("[...document.images].every(i => i.complete || i.getBoundingClientRect().top > innerHeight)")
+    # a lazy image below the fold or in a closed tab never loads
+    page.wait_for_function("[...document.images].every(i => i.complete || !i.checkVisibility() || i.getBoundingClientRect().top > innerHeight)", timeout=10_000)
     wide = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     if wide > 0:
         problems.append(f"{wide} px wider than the screen")
@@ -120,26 +123,34 @@ def look_at(page: Page, url: str, out: Path) -> list[str]:
     return problems
 
 
+def check_screen(screen: str, addresses: dict[str, str], folder: Path) -> tuple[bool, str]:
+    """Every page at one size, in a browser of its own, so that sizes can run side by side."""
+    ok, lines = True, []
+    with sync_playwright() as play:
+        browser = open_browser(play)
+        context = browser.new_context(**SCREENS[screen])
+        for name, address in addresses.items():
+            page = context.new_page()
+            try:
+                problems = look_at(page, address, folder / f"{screen}-{name}.png")
+            except BrowserError as exc:
+                problems = [str(exc).splitlines()[0]]
+            page.close()
+            ok = ok and not problems
+            lines.append(f"{'FAIL' if problems else 'PASS'}  {screen} {name}" + "".join(f"\n      {p}" for p in problems))
+        browser.close()
+    return ok, "\n".join(lines)
+
+
 def check_web(project: Project, short: str) -> bool:
     folder = OUT / "web"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
-    ok = True
-    with web_app(project) as url, sync_playwright() as play:
-        browser = open_browser(play)
-        for screen, options in SCREENS.items():
-            context = browser.new_context(**options)
-            for name, address in pages(project, short).items():
-                page = context.new_page()
-                try:
-                    problems = look_at(page, url + address, folder / f"{screen}-{name}.png")
-                except BrowserError as exc:
-                    problems = [str(exc).splitlines()[0]]
-                page.close()
-                ok = ok and not problems
-                print(f"{'FAIL' if problems else 'PASS'}  {screen} {name}" + "".join(f"\n      {p}" for p in problems))
-        browser.close()
-    return ok
+    with web_app(project) as url, ThreadPoolExecutor(BROWSERS) as pool:
+        addresses = {name: url + address for name, address in pages(project, short).items()}
+        results = list(pool.map(lambda screen: check_screen(screen, addresses, folder), SCREENS))
+    print("\n".join(text for _, text in results))
+    return all(ok for ok, _ in results)
 
 
 def loudness(movie: Path) -> tuple[float, float]:

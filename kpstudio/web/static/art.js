@@ -32,7 +32,7 @@
     count(old, -1);
     count(mark, 1);
     paintTile(it);
-    if (!quiet) say(`${NAMES[mark]}: ${it.label}, seed ${it.seed}`, false, () => { setMark(it, old, true); $("toast").hidden = true; });
+    if (!quiet) say(`${NAMES[mark]}: ${it.label}, seed ${it.seed}`, false, () => { setMark(it, old, true); kp.closeResult(); });
     return true;
   }
   function count(mark, by) {
@@ -41,8 +41,8 @@
     if (mark !== "reject") add("");
   }
   function say(text, bad = false, undo = null) {
-    if (box.open) $("v-status").textContent = text;               // the toast sits under the dialog
-    else kp.toast(text, "", bad ? "bad" : "good", { undo, brief: !bad });
+    if (box.open) $("v-status").textContent = text;               // the status bar sits under the dialog
+    else kp.result(text, "", bad ? "bad" : "good", { undo, brief: !bad });
   }
   function paintTile(it) {
     const el = tile(it.id);

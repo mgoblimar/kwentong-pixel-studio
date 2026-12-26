@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="mochi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,30 +7,34 @@
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="manifest" href="/app.webmanifest">
-<meta name="theme-color" content="#193c3e">
-<script>document.documentElement.dataset.theme = localStorage.getItem("kpstudio:theme") || "auto";</script>
+<meta name="theme-color" content="{{ frame_color }}">
 <link rel="stylesheet" href="/static/site.css?v={{ assets_version }}">
+<style>:root { --icons: url("/static/ui/icons.png?v={{ assets_version }}"); }</style>
 </head>
 <body data-tab="{% block tab %}shorts{% endblock %}">
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <a class="brand" href="/">Kwentong Pixel Studio</a>
+  <a class="brand" href="/" aria-label="Kwentong Pixel Studio"><span class="roomy">Kwentong Pixel Studio</span><span class="tight">KP Studio</span></a>
   <span class="where{% if where == "VM" %} vm{% endif %}" title="Each computer has its own copy of the notes and videos">{{ where }}</span>
   {% set tab = self.tab() %}
   <nav aria-label="Main">
     {% for key, url, label in (("shorts", "/", "Shorts"), ("write", "/write", "Write"), ("review", "/review", "To check"), ("series", "/series", "Series"), ("art", "/art", "Art"), ("assets", "/assets", "Assets"), ("connections", "/connections", "Connections")) %}
-      <a href="{{ url }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+      <a href="{{ url }}"{% if key == tab %} aria-current="page"{% endif %}>{% if key == "connections" %}<span class="icon gear" aria-hidden="true"></span>{% endif %}{{ label }}</a>
     {% endfor %}
   </nav>
-  <span class="job" id="job">Nothing running</span>
-  <button class="theme" id="theme" type="button">Theme: auto</button>
+  <button class="theme" type="button" title="The only theme for now">Theme<span class="roomy">: Mochi Cat</span></button>
 </header>
 <main id="main" tabindex="-1">
 {% block main %}{% endblock %}
 </main>
-<section id="toast" class="toast" aria-label="Action result" hidden>
-  <div class="toast-head"><b id="toast-title" role="status"></b><button type="button" id="toast-undo" hidden>Undo</button><button type="button" id="toast-close">Close</button></div>
-  <pre id="toast-text" tabindex="0"></pre>
+<footer class="status-bar" aria-label="Status">
+  <span class="job" id="job">Nothing running</span>
+  <button type="button" class="last" id="last" aria-expanded="false" aria-controls="result" disabled>No result yet</button>
+  <span class="hide" id="said" role="status"></span>
+</footer>
+<section id="result" class="result" aria-label="Last result" hidden>
+  <div class="result-head"><b id="result-title"></b><button type="button" id="result-undo" hidden>Undo</button><button type="button" id="result-close">Close</button></div>
+  <pre id="result-text" tabindex="0"></pre>
 </section>
 <script src="/static/site.js?v={{ assets_version }}"></script>
 {% block scripts %}{% endblock %}
