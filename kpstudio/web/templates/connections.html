@@ -6,7 +6,7 @@
 {% if said %}<p class="{{ 'gap' if said.ok else 'problem' }}" role="status">{{ said.text }}</p>{% endif %}
 <section class="panel" aria-labelledby="youtube-title" data-action-base="/connections/youtube">
   <h2 id="youtube-title">YouTube</h2>
-  {% if not (said and said.ok) %}<p class="{{ 'problem' if c.state in ('soon', 'ended', 'error') else 'gap' }}">{{ c.text }}</p>{% endif %}
+  {% if not (said and said.ok and said.name == "youtube") %}<p class="{{ 'problem' if c.state in ('soon', 'ended', 'error') else 'gap' }}">{{ c.text }}</p>{% endif %}
   <div class="actions gap">
     {% if c.state != "setup" %}
     <form method="post" action="/connections/youtube/connect">
@@ -18,5 +18,29 @@
     {% endif %}
   </div>
   <p class="small muted gap">The app may only upload videos. For this address, the Google client needs this redirect address:<br><code>{{ callback }}</code></p>
+</section>
+<section class="panel" aria-labelledby="facebook-title" data-action-base="/connections/facebook">
+  <h2 id="facebook-title">Facebook</h2>
+  {% if choices %}
+  <form method="post" action="/connections/facebook/page">
+    <fieldset class="pages">
+      <legend>Which Page do the Reels go to?</legend>
+      {% for id, name in choices %}<label class="check"><input type="radio" name="page" value="{{ id }}" required> {{ name }}</label>
+      {% endfor %}
+    </fieldset>
+    <div class="actions gap"><button class="primary">Use this Page</button></div>
+  </form>
+  {% elif not (said and said.ok and said.name == "facebook") %}<p class="{{ 'problem' if fb.state in ('ended', 'error') else 'gap' }}">{{ fb.text }}</p>{% endif %}
+  <div class="actions gap">
+    {% if fb.state != "setup" %}
+    <form method="post" action="/connections/facebook/connect">
+      <button{% if fb.state != "on" and not choices %} class="primary"{% endif %}>{{ "Connect" if fb.state == "off" and not choices else "Reconnect" }}</button>
+    </form>
+    {% endif %}
+    {% if fb.state in ("on", "ended", "error") %}
+    <button data-action="disconnect" data-label="Disconnect Facebook" data-confirm="Disconnect Facebook on this computer?">Disconnect</button>
+    {% endif %}
+  </div>
+  <p class="small muted gap">The app may only list your Pages, read a Page's own posts and add posts to it. For this address, the Meta app needs this redirect address:<br><code>{{ fb_callback }}</code></p>
 </section>
 {% endblock %}

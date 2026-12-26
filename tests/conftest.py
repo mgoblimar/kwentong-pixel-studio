@@ -9,7 +9,7 @@ import wave
 from PIL import Image
 
 from kpstudio.config import load_project
-from kpstudio.upload import secrets, youtube
+from kpstudio.upload import facebook, secrets, youtube
 
 TOML = """
 [canvas]
@@ -39,10 +39,11 @@ def write_wav(path: Path, samples: np.ndarray, rate: int = 44100) -> None:
 
 @pytest.fixture(autouse=True)
 def no_google(monkeypatch, tmp_path):
-    """No test reaches Google or the owner's real secrets folder."""
+    """No test reaches Google, Facebook or the owner's real secrets folder."""
     def blocked(*args, **kwargs):
-        raise AssertionError("a test tried to reach Google")
+        raise AssertionError("a test tried to reach Google or Facebook")
     monkeypatch.setattr(youtube, "send", blocked)
+    monkeypatch.setattr(facebook, "send", blocked)
     here = str(tmp_path / "secrets-folder")
     monkeypatch.setattr(secrets, "DEFAULTS", {"dir": here, "dir_windows": here})
     monkeypatch.setattr(secrets, "RUN_KEY", tmp_path / "no-key")

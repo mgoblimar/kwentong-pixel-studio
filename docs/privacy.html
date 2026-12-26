@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy: Kwentong Pixel Studio</title>
+<style>
+:root { color-scheme: light dark; }
+body { max-width: 42rem; margin: 0 auto; padding: 2rem 1rem 4rem; font: 1rem/1.6 system-ui, sans-serif; }
+h1 { font-size: 1.6rem; line-height: 1.25; }
+h2 { margin-top: 2rem; font-size: 1.15rem; }
+li { margin: .35rem 0; }
+</style>
+</head>
+<body>
+<h1>Privacy: Kwentong Pixel Studio</h1>
+<p>Kwentong Pixel Studio is a private tool that its owner uses to post their own videos to their own Facebook Page. It has no other users, no ads and no analytics.</p>
+
+<h2>What it asks Facebook for</h2>
+<ul>
+<li><code>pages_show_list</code>: to list your Pages, so you can choose one.</li>
+<li><code>pages_read_engagement</code>: to read the Page, and to see whether an uploaded video was accepted.</li>
+<li><code>pages_manage_posts</code>: to add Reels to the Page you chose.</li>
+</ul>
+
+<h2>What it stores</h2>
+<ul>
+<li>The chosen Page's ID, name and access token, and when you connected it. These are in an encrypted file on the owner's own computer or server.</li>
+<li>The IDs of unfinished uploads and the times Reels were sent, in the same encrypted file. The times keep the studio within Facebook's limit of 30 Reels in 24 hours.</li>
+<li>For each uploaded video, its Facebook ID, whether it is a draft or scheduled, the upload time, and the chosen sound and AI label. These are in the owner's private project notes.</li>
+</ul>
+<p>Your Facebook password never reaches the studio. The sign-in token for your personal account is used once to list your Pages and is not stored. The studio does not read your friends, messages, comments or followers.</p>
+
+<h2>Who gets the data</h2>
+<p>Videos and their descriptions go to Facebook when the owner presses Upload. Nothing is sold or shared with anyone else.</p>
+
+<h2 id="delete">How to delete your data</h2>
+<ol>
+<li>In the studio, open <b>Connections</b> and press <b>Disconnect</b> under Facebook. This deletes the Page's ID, name and token, and the IDs of unfinished uploads, from that computer.</li>
+<li>On Facebook, open <a href="https://www.facebook.com/settings?tab=business_tools">Settings &gt; Business integrations</a>, choose the app and press <b>Remove</b>. This ends its access.</li>
+<li>Reels stay on the Page until you delete them on Facebook. Afterwards, press <b>I deleted it on Facebook</b> on the video's page in the studio to clear its ID, status and time from the notes.</li>
+<li>To delete the upload times as well, delete <code>tokens.json</code> in the studio's secrets folder. This also removes its other sign-ins.</li>
+</ol>
+
+<h2>Questions</h2>
+<p>Open an issue at <a href="https://github.com/mgoblimar/kwentong-pixel-studio/issues">github.com/mgoblimar/kwentong-pixel-studio/issues</a>. Issues are public, so leave out private details.</p>
+<p>Last changed: 26 December 2026.</p>
+</body>
+</html>

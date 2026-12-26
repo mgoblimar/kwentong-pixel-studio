@@ -1,8 +1,8 @@
 """The Upload panel on a short's page: the post text to edit, and one card per platform with its status.
 
-Only YouTube is uploaded from here. Its status comes from the note, the action in progress and the last failure.
-The permission is upload-only, so the app cannot see whether YouTube is done; no text here claims it.
-TikTok is shared by the owner from the tablet's share sheet (upload.js). Facebook has no upload yet.
+YouTube and Facebook are uploaded from here. A status comes from the note, the action in progress and the last failure.
+The YouTube permission is upload-only, so the app cannot see whether YouTube is done; no text here claims it.
+TikTok is shared by the owner from the tablet's share sheet (upload.js).
 """
 
 from __future__ import annotations
@@ -11,11 +11,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from kpstudio import dance, post, shorts, vault
+from kpstudio import dance, encode, post, shorts, vault
 from kpstudio.config import Project
 from kpstudio.make import Report, rel
-from kpstudio.upload import UploadError, youtube
+from kpstudio.upload import UploadError, facebook, secrets, youtube
 
+PLATFORMS = {"facebook": "Facebook", "youtube": "YouTube"}      # in upload order: YouTube ends with a wait for the thumbnail
 PROCESSING = timedelta(hours=1)        # how long the card still says YouTube may be busy with the video
 
 
@@ -37,15 +38,32 @@ class Panel:
     answers: youtube.Answers
     plan: youtube.Plan
     youtube: Card
+    facebook_answers: facebook.Answers
+    facebook_plan: facebook.Plan
+    facebook: Card
 
 
 def defaults(d: shorts.Details, note: dict[str, str], cfg: dict) -> youtube.Answers:
     """The answers of the last upload, else [youtube] made_for_kids, else: not made for kids, no AI label, and silent only for a dance."""
-    sound = note.get("upload_sound", "")
-    if sound not in youtube.SOUNDS:
-        sound = "silent" if dance.files(d.short.folder) else "studio"
     return youtube.Answers(kids=str(note.get("made_for_kids") or cfg.get("made_for_kids", "")).lower() in ("true", "yes"),
-                           ai=note.get("ai_content", "").lower() in ("true", "yes"), sound=sound)
+                           ai=note.get("ai_content", "").lower() in ("true", "yes"), sound=first_sound(d, note.get("upload_sound", "")))
+
+
+def first_sound(d: shorts.Details, last: str) -> str:
+    return last if last in youtube.SOUNDS else "silent" if dance.files(d.short.folder) else "studio"
+
+
+def facebook_answers(form: dict[str, str]) -> facebook.Answers:
+    if form.get("fb_sound") not in youtube.SOUNDS:
+        raise UploadError("choose the sound for Facebook: Silent or Studio sound")
+    return facebook.Answers(ai=form.get("fb_ai") == "on", sound=form["fb_sound"])
+
+
+def chosen(form: dict[str, str]) -> list[str]:
+    """The platforms to upload to. Upload again names its own; a page that did not ask means YouTube."""
+    if form.get("asked") != "on":
+        return ["youtube"]
+    return [p for p in PLATFORMS if (form["only"] == p if form.get("only") else form.get(p) == "on")]
 
 
 def answers(form: dict[str, str]) -> youtube.Answers | None:
@@ -77,6 +95,18 @@ def youtube_card(project: Project, note: dict[str, str], stage: str | None, fail
     return Card("Sent", "Uploaded as private. YouTube Studio shows how it is now.", "good")
 
 
+def facebook_card(note: dict[str, str], stage: str | None, failed: str) -> Card:
+    if stage is not None:
+        return Card("Processing", stage, "busy") if stage else Card("Uploading", "Sending the video to Facebook", "busy")
+    if not note.get("facebook_id"):
+        return Card("Failed", failed, "bad") if failed else Card("Not sent")
+    if failed:
+        return Card("Sent, with a problem", failed, "bad")
+    if note.get("facebook_status") == "scheduled":
+        return Card("Scheduled", "Facebook posts it by itself. A new planned date here does not change the date there.", "good")
+    return Card("Draft", "Nobody sees it yet. Publish it in Meta Business Suite.", "good")
+
+
 def day(planned: str) -> str:
     try:
         return f"{date.fromisoformat(planned):%a %d %b %Y}" if planned else "none"
@@ -84,7 +114,9 @@ def day(planned: str) -> str:
         return f"{planned} (not YYYY-MM-DD)"
 
 
-def view(project: Project, d: shorts.Details, stage: str | None = None, failed: str = "") -> Panel:
+def view(project: Project, d: shorts.Details, stages: dict[str, str] | None = None, failed: dict[str, str] | None = None) -> Panel:
+    """stages: what the running upload says, per platform. failed: why the last one stopped, per platform."""
+    stages, failed = stages or {}, failed or {}
     note = vault.fields(vault.read(d.short.note))
     text = d.files["post"].read_text(encoding="utf-8", errors="replace") if "post" in d.files else ""
     parts, given = post.parts(text), defaults(d, note, youtube.settings(project))
@@ -94,7 +126,10 @@ def view(project: Project, d: shorts.Details, stage: str | None = None, failed: 
     return Panel(text={"title": parts.get("Title", ""), "caption": parts.get("Description", ""), "hashtags": parts.get("Hashtags", "")},
                  version=post.version(text) if text else "", credit="\n\n".join(x for x in extra if x), sound_note=parts.get("Sound to use", ""),
                  edited=post.MARK in text, planned=day(note.get("planned_date", "")), answers=given,
-                 plan=youtube.plan(project, d, given, note.get("youtube_id", "")), youtube=youtube_card(project, note, stage, failed))
+                 plan=youtube.plan(project, d, given, note.get("youtube_id", "")), youtube=youtube_card(project, note, stages.get("youtube"), failed.get("youtube", "")),
+                 facebook_answers=facebook.Answers(ai=note.get("facebook_ai", "").lower() in ("true", "yes"), sound=first_sound(d, note.get("facebook_sound", ""))),
+                 facebook_plan=facebook.plan(project, d, note.get("facebook_id", "")),
+                 facebook=facebook_card(note, stages.get("facebook"), failed.get("facebook", "")))
 
 
 def save_text(project: Project, ref: str, form: dict[str, str]) -> Report:
@@ -109,11 +144,43 @@ def save_text(project: Project, ref: str, form: dict[str, str]) -> Report:
     return Report(lines=[f"{rel(project, path)} " + ("saved" if changed else "is unchanged")], link=f"/short/{d.short.ref}")
 
 
-def upload(project: Project, ref: str, form: dict[str, str], stage: Callable[[str], object]) -> Report:
-    """Save the text on the page, then upload with the answers given there."""
-    given = answers(form)
-    if given and "title" in form:
+def upload(project: Project, ref: str, form: dict[str, str], stage: Callable[[str, str], object], failed: dict[str, str]) -> Report:
+    """Save the text on the page, then upload to each chosen platform. stage gets the platform and a line to show.
+    One that stops does not hold back the next; why it stopped goes in failed."""
+    platforms = chosen(form)
+    if not platforms:
+        return Report().fail("error: tick a platform first")
+    given = answers(form) if "youtube" in platforms else None
+    for_facebook = facebook_answers(form) if "facebook" in platforms else None
+    if form.get("asked") == "on" and "title" in form:
         saved = save_text(project, ref, form)
         if not saved.ok:
             return saved
-    return youtube.upload(project, ref, stage, given, form.get("again", ""))
+    whole = Report()
+    for name in platforms:
+        failed.pop(name, None)
+        stage(name, "")
+
+        def tell(text: str, name: str = name) -> None:
+            stage(name, text)
+        try:
+            if for_facebook and name == "facebook":
+                report = facebook.upload(project, ref, tell, for_facebook, form.get("again", ""))
+            else:
+                report = youtube.upload(project, ref, tell, given, form.get("again", ""))
+        except (UploadError, encode.EncodeError, vault.VaultError) as exc:
+            report = Report().fail(f"error: {exc}")
+        except Exception as exc:
+            failed[name] = str(exc)
+            raise
+        if not report.ok:
+            failed[name] = " ".join(line.removeprefix("error: ") for line in report.lines if line.startswith("error: "))
+        whole.ok = whole.ok and report.ok
+        whole.lines += ([f"{PLATFORMS[name]}:"] if len(platforms) > 1 else []) + report.lines
+    return whole
+
+
+def setup(project: Project) -> Report:
+    """Make the secrets folder and its empty secrets.env, then say where things stand."""
+    path = secrets.prepare(project)
+    return Report(lines=[f"secrets folder: {path}", f"YouTube: {youtube.connection(project).text}", f"Facebook: {facebook.connection(project).text}"])

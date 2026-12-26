@@ -48,14 +48,25 @@ def encode_mp4(frames_dir: Path, audio: Path, out: Path, fps: int, size: tuple[i
 
 
 def without_sound(movie: Path, out: Path) -> Path:
-    """A copy of the MP4 with the same picture and no audio track. Kept until the MP4 changes, and dated like it, so an
-    interrupted upload of the copy can go on."""
+    """A copy of the MP4 with the same picture and no audio track."""
+    return copy_of(movie, out, "-i", str(movie), "-map", "0:v", "-c", "copy")
+
+
+def with_stereo(movie: Path, out: Path, silent: bool) -> Path:
+    """A copy with the same picture and 48 kHz stereo AAC, as Facebook asks: the MP4's own sound, or silence."""
+    quiet = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"] if silent else []
+    return copy_of(movie, out, "-i", str(movie), *quiet, "-map", "0:v", "-map", "1:a" if silent else "0:a", "-c:v", "copy",
+                   "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-shortest")
+
+
+def copy_of(movie: Path, out: Path, *args: str) -> Path:
+    """Runs ffmpeg once per MP4: the copy is kept until the MP4 changes, and dated like it, so an interrupted upload can go on."""
     made = movie.stat()
     if out.is_file() and int(out.stat().st_mtime) == int(made.st_mtime):
         return out
     out.parent.mkdir(parents=True, exist_ok=True)
     part = out.with_name(f"{out.stem}.part.mp4")
-    ffmpeg("-i", str(movie), "-map", "0:v", "-c", "copy", "-movflags", "+faststart", str(part))
+    ffmpeg(*args, "-movflags", "+faststart", str(part))
     os.utime(part, ns=(made.st_atime_ns, made.st_mtime_ns))
     os.replace(part, out)
     return out

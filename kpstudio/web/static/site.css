@@ -176,6 +176,8 @@ summary { cursor: pointer; font-weight: 600; }
 .upload .asks .field { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; margin: 0 0 4px; }
 .upload .asks .field select { width: auto; justify-self: start; }
 .platform details { margin-top: 10px; padding-bottom: 0; }
+section.panel + section.panel { margin-top: 14px; }
+.pages { display: grid; gap: 2px; margin: 8px 0 0; padding: 0; border: 0; }
 
 @media (max-width: 1100px) {
   .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }

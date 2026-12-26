@@ -13,7 +13,7 @@ from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError
-from kpstudio.upload import UploadError, youtube
+from kpstudio.upload import UploadError, panel
 from kpstudio.vault import VaultError
 
 
@@ -154,7 +154,7 @@ def dispatch(project, args) -> make.Report:
                              args.post_bpm, args.mirror, args.rig, args.bold, {k: getattr(args, k) for k in dance.CREDIT if getattr(args, k)},
                              pose=args.pose, send=args.send)
     if args.command == "connections":
-        return youtube.setup(project)
+        return panel.setup(project)
     if args.command == "sprites":
         return make.Report(lines=sprites.load(project.root, project.settings).search(args.query))
     return make.Report(lines=audio.library(project.root, args.query))

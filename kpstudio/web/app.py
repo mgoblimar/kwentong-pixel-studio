@@ -36,7 +36,7 @@ from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError
-from kpstudio.upload import UploadError, panel, youtube
+from kpstudio.upload import UploadError, facebook, panel, youtube
 from kpstudio.vault import STATUSES, VaultError
 
 ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError, UploadError)
@@ -103,6 +103,7 @@ ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
     "dance-approve": lambda p, ref, form: dance_check.approve(p, ref, form.get("name", ""), form.get("seen", "")),
     "thumbnail": lambda p, ref, form: youtube.set_thumbnail(p, ref),
     "forget-upload": lambda p, ref, form: youtube.forget(p, ref, form.get("video", "")),
+    "forget-facebook": lambda p, ref, form: facebook.forget(p, ref, form.get("video", "")),
     "dance-reopen": lambda p, ref, form: dance_check.reopen(p, ref, form.get("name", "")),
 }
 
@@ -174,8 +175,8 @@ def create_app(root: Path) -> FastAPI:
     pages.env.globals["assets_version"] = int(max(f.stat().st_mtime for f in (HERE / "static").iterdir()))
     pages.env.globals["where"] = "VM" if web_host else "Laptop"     # only the VM's setup sets it
     busy = threading.Lock()        # held by the one action in progress
-    job: dict = {}                 # what /status shows: running, stage, since, last
-    failed: dict[str, str] = {}    # short -> why its last upload stopped, until the next try or a restart
+    job: dict = {}                 # what /status shows: running, stage, platform, since, last
+    failed: dict[str, dict[str, str]] = {}      # short -> platform -> why its last upload stopped, until the next try or a restart
     signed: dict = {}              # how the last sign-in went, shown once on Connections
 
     def project() -> Project:
@@ -255,12 +256,13 @@ def create_app(root: Path) -> FastAPI:
         mtime = {k: int(path.stat().st_mtime) for k, path in d.files.items()}
         post = d.files["post"].read_text(encoding="utf-8", errors="replace") if "post" in d.files else ""
         drafts = draft_counts(p, shorts.all_shorts(p)).get(d.short.slug, 0)
-        stage = job.get("stage", "") if job.get("running") == f"upload {d.short.ref}" else None
+        stages = {job["platform"]: job.get("stage", "")} if job.get("platform") and job.get("running") == f"upload {d.short.ref}" else {}
+        note = vault.fields(vault.read(d.short.note))
         return pages.TemplateResponse(request, "short.html", {
             "d": d, "s": d.short, "mtime": mtime, "post": post, "statuses": STATUSES, "drafts": drafts,
-            "youtube": youtube.connection(p), "panel": panel.view(p, d, stage, failed.get(d.short.ref, "")), "uploads": youtube.settings(p)["enabled"],
+            "youtube": youtube.connection(p), "facebook": facebook.connection(p), "panel": panel.view(p, d, stages, failed.get(d.short.ref)), "uploads": youtube.settings(p)["enabled"],
             "approved": workflow.approved(d), "thumbnail": any((d.short.folder / n).is_file() for n in youtube.THUMBNAIL_FILES), "folder": make.rel(p, d.short.folder),
-            "youtube_id": vault.fields(vault.read(d.short.note)).get("youtube_id", ""),
+            "youtube_id": note.get("youtube_id", ""), "facebook_id": note.get("facebook_id", ""),
             "flow": workflow.flow(d, drafts), "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
             "note": make.rel(p, d.short.note), "commit": p.settings.get("git", {}).get("commit", True)})
 
@@ -293,7 +295,7 @@ def create_app(root: Path) -> FastAPI:
         form = {k: str(v) for k, v in (await request.form()).items()}
         if not busy.acquire(blocking=False):
             return JSONResponse({"ok": False, "text": f"busy: {job.get('running', 'an action')} is still running"}, status_code=409)
-        job.update(running=label, stage="", since=time.monotonic())
+        job.update(running=label, stage="", platform="", since=time.monotonic())
 
         def work() -> dict:   # frees the lock itself, so a closed page cannot free it while the work goes on
             try:
@@ -304,7 +306,7 @@ def create_app(root: Path) -> FastAPI:
             except Exception as exc:   # show it on the page too, not only in the server log
                 log.exception("%s failed", label)
                 result = {"ok": False, "text": f"error: {type(exc).__name__}: {exc} (traceback in the server window)"}
-            job.update(running="", stage="", last={"name": label, **result})
+            job.update(running="", stage="", platform="", last={"name": label, **result})
             busy.release()
             return result
 
@@ -330,31 +332,18 @@ def create_app(root: Path) -> FastAPI:
         """The action in progress and the last result, for a page opened or reloaded meanwhile."""
         now = job.get("running", "")
         return {"running": now, "seconds": round(time.monotonic() - job["since"]) if now else 0, "last": job.get("last"),
-                **({"stage": job["stage"]} if job.get("stage") else {})}
+                **{k: job[k] for k in ("stage", "platform") if job.get(k)}}
 
     @app.post("/action/{series}/{slug}/{name}")
     async def action(request: Request, series: str, slug: str, name: str):
         ref = f"{series}/{slug}"
         if name == "upload":
-            sent = await request.form()
-            if sent.get("asked") == "on" and sent.get("youtube") != "on":
-                return {"ok": False, "text": "error: tick a platform first"}
-
-            def send(p: Project, form: dict) -> make.Report:
-                failed.pop(ref, None)
-                try:
-                    report = panel.upload(p, ref, form, lambda text: job.update(stage=text))
-                except Exception as exc:
-                    failed[ref] = str(exc)
-                    raise
-                if not report.ok:
-                    failed[ref] = " ".join(line.removeprefix("error: ") for line in report.lines if line.startswith("error: "))
-                return report
-            return await run_action(request, f"upload {ref}", send)
+            return await run_action(request, f"upload {ref}", lambda p, form: panel.upload(
+                p, ref, form, lambda platform, text: job.update(platform=platform, stage=text), failed.setdefault(ref, {})))
         if name not in ACTIONS:
             raise HTTPException(404, f"unknown action '{name}'")
-        if name == "forget-upload":
-            failed.pop(ref, None)
+        if name in ("forget-upload", "forget-facebook"):
+            failed.get(ref, {}).pop("facebook" if name == "forget-facebook" else "youtube", None)
         return await run_action(request, f"{name} {ref}", lambda p, form: ACTIONS[name](p, ref, form))
 
     @app.get("/write")
@@ -428,37 +417,60 @@ def create_app(root: Path) -> FastAPI:
         return await run_action(request, "copy draft", lambda p, form: gallery.copy_draft(
             p, form.get("image", ""), form.get("short", ""), form.get("name", "")))
 
-    def callback(request: Request) -> str:
-        """Where Google sends the browser back: this page's own address, which the Google client must list."""
+    def callback(request: Request, name: str) -> str:
+        """Where the platform sends the browser back: this page's own address, which the Google client or Meta app must list."""
         host = request.headers.get("host", "").lower()
-        return f"{'http' if host_name(host) in LOCAL_HOSTS else 'https'}://{host.removesuffix(':443')}/connections/youtube/callback"
+        if name == "facebook" and host_name(host) == "127.0.0.1":      # the only http name Meta takes, and only before the app is Live
+            host = host.replace("127.0.0.1", "localhost", 1)
+        return f"{'http' if host_name(host) in LOCAL_HOSTS else 'https'}://{host.removesuffix(':443')}/connections/{name}/callback"
 
     @app.get("/connections")
     def connections_page(request: Request):
         said = dict(signed)
         signed.clear()
-        return pages.TemplateResponse(request, "connections.html", {"c": youtube.connection(project()), "callback": callback(request), "said": said})
+        return pages.TemplateResponse(request, "connections.html", {
+            "c": youtube.connection(project()), "callback": callback(request, "youtube"), "said": said,
+            "fb": facebook.connection(project()), "fb_callback": callback(request, "facebook"),
+            "choices": [(p["id"], p["name"]) for p in facebook.choices()]})
 
-    @app.post("/connections/youtube/connect")
-    def connect(request: Request):
-        try:
-            return RedirectResponse(youtube.begin(project(), callback(request)), status_code=303)
-        except ERRORS as exc:
-            signed.update(ok=False, text=str(exc))
-            return RedirectResponse("/connections", status_code=303)
+    platforms = {"youtube": youtube, "facebook": facebook}
 
-    @app.get("/connections/youtube/callback")
-    def connected(state: str = "", code: str = "", error: str = ""):
-        """Always ends in a redirect, so the code does not stay in the address bar."""
+    def platform(name: str):
+        if name not in platforms:
+            raise HTTPException(404, "unknown platform")
+        return platforms[name]
+
+    def signing(name: str, step: Callable[[], str]) -> RedirectResponse:
+        """Runs one step of a sign-in and shows its text once. The redirect keeps a code out of the address bar."""
         try:
-            signed.update(ok=True, text=youtube.finish(project(), state, code, error))
+            signed.update(name=name, ok=True, text=step())
         except ERRORS as exc:
-            signed.update(ok=False, text=str(exc))
+            signed.update(name=name, ok=False, text=str(exc))
         return RedirectResponse("/connections", status_code=303)
 
-    @app.post("/connections/youtube/disconnect")
-    async def disconnect(request: Request):
-        return await run_action(request, "disconnect YouTube", lambda p, form: youtube.disconnect(p))
+    @app.post("/connections/{name}/connect")
+    def connect(request: Request, name: str):
+        service = platform(name)
+        try:
+            return RedirectResponse(service.begin(project(), callback(request, name)), status_code=303)
+        except ERRORS as exc:
+            signed.update(name=name, ok=False, text=str(exc))
+            return RedirectResponse("/connections", status_code=303)
+
+    @app.get("/connections/{name}/callback")
+    def connected(name: str, state: str = "", code: str = "", error: str = ""):
+        service = platform(name)
+        return signing(name, lambda: service.finish(project(), state, code, error))
+
+    @app.post("/connections/facebook/page")
+    async def pick_page(request: Request):
+        page_id = str((await request.form()).get("page", ""))
+        return await run_in_threadpool(signing, "facebook", lambda: facebook.pick(project(), page_id))
+
+    @app.post("/connections/{name}/disconnect")
+    async def disconnect(request: Request, name: str):
+        service = platform(name)
+        return await run_action(request, f"disconnect {panel.PLATFORMS[name]}", lambda p, form: service.disconnect(p))
 
     @app.get("/series")
     def series_list(request: Request):

@@ -105,7 +105,7 @@ The MP4 and GIF are in `exports/demo/01-hello/`.
 
 | Path | Holds |
 | --- | --- |
-| `kpstudio.toml` | Settings: `[canvas]`, `[gif]`, `[audio]`, `[watermark]`, `[safe_zone]`, `[sprites]`, `[vault]`, `[git]`, `[post]`, `[hook]`, `[art]`, `[web]`, `[secrets]`, `[youtube]`. All are optional. |
+| `kpstudio.toml` | Settings: `[canvas]`, `[gif]`, `[audio]`, `[watermark]`, `[safe_zone]`, `[sprites]`, `[vault]`, `[git]`, `[post]`, `[hook]`, `[art]`, `[web]`, `[secrets]`, `[youtube]`, `[facebook]`. All are optional. |
 | `vault/<Series>/Shorts/NN Title.md` | One Markdown note per short. Works as an Obsidian vault, but Obsidian is not needed. |
 | `assets/` | Sprites, `backgrounds/`, and `audio/` |
 | `shorts/<series>/<NN-slug>/` | `scene.json`, plus an optional `effects.py` for custom drawing |
@@ -142,7 +142,7 @@ A short is `NN-slug` or `series/NN-slug`.
 | `kpstudio pixelize <raw.png> [options]` | Redo the pixel cleanup locally, for free |
 | `kpstudio art-copy <run>/<seedN> <short> [--name N]` | Copy a cleaned draft into a short's `art/` folder |
 | `kpstudio web [--port N] [--open]` | Local web page, on 127.0.0.1 only: shorts board with the next step, a Write tab for new ideas and note text, art gallery with review marks, assets browser. Works on a tablet. |
-| `kpstudio connections` | Make the secrets folder and show the YouTube sign-in ([docs/youtube.md](docs/youtube.md)) |
+| `kpstudio connections` | Make the secrets folder and show the YouTube and Facebook sign-ins ([docs/youtube.md](docs/youtube.md), [docs/facebook.md](docs/facebook.md)) |
 | `kpstudio mcp` | MCP server on stdio |
 
 ### Open the web page from another device

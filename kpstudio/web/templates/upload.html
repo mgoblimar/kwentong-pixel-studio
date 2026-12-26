@@ -2,13 +2,28 @@
 {% set card = panel.youtube %}
 {% set live = youtube.state in ("on", "soon") %}
 {% set goes = "It goes public by itself on " ~ panel.plan.when.strftime("%a %d %b %Y, %H:%M") ~ "." if panel.plan.when else "It stays private." %}
+{% set fb = panel.facebook %}
+{% set fb_live = facebook.state == "on" %}
+{% set fb_goes = "It goes public by itself on " ~ panel.facebook_plan.when.strftime("%a %d %b %Y, %H:%M") ~ "." if panel.facebook_plan.when else "It becomes a draft: " ~ panel.facebook_plan.why ~ "." %}
+{% set yt_ready = live and not youtube_id and not panel.plan.problem %}
+{% set fb_ready = fb_live and not facebook_id and not panel.facebook_plan.problem %}
+{% set unapproved = "" if approved else " This render is not approved yet." %}
+{% macro sound(id, name, given) %}
+    <label class="field"><span>Sound</span>
+      <select name="{{ name }}" id="{{ id }}">
+        <option value="silent"{% if given == "silent" %} selected{% endif %}>Silent</option>
+        <option value="studio"{% if given == "studio" %} selected{% endif %}>Studio sound</option>
+      </select></label>
+{% endmacro %}
+{% macro fb_asks() %}
+  <div class="asks" data-keep>
+    {{ sound("fb-sound", "fb_sound", panel.facebook_answers.sound) }}
+    <label class="check"><input type="checkbox" name="fb_ai" id="fb-ai"{% if panel.facebook_answers.ai %} checked{% endif %}> AI label: made or edited with AI</label>
+  </div>
+{% endmacro %}
 {% macro asks() %}
   <div class="asks" data-keep>
-    <label class="field"><span>Sound</span>
-      <select name="sound" id="ask-sound">
-        <option value="silent"{% if panel.answers.sound == "silent" %} selected{% endif %}>Silent</option>
-        <option value="studio"{% if panel.answers.sound == "studio" %} selected{% endif %}>Studio sound</option>
-      </select></label>
+    {{ sound("ask-sound", "sound", panel.answers.sound) }}
     <label class="check"><input type="checkbox" name="not_for_kids" id="ask-kids"{% if not panel.answers.kids %} checked{% endif %}> Not made for kids</label>
     <label class="check"><input type="checkbox" name="ai_content" id="ask-ai"{% if panel.answers.ai %} checked{% endif %}> AI label: looks real, but made or changed with AI</label>
   </div>
@@ -29,9 +44,9 @@
   {% else %}<p class="small muted gap">No post.md yet. Write post makes the title, caption and hashtags.</p>{% endif %}
 
   <div class="platforms">
-    <article class="panel platform" id="card-youtube">
+    <article class="panel platform" id="card-youtube" data-goes="{{ goes }}">
       <div class="platform-head">
-        {% if live and not youtube_id and not panel.plan.problem %}<label class="check"><input type="checkbox" name="youtube" checked> YouTube</label>{% else %}<b>YouTube</b>{% endif %}
+        {% if yt_ready %}<label class="check"><input type="checkbox" name="youtube" checked> YouTube</label>{% else %}<b>YouTube</b>{% endif %}
         <span class="state {{ card.tone }}" id="youtube-state" role="status">{{ card.state }}</span>
       </div>
       <p class="small {{ 'problem' if card.tone == 'bad' else 'muted' }}" id="youtube-text"{% if not card.text %} hidden{% endif %}>{{ card.text }}</p>
@@ -48,7 +63,7 @@
           <summary>Upload again</summary>
           <p class="small muted gap">Sends a second video. The one above stays on YouTube until you delete it there. {{ goes }}</p>
           {{ asks() }}
-          <div class="actions gap"><button data-action="upload" data-label="Upload to YouTube again" data-send="youtube=on&amp;background=on&amp;again={{ youtube_id|urlencode }}" data-asks="Upload a SECOND copy to YouTube? The first one stays there. {{ goes }}{% if not approved %} This render is not approved yet.{% endif %}" data-confirm="Upload a SECOND copy to YouTube? The first one stays there. {{ goes }}{% if not approved %} This render is not approved yet.{% endif %}">Upload again</button></div>
+          <div class="actions gap"><button data-action="upload" data-label="Upload to YouTube again" data-send="only=youtube&amp;background=on&amp;again={{ youtube_id|urlencode }}" data-asks="Upload a SECOND copy to YouTube? The first one stays there.{{ unapproved }}" data-confirm="Upload a SECOND copy to YouTube? The first one stays there. {{ goes }}{{ unapproved }}">Upload again</button></div>
         </details>
         {% endif %}
       {% elif panel.plan.problem %}
@@ -60,9 +75,33 @@
       {% endif %}
     </article>
 
-    <article class="panel platform">
-      <div class="platform-head"><b>Facebook</b><span class="state">Not connected</span></div>
-      <p class="small muted">Uploading to Facebook is not built yet.</p>
+    <article class="panel platform" id="card-facebook" data-goes="{{ fb_goes }}">
+      <div class="platform-head">
+        {% if fb_ready %}<label class="check"><input type="checkbox" name="facebook" checked> Facebook</label>{% else %}<b>Facebook</b>{% endif %}
+        <span class="state {{ fb.tone }}" id="facebook-state" role="status">{{ fb.state }}</span>
+      </div>
+      <p class="small {{ 'problem' if fb.tone == 'bad' else 'muted' }}" id="facebook-text"{% if not fb.text %} hidden{% endif %}>{{ fb.text }}</p>
+      {% if facebook.state in ("ended", "error") %}<p class="problem small">{{ facebook.text }} <a href="/connections">Connections</a></p>
+      {% elif not fb_live %}<p class="small muted">Not connected. <a href="/connections">Connections</a></p>{% endif %}
+      {% if facebook_id %}
+        <p class="gap small">Reel {{ facebook_id }}: <a href="https://business.facebook.com/latest/posts" target="_blank" rel="noopener">Meta Business Suite</a></p>
+        <div class="actions gap">
+          <button data-action="forget-facebook" data-send="video={{ facebook_id|urlencode }}" data-label="Clear upload" data-confirm="Did you already delete this Reel on Facebook? This only clears it from the note, so the short can be uploaded again. If the Reel is still there, you could end up with two.">I deleted it on Facebook</button>
+        </div>
+        {% if fb_live and not panel.facebook_plan.problem %}
+        <details id="facebook-again">
+          <summary>Upload again</summary>
+          <p class="small muted gap">Sends a second Reel. The one above stays on Facebook until you delete it there. {{ fb_goes }}</p>
+          {{ fb_asks() }}
+          <div class="actions gap"><button data-action="upload" data-label="Upload to Facebook again" data-send="only=facebook&amp;background=on&amp;again={{ facebook_id|urlencode }}" data-asks="Upload a SECOND copy to Facebook? The first one stays there.{{ unapproved }}" data-confirm="Upload a SECOND copy to Facebook? The first one stays there. {{ fb_goes }}{{ unapproved }}">Upload again</button></div>
+        </details>
+        {% endif %}
+      {% elif panel.facebook_plan.problem %}
+        <p class="small muted">Not ready: {{ panel.facebook_plan.problem }}</p>
+      {% elif fb_live %}
+        <p class="small">{{ facebook.text|replace("Connected to", "Goes to") }} {{ fb_goes }}{{ unapproved }}</p>
+        {{ fb_asks() }}
+      {% endif %}
     </article>
 
     {% if "mp4" in d.files %}
@@ -79,7 +118,7 @@
     {% endif %}
   </div>
 
-  {% if live and not youtube_id and not panel.plan.problem %}
-  <div class="actions"><button data-action="upload" id="upload-selected" data-label="Upload to selected" data-send="background=on" data-asks="Upload this video to YouTube? {{ goes }}{% if not approved %} This render is not approved yet.{% endif %}" data-confirm="Upload this video to YouTube? {{ goes }}{% if not approved %} This render is not approved yet.{% endif %}">Upload to selected</button></div>
+  {% if yt_ready or fb_ready %}
+  <div class="actions"><button data-action="upload" id="upload-selected" data-label="Upload to selected" data-send="background=on" data-asks="Upload this video?{{ unapproved }}" data-confirm="Upload this video to the ticked platforms?{{ unapproved }}">Upload to selected</button></div>
   {% endif %}
 </section>

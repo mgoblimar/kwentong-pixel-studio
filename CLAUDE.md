@@ -2,7 +2,7 @@
 
 A local app that turns a short's `scene.json` into an MP4, GIF, `post.md` and an updated vault note. Every action is one function in `kpstudio`; the CLI, the MCP server and the web page all call it and show the same text. No database: the content project's files are the only state.
 
-Bug reports: find the tab or tool in `FEATURES.md`. How a part works: the text at the top of its module. Setup and models: `docs/art.md`, `docs/dance.md`, `docs/azure.md`, `docs/youtube.md`. Before adding a feature: `docs/backlog.md`.
+Bug reports: find the tab or tool in `FEATURES.md`. How a part works: the text at the top of its module. Setup and models: `docs/art.md`, `docs/dance.md`, `docs/azure.md`, `docs/youtube.md`, `docs/facebook.md`. Before adding a feature: `docs/backlog.md`.
 
 ## Content project
 

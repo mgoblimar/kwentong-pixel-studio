@@ -85,7 +85,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def send(method: str, url: str, headers: dict[str, str], body: bytes | IO[bytes] | None = None, timeout: float = 60) -> Reply:
-    """The one place that reaches Google; the tests replace it. Raises OSError when there is no answer."""
+    """The one place that reaches Google and Facebook; the tests replace it. Raises OSError when there is no answer."""
     request = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout) as r:
@@ -544,8 +544,3 @@ def forget(project: Project, ref: str, video_id: str) -> Report:
         report.add(gitops.commit_paths(project.root, [short.note], f"docs: {short.slug} upload cleared"))
     return report
 
-
-def setup(project: Project) -> Report:
-    """Make the secrets folder and its empty secrets.env, then say where things stand."""
-    path = secrets.prepare(project)
-    return Report(lines=[f"secrets folder: {path}", f"YouTube: {connection(project).text}"])

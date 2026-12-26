@@ -1,10 +1,16 @@
-// The Upload panel on a short's page: what the confirm box says, the live YouTube status, and sharing to TikTok.
+// The Upload panel on a short's page: what the confirm box says, the live status of an upload, and sharing to TikTok.
 (() => {
   const $ = (id) => document.getElementById(id);
   let video = { url: "", file: null };                      // kept across soft reloads, so it loads once
 
   // ---- text and answers
   const hashtags = (text) => [...new Set(text.split(/[\s,#]+/).filter(Boolean))].map((t) => "#" + t).join(" ");      // as post.py saves them
+  function says(card) {
+    const youtube = card.id === "card-youtube", yes = (id) => ($(id)?.checked ? "yes" : "no");
+    const sound = $(youtube ? "ask-sound" : "fb-sound")?.selectedOptions[0].textContent;
+    return [`${youtube ? "YouTube" : "Facebook"}: ${card.dataset.goes}`, `Sound: ${sound}`,
+      ...(youtube ? [$("ask-kids")?.checked ? "Not made for kids" : "MADE FOR KIDS"] : []), `AI label: ${yes(youtube ? "ask-ai" : "fb-ai")}`].join("\n");
+  }
   function paint() {
     if (!$("upload")) return;
     const changed = ["post-title", "post-caption", "post-hashtags"].some((id) => {
@@ -12,21 +18,31 @@
       return $(id) && tidy($(id).value) !== tidy($(id).defaultValue);
     });
     if ($("post-dirty")) $("post-dirty").textContent = changed ? "Not saved yet. Upload saves it first." : "";
-    const sound = $("ask-sound")?.selectedOptions[0].textContent;
-    const answers = [`Sound: ${sound}`, $("ask-kids")?.checked ? "Not made for kids" : "MADE FOR KIDS", `AI label: ${$("ask-ai")?.checked ? "yes" : "no"}`];
-    document.querySelectorAll("button[data-asks]").forEach((b) => (b.dataset.confirm = [b.dataset.asks, ...answers].join("\n")));
+    const cards = ["youtube", "facebook"].map((name) => $("card-" + name));
+    document.querySelectorAll("button[data-asks]").forEach((b) => {
+      const own = b.closest("[data-goes]");                  // Upload again asks for its own card, Upload to selected for the ticked ones
+      const about = own ? [own] : cards.filter((c) => c.querySelector(".platform-head input")?.checked);
+      b.dataset.confirm = [b.dataset.asks, ...about.map(says)].join("\n\n");
+    });
   }
   document.addEventListener("input", paint);
   document.addEventListener("change", paint);
 
-  // ---- YouTube, while an upload of this short runs
+  // ---- a card, while its upload runs
   document.addEventListener("kp:status", ({ detail }) => {
-    if (!$("youtube-state") || detail.running !== "upload " + $("upload").dataset.ref) return;
-    $("youtube-state").textContent = detail.stage ? "Processing" : "Uploading";
-    $("youtube-state").className = "state busy";
-    $("youtube-text").textContent = detail.stage || "Sending the video to YouTube";
-    $("youtube-text").className = "small muted";
-    $("youtube-text").hidden = false;
+    if (!$("upload") || !detail.platform || detail.running !== "upload " + $("upload").dataset.ref) return;
+    const state = $(detail.platform + "-state"), text = $(detail.platform + "-text");
+    state.textContent = detail.stage ? "Processing" : "Uploading";
+    state.className = "state busy";
+    text.textContent = detail.stage || "Sending the video to " + { youtube: "YouTube", facebook: "Facebook" }[detail.platform];
+    text.className = "small muted";
+    text.hidden = false;
+    const done = $(detail.platform === "youtube" ? "facebook-state" : null);      // Facebook goes first
+    if (done?.classList.contains("busy")) {
+      done.className = "state";
+      done.textContent = "Done, see the result";
+      $("facebook-text").hidden = true;
+    }
   });
 
   // ---- TikTok

@@ -1,4 +1,4 @@
-"""The secrets folder: tokens.json (encrypted sign-ins) and secrets.env (the owner's client ID and secret).
+"""The secrets folder: tokens.json (encrypted sign-ins) and secrets.env (the owner's client IDs and secrets).
 
 It sits outside both repos: [secrets] dir in kpstudio.toml, or dir_windows on Windows, because one kpstudio.toml
 serves the VM and the laptop. Each entry in tokens.json is encrypted on its own (Fernet). The key comes from:
@@ -28,7 +28,8 @@ CREDENTIAL = "kpstudio-key"                       # its name in systemd-creds
 RUN_KEY = Path("/run/kpstudio") / CREDENTIAL
 CLIENT = ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET")
 TEMPLATE = ("# From Google Cloud: Google Auth Platform > Clients. Steps: docs/youtube.md in the studio.\n"
-            "# Paste each value after the = sign. Never share this file.\n" + "".join(f"{k}=\n" for k in CLIENT))
+            "# Paste each value after the = sign. Never share this file.\n" + "".join(f"{k}=\n" for k in CLIENT) +
+            "# From the Meta app: App settings > Basic. Steps: docs/facebook.md in the studio.\nFACEBOOK_APP_ID=\nFACEBOOK_APP_SECRET=\n")
 _lock = threading.Lock()
 
 
@@ -89,8 +90,8 @@ def prepare(project: Project) -> Path:
     return path
 
 
-def client(project: Project) -> tuple[str, str]:
-    """The client ID and secret from secrets.env."""
+def client(project: Project, names: tuple[str, str] = CLIENT) -> tuple[str, str]:
+    """An app's ID and secret from secrets.env; names are their lines there."""
     path, found = folder(project) / ENV, {}
     try:
         text = path.read_text(encoding="utf-8-sig")     # Notepad may add a BOM
@@ -99,9 +100,9 @@ def client(project: Project) -> tuple[str, str]:
     for line in text.splitlines():
         name, _, value = line.partition("=")
         found[name.strip()] = value.strip().strip("\"'")
-    if missing := [k for k in CLIENT if not found.get(k)]:
+    if missing := [k for k in names if not found.get(k)]:
         raise SecretsError(f"{' and '.join(missing)} missing in {path}")
-    return found[CLIENT[0]], found[CLIENT[1]]
+    return found[names[0]], found[names[1]]
 
 
 def cipher(project: Project, create: bool = False) -> Fernet:

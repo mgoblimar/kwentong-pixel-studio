@@ -71,23 +71,28 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **Files:** `assets.html`, `assets.js`, `assets.py`
 
 ### Uploads: Connections * `/connections`, and the Upload panel on a short's page
-- **Does:** signs in to YouTube, uploads a short's exported MP4 as a private or scheduled video, and shares it to TikTok from the
-  tablet. The panel shows once a short has a video. Setup: `docs/youtube.md`.
-- **Click:** Connections > Connect, Reconnect or Disconnect.
+- **Does:** signs in to YouTube and Facebook, uploads a short's exported MP4 as a private or scheduled video and as a draft or
+  scheduled Reel, and shares it to TikTok from the tablet. The panel shows once a short has a video. Setup: `docs/youtube.md`,
+  `docs/facebook.md`.
+- **Click:** Connections > Connect, Reconnect or Disconnect. After the Facebook sign-in, choose the Page.
 - **Post text:** Title, Caption and Hashtags save to `post.md` (Save text, or by uploading). Make keeps that file; Rewrite post asks
   before replacing your own text, and the CLI and MCP refuse to.
 - **YouTube card:** choose Silent or Studio sound (Silent first for a short with a dance), Not made for kids, and the AI label. The answers go in
   the note. Upload to selected sends the ticked cards in the background; the box before it says when the video goes public.
   Once uploaded: Send thumbnail again, I deleted it on YouTube (clears the note's upload fields), and Upload again for a second copy.
-- **Status:** Not sent, Uploading, Processing, Sent, Scheduled, or Failed with the reason. The app cannot see whether YouTube is done.
+- **Facebook card:** Facebook Reels. Its own sound and AI label. Scheduled when the planned date is 30 minutes to 29 days ahead, else a
+  Draft to publish in Meta Business Suite. Refuses a video that is not 3 to 90 seconds and 9:16, and more than 30 Reels in 24 hours
+  (counted per computer). It sends a copy with 48 kHz stereo sound; Silent has a silent track.
+- **Status:** Not sent, Uploading, Processing, Sent, Draft, Scheduled, or Failed with the reason. The app cannot see whether YouTube is
+  done; for Facebook it waits up to 2 minutes for the answer, and clears the note when Facebook could not use the video.
 - **TikTok card:** Share to TikTok copies the caption and opens Android's share sheet with the MP4. It needs the https address;
   a browser that cannot share files gets Download. "Shared" is remembered on that device only.
-- **Facebook card:** a placeholder, no upload yet.
+- **Privacy page:** `docs/privacy.html`, for the Meta app's privacy policy and data deletion links. GitHub Pages serves `docs/`.
 - **Sign-in end:** a Google app in Testing ends it 7 days after Connect. Connections shows the day; the short's page warns in the last day.
 - **Token store:** `tokens.json` (encrypted) and `secrets.env` (client ID and secret) in the `[secrets]` folder, outside both repos.
   `kpstudio connections` makes the folder and says what is missing.
 - **Files:** `connections.html`, `upload.html`, `upload.js`, `upload/panel.py` (cards, answers), `post.py` (saving the text),
-  `upload/youtube.py` (sign-in, upload), `upload/secrets.py` (token store),
+  `upload/youtube.py` and `upload/facebook.py` (sign-in, upload), `upload/secrets.py` (token store),
   `deploy/azure/kp-setup.sh` (the key on the VM)
 
 ## MCP tools
