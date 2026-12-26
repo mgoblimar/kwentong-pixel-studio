@@ -27,7 +27,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from PIL import Image
+from PIL import Image, ImageDraw
 from starlette.concurrency import run_in_threadpool
 
 from kpstudio import art, assets, dance, dance_check, drafts, gallery, hook, make, review, series, shorts, vault, workflow
@@ -42,6 +42,7 @@ from kpstudio.vault import STATUSES, VaultError
 ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError, UploadError)
 HERE = Path(__file__).parent
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+ICON_SIZES = (192, 512)        # what Android asks for
 log = logging.getLogger("kpstudio.web")
 
 
@@ -131,6 +132,21 @@ def still_png(gif: Path, mtime: float) -> bytes:
     return out.getvalue()
 
 
+def app_icon(project: Project, size: int) -> bytes:
+    """The studio's icon: [web] icon, else the watermark logo, else a plain play sign."""
+    name = project.settings.get("web", {}).get("icon") or project.settings.get("watermark", {}).get("logo")
+    try:
+        with Image.open(project.root / str(name)) as im:
+            icon = im.convert("RGBA").resize((size, size), Image.Resampling.NEAREST)
+    except OSError:
+        icon = Image.new("RGBA", (16, 16), "#193c3e")
+        ImageDraw.Draw(icon).polygon([(5, 3), (5, 12), (12, 8)], fill="#f3b43f")
+        icon = icon.resize((size, size), Image.Resampling.NEAREST)
+    out = io.BytesIO()
+    icon.save(out, format="PNG")
+    return out.getvalue()
+
+
 def host_name(host: str) -> str:
     """'127.0.0.1:8765' -> '127.0.0.1'; '[::1]:8765' -> '[::1]'."""
     return host.rsplit(":", 1)[0] if host.count(":") == 1 or host.startswith("[") and "]:" in host else host
@@ -211,6 +227,21 @@ def create_app(root: Path) -> FastAPI:
         return pages.TemplateResponse(request, "index.html", {
             "columns": columns, "shown": sum(map(len, columns.values())), "total": len(every), "status": status, "series": series,
             "q": q, "all_series": sorted({s.series for s in every})})
+
+    @app.get("/icon-{size}.png")
+    def icon(size: int):
+        if size not in ICON_SIZES:
+            raise HTTPException(404, "no such icon")
+        return Response(app_icon(project(), size), media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
+    @app.get("/app.webmanifest")
+    def manifest():
+        """Lets Android keep the page on the home screen as an app with its own icon."""
+        return JSONResponse({
+            "name": "Kwentong Pixel Studio", "short_name": "KP Studio", "id": "/", "start_url": "/", "scope": "/",
+            "display": "standalone", "background_color": "#193c3e", "theme_color": "#193c3e",
+            "icons": [{"src": f"/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in ICON_SIZES]},
+            media_type="application/manifest+json")
 
     @app.get("/review")
     def review_page(request: Request):

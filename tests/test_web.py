@@ -1,9 +1,11 @@
 """Web page smoke test: list, short page, an action, media limits, local-only guard."""
 
+import io
 import re
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from kpstudio.config import ProjectError
 from kpstudio.web.app import HERE, create_app, serve
@@ -102,3 +104,20 @@ def test_buttons_that_spend_modal_credits_ask_first():
 def test_the_header_says_laptop(project, make_short):
     make_short()
     assert ">Laptop</span>" in TestClient(create_app(project.root), base_url=LOCAL).get("/").text
+
+
+def test_home_screen_icon(project, make_short):
+    make_short()
+    client = TestClient(create_app(project.root), base_url=LOCAL)
+    assert '<link rel="manifest" href="/app.webmanifest">' in client.get("/").text
+    app = client.get("/app.webmanifest").json()
+
+    def picture(src):
+        return Image.open(io.BytesIO(client.get(src).content)).convert("RGB")
+
+    assert [picture(i["src"]).size for i in app["icons"]] == [(192, 192), (512, 512)] and app["display"] == "standalone"
+    assert picture("/icon-192.png").getpixel((0, 0)) == (25, 60, 62)             # no logo set: the plain sign
+    toml = project.root / "kpstudio.toml"
+    toml.write_text(toml.read_text() + '\n[web]\nicon = "assets/box.png"\n')
+    assert picture("/icon-192.png").getpixel((0, 0)) == (200, 50, 50)
+    assert client.get("/icon-9999.png").status_code == 404

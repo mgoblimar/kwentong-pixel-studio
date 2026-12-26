@@ -9,6 +9,9 @@ Start the page with `kpstudio web --open` inside the content repo (http://127.0.
 Every button runs the same function as the CLI and shows its text in a box at the bottom right. One action runs at a time; the
 header says which. The label beside the name says which studio this is: Laptop, or VM (when `KP_WEB_HOST` is set). Filters and the open image are in the address, so a page can be linked.
 
+**On the tablet's home screen:** in Chrome, ⋮ menu > Add to Home screen. It opens without the address bar. The icon is `[web] icon` in
+`kpstudio.toml`, a square picture, else the `[watermark]` logo.
+
 ## Web tabs
 
 ### Shorts * `/`
