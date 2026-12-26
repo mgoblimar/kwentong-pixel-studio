@@ -36,7 +36,7 @@ from typing import IO
 
 from PIL import Image
 
-from kpstudio import encode, gitops, post, shorts, vault
+from kpstudio import encode, gitops, post, posting, shorts, vault
 from kpstudio.config import Project
 from kpstudio.make import Report, rel
 from kpstudio.upload import UploadError, secrets, sound
@@ -300,8 +300,8 @@ def video_text(text: str) -> dict:
     return {"title": clean(parts["Title"], TITLE_MAX), "description": clean("\n\n".join(x for x in lines if x), TEXT_MAX), "tags": tags}
 
 
-def publish_at(note: dict[str, str], cfg: dict, day_key: str = "planned_date", hour_key: str = "planned_time") -> datetime | None:
-    """planned_date at planned_time, else at the usual time; None without a date or when it is not safely ahead."""
+def planned_at(note: dict[str, str], cfg: dict, day_key: str = "planned_date", hour_key: str = "planned_time") -> datetime | None:
+    """planned_date at planned_time, else at the usual time; None without a date. It can be in the past."""
     planned, hour = note.get(day_key, ""), note.get(hour_key, "")
     if not planned:
         return None
@@ -315,8 +315,13 @@ def publish_at(note: dict[str, str], cfg: dict, day_key: str = "planned_date", h
         if hour:
             raise UploadError(f"{hour_key} '{hour}' must look like 18:00") from None
         raise UploadError("[youtube] publish_time in kpstudio.toml must look like 18:00") from None
-    when = datetime.combine(day, at, zone(cfg))
-    return when if when - now() > LEAD else None
+    return datetime.combine(day, at, zone(cfg))
+
+
+def publish_at(note: dict[str, str], cfg: dict, day_key: str = "planned_date", hour_key: str = "planned_time") -> datetime | None:
+    """planned_at, only when it is safely ahead."""
+    when = planned_at(note, cfg, day_key, hour_key)
+    return when if when and when - now() > LEAD else None
 
 
 def made_for_kids(note: dict[str, str], cfg: dict) -> bool:
@@ -355,13 +360,16 @@ def plan(project: Project, d: shorts.Details, answers: Answers | None = None, ag
             raise UploadError("uploads are off in kpstudio.toml")
         if note.get("youtube_id") and note["youtube_id"] != again:
             raise UploadError(f"already on YouTube as {note['youtube_id']}; press Upload again for a second copy, or I deleted it on YouTube if it is gone")
+        at = posting.state(project, note, NAME)
+        if at.name == posting.SKIPPED:
+            raise UploadError("you chose not to post this short on YouTube; press Post here after all first")
         if "mp4" not in d.files:
             raise UploadError("no video yet; run Make video")
         if "post" not in d.files:
             raise UploadError("no post.md yet; run Write post")
         snippet = video_text(d.files["post"].read_text(encoding="utf-8", errors="replace"))
-        # a short marked as posted is public already, so a second copy must not go public by itself
-        when = None if d.short.status == "posted" else publish_at(note, cfg)
+        # posted on YouTube means public already, so a second copy must not go public by itself
+        when = None if at.public else publish_at(note, cfg)
         kids, picture = answers.kids if answers else made_for_kids(note, cfg), thumbnail(d.short.folder)
     except UploadError as exc:
         return Plan(str(exc))
@@ -478,6 +486,7 @@ def upload(project: Project, ref: str, stage: Callable[[str], object] = lambda t
     stage gets a line to show when the video is up and only the thumbnail is left."""
     d = shorts.details(project, ref)
     p, short = plan(project, d, answers, again), d.short
+    note = vault.fields(vault.read(short.note))
     if p.problem:
         return Report().fail(f"error: {p.problem}")
     access_token(project)
@@ -511,7 +520,8 @@ def upload(project: Project, ref: str, stage: Callable[[str], object] = lambda t
                            f"https://studio.youtube.com/video/{found}/edit"] + ([about] if about else []))
     at = now().astimezone(zone(settings(project)))
     try:
-        vault.set_fields(short.note, {"youtube_id": vault.scalar(found), "youtube_status": vault.scalar(status),
+        times = {"youtube_publish_at": vault.scalar(f"{p.when:{posting.STAMP}}")} if p.when else posting.cleared(note, "youtube_publish_at")
+        vault.set_fields(short.note, {"youtube_id": vault.scalar(found), "youtube_status": vault.scalar(status), **times, **posting.kept(project, note, NAME),
                                       "uploaded_at": vault.scalar(f"{at:%Y-%m-%d %H:%M}"), **(answers.note() if answers else {})})
     except (vault.VaultError, OSError) as exc:
         return report.fail(f"error: the note was not updated ({exc}); add youtube_id: {found} yourself, or it can be uploaded twice")
@@ -531,10 +541,11 @@ def upload(project: Project, ref: str, stage: Callable[[str], object] = lambda t
 
 
 def forget(project: Project, ref: str, video_id: str) -> Report:
-    """The owner deleted the video on YouTube: empty the upload fields, so the short can be uploaded again.
+    """The owner deleted the video on YouTube: empty the upload and posted fields, so the short can be uploaded again.
     Nothing is sent to YouTube. video_id is the one the page showed, so an old page cannot clear a newer upload."""
     short = shorts.resolve(project, ref)
-    found = vault.fields(vault.read(short.note)).get("youtube_id", "")
+    note = vault.fields(vault.read(short.note))
+    found = note.get("youtube_id", "")
     if not found or found != video_id:
         return Report().fail("error: the note has another upload now, or none; reload the page")
     try:
@@ -543,7 +554,7 @@ def forget(project: Project, ref: str, video_id: str) -> Report:
             remember(project, short.ref, None)
     except secrets.SecretsError:
         pass                                             # an unreadable sign-in has nothing to go on with
-    vault.set_fields(short.note, dict.fromkeys(vault.UPLOAD_FIELDS, ""))
+    vault.set_fields(short.note, posting.cleared(note, *vault.UPLOAD_FIELDS, "youtube_publish_at", "posted_youtube", "youtube_url"))
     report = Report(lines=[f"{rel(project, short.note)}: upload {found} cleared; the short can be uploaded again"])
     if project.settings.get("git", {}).get("commit", True):
         report.add(gitops.commit_paths(project.root, [short.note], f"docs: {short.slug} upload cleared"))

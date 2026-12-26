@@ -7,13 +7,13 @@ import argparse
 import sys
 from pathlib import Path
 
-from kpstudio import __version__, art, audio, dance, dance_check, gallery, hook, make, series, shorts, sprites, teaser
+from kpstudio import __version__, art, audio, dance, dance_check, gallery, hook, make, posting, series, shorts, sprites, teaser
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError
-from kpstudio.upload import UploadError, panel
+from kpstudio.upload import UploadError, migrate, panel
 from kpstudio.vault import VaultError
 
 
@@ -41,6 +41,18 @@ def build_parser() -> argparse.ArgumentParser:
     cmd = sub.add_parser("status", help="set the short's status in its vault note")
     cmd.add_argument("short")
     cmd.add_argument("value", choices=make.vault.STATUSES)
+    cmd = sub.add_parser("posted", help="mark a short as posted on one platform, take that back, or skip the platform")
+    cmd.add_argument("short")
+    cmd.add_argument("platform", choices=list(posting.PLATFORMS))
+    cmd.add_argument("--date", default="", help="YYYY-MM-DD (default: today)")
+    cmd.add_argument("--time", default="", help="HH:MM")
+    cmd.add_argument("--url", default="", help="link to the post")
+    only = cmd.add_mutually_exclusive_group()
+    only.add_argument("--undo", action="store_true", help="clear the date and the link")
+    only.add_argument("--skip", action="store_true", default=None, help="this short does not go to the platform")
+    only.add_argument("--unskip", action="store_false", dest="skip", default=None, help="it does after all")
+    cmd = sub.add_parser("migrate-posting", help="one time: fill the posting fields of notes from before them; asks Facebook, reads only")
+    cmd.add_argument("--write", action="store_true", help="apply the table and commit the notes; without it nothing is written")
     cmd = sub.add_parser("set", help="set episode fields in the short's vault note: key=value ...")
     cmd.add_argument("short")
     cmd.add_argument("pairs", nargs="+", metavar="key=value",
@@ -128,6 +140,10 @@ def dispatch(project, args) -> make.Report:
         return make.make(project, args.short, commit=not args.no_commit, skip_hook=args.skip_hook)
     if args.command == "status":
         return make.set_status(project, args.short, args.value)
+    if args.command == "posted":
+        return posting.mark(project, args.short, args.platform, args.date, args.time, args.url, args.undo, args.skip)
+    if args.command == "migrate-posting":
+        return migrate.migrate(project, args.write)
     if args.command == "set":
         bad = [p for p in args.pairs if "=" not in p]
         if bad:

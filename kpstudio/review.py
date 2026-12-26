@@ -1,6 +1,6 @@
 """What is waiting on the owner: scripts to approve, hook warnings, art batches to start, drafts to
 pick from, previews to watch and open checklist items. Worked out from the files each time; nothing
-is stored. Posted shorts are left out, since nothing about them can still change.
+is stored. Posted shorts are left out, since nothing about them can still change; only To post lists them, while a platform is open.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote
 
-from kpstudio import art, dance_check, gallery, hook, shorts, vault, workflow
+from kpstudio import art, dance_check, gallery, hook, posting, shorts, vault, workflow
 from kpstudio.make import rel
 
 OPEN_ITEM = re.compile(r"^\s*[-*] \[ \]\s+(.+?)\s*$")
@@ -41,7 +41,15 @@ class Batch:
 
 
 @dataclass(frozen=True)
+class ToPost:
+    short: shorts.Short
+    planned: str
+    states: dict[str, str]       # YT, FB, TT in a few words
+
+
+@dataclass(frozen=True)
 class Review:
+    to_post: list[ToPost] = field(default_factory=list)
     scripts: list[Waiting] = field(default_factory=list)
     hooks: list[Waiting] = field(default_factory=list)
     batches: list[Batch] = field(default_factory=list)
@@ -89,16 +97,27 @@ def batches(project, active: set[str]) -> list[Batch]:
     return found
 
 
+def to_post(project, every: list[shorts.Short]) -> list[ToPost]:
+    """Shorts with an open platform whose day has come, or without a day but finished. The oldest day first, then those without one."""
+    found = []
+    for s in every:
+        d = shorts.details_of(project, s, strict=False)
+        if posting.due(project, d.meta, workflow.approved(d) and "post" in d.files):
+            planned = " ".join(x for x in (d.meta.get("planned_date"), d.meta.get("planned_time")) if x)
+            found.append(ToPost(s, planned, posting.brief(project, d.meta)))
+    return sorted(found, key=lambda t: (not t.planned, t.planned))
+
+
 def waiting(project) -> Review:
     every = shorts.all_shorts(project)
     linked: dict[str, list[gallery.Run]] = {}
     for run in gallery.runs(project, [s.slug for s in every]):
         linked.setdefault(run.short, []).append(run)
     active = [s for s in every if s.status != "posted"]
-    out = Review(batches=batches(project, {s.slug for s in active}))
+    out = Review(to_post=to_post(project, every), batches=batches(project, {s.slug for s in active}))
     for s in active:
         d = shorts.details_of(project, s, strict=False)
-        flow = workflow.flow(d)
+        flow = workflow.flow(project, d)
         if dance_check.takes_video(s):
             out.takers.append(s)
         for item in dance_check.items(project, s):

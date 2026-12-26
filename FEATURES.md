@@ -24,10 +24,11 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **Does:** the video, the steps from Idea to Posted, the note, and every action for that short.
 - **Reach:** a card on Shorts, or Open short on Write and To check.
 - **Click:** the gold button does the next step: Check hook, Set to scripted, Create the scene, Open drafts or New art, Render frames,
-  Make video, Approve this render, Write post, Mark as posted. Also Edit note, and Copy post text.
+  Make video, Approve this render, Write post, then Mark posted on the first platform that is still open and not scheduled.
+  The Posted step lists the open platforms and is done when none is. Also Save date (planned date and time), Edit note, and Copy post text.
 - **All actions:** the same buttons in any order, plus Set status. Make has two boxes: commit, and skip hook.
 - **Folded below:** Post text, Contact sheet, Scene details.
-- **Files:** `short.html`, `workflow.py`, `make.py` (render, encode, approve), `hook.py`, `post.py`
+- **Files:** `short.html`, `workflow.py`, `posting.py` (posted or not, per platform), `make.py` (render, encode, approve), `hook.py`, `post.py`
 
 ### Write * `/write`
 - **Does:** new idea notes, and a list of the ideas and scripts to edit.
@@ -41,9 +42,11 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **Files:** `edit.html`, `write.js`, `drafts.py`
 
 ### To check * `/review`
-- **Does:** everything that waits on the owner, worked out from the files. Posted shorts are left out.
+- **Does:** everything that waits on the owner, worked out from the files. Posted shorts are left out, except in To post.
 - **Click, by section** (a section shows only when it has something):
   - Previews to watch: Watch the video
+  - To post: shorts with a platform that is not posted (scheduled ones too) whose planned date is today or earlier, or without a date
+    but approved and with post text. A title opens its Upload panel
   - Add a dance video: pick the short and the file, then Add video
   - Dances to check: Read the video, Person N, Make the dance, the beat 1 buttons, Save and update the preview, Approve dance.
     Approved dances > Change it reopens one
@@ -54,9 +57,9 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **Files:** `review.html`, `review.py`, `dance_check.py`, `dance.py`
 
 ### Series * `/series`, and `/series/<name>` for one *
-- **Does:** parts, posted count and warnings; for one series also its trailer and a row per part. View only.
+- **Does:** parts, posted count and warnings; for one series also its trailer and a row per part, with YT, FB and TT: open, uploaded, scheduled, posted or skipped. View only.
 - **Click:** a series title, then a part to open its short. Fields are changed with `kpstudio set`.
-- **Files:** `series.html`, `series.py`
+- **Files:** `series.html`, `series.py`, `posting.py`
 
 ### Art * `/art`, and `/art?form=new` for the form *
 - **Does:** the drafts made on Modal, by run.
@@ -88,11 +91,17 @@ header says which. The label beside the name says which studio this is: Laptop, 
   -14 LUFS (`[audio] loudness_lufs`), 48 kHz stereo. Made at the first upload that needs it, and again when the export or its sound
   changes. An export without sound gets the mix of `scene.json` (music presets, sound effects). The export itself never changes, and
   TikTok gets that one. Not for a short that needs a song: a dance, or a `post.md` that says the export is silent.
-- **Status without the page:** the `upload_status` MCP tool and `kpstudio upload-status` read the note's upload fields. Neither can upload.
-- **Status:** Not sent, Uploading, Processing, Sent, Draft, Scheduled, or Failed with the reason. The app cannot see whether YouTube is
+- **Posted, per platform:** each card has Mark posted (date, optional time and link), Undo, and Not posting here / Post here after all.
+  Same as `kpstudio posted`. An upload with a schedule counts as posted once its time has passed (`<platform>_publish_at` in the note).
+  The note's `status` becomes posted when no platform is open, and goes back to animated when an undo opens one; a schedule that passes
+  changes `status` only at the next mark or check. `[posting] platforms` in `kpstudio.toml` lists the platforms (default: all three).
+- **Check Facebook:** on the Facebook card, reads the Reel's date, link and state from Facebook into the note. Nothing changes there.
+- **Notes from before this:** `kpstudio migrate-posting` shows what it would fill in; `--write` does it, in one commit.
+- **Status without the page:** the `upload_status` MCP tool and `kpstudio upload-status` read the note's upload and posting fields. Neither can upload.
+- **Status:** Not sent, Uploading, Processing, Sent, Draft, Scheduled, Posted, Not posting here, or Failed with the reason. The app cannot see whether YouTube is
   done; for Facebook it waits up to 2 minutes for the answer, and clears the note when Facebook could not use the video.
 - **TikTok card:** Share to TikTok copies the caption and opens Android's share sheet with the MP4. It needs the https address;
-  a browser that cannot share files gets Download. "Shared" is remembered on that device only.
+  a browser that cannot share files gets Download. "Shared" is kept in the note (`tiktok_status`), like "In your inbox"; neither means posted.
 - **TikTok inbox (a try, off by default):** with `[tiktok] enabled = true`, Send to TikTok inbox on the TikTok card sends the MP4 to
   the owner's own TikTok inbox, to finish and post there. It uses a TikTok sandbox, without app review. Result: it worked on 26 December
   2026, from the laptop to the owner's own account. The draft opens only in the TikTok app, where a song can be added. TikTok takes no caption, and at most 5 unposted videos in 24 hours. Setup: `docs/tiktok.md`.
@@ -100,7 +109,7 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **Sign-in end:** a Google app in Testing ends it 7 days after Connect. Connections shows the day; the short's page warns in the last day.
 - **Token store:** `tokens.json` (encrypted) and `secrets.env` (client ID and secret) in the `[secrets]` folder, outside both repos.
   `kpstudio connections` makes the folder and says what is missing.
-- **Files:** `connections.html`, `upload.html`, `upload.js`, `upload/panel.py` (cards, answers, status), `upload/sound.py` (studio-sound copy), `post.py` (saving the text),
+- **Files:** `connections.html`, `upload.html`, `upload.js`, `posting.py` (states, marking), `upload/migrate.py`, `upload/panel.py` (cards, answers, status), `upload/sound.py` (studio-sound copy), `post.py` (saving the text),
   `upload/youtube.py`, `upload/facebook.py` and `upload/tiktok.py` (sign-in, upload), `upload/secrets.py` (token store),
   `deploy/azure/kp-setup.sh` (the key on the VM)
 
@@ -113,7 +122,7 @@ Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. Al
 | --- | --- | --- | --- |
 | `list_shorts` | shorts by status or series | `shorts` | Shorts |
 | `get_short` | one short: note, shots, exports | `show` | One short |
-| `upload_status` | what the note says about the YouTube and Facebook uploads; read-only | `upload-status` | the Upload panel's cards |
+| `upload_status` | what the note says about the uploads, and whether it is posted, per platform; read-only | `upload-status` | the Upload panel's cards |
 | `new_short` | writes `scene.json` from the note's timed scenes | `new` | Create the scene |
 | `check_hook` | Haiku judges the hook line | `hook` | Check hook |
 | `list_sprites` | sprite and animation names | `sprites` | Assets |
@@ -123,7 +132,8 @@ Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. Al
 | `make_short` | the whole video; commits unless `commit=false` | `make` | Make video |
 | `write_post` | rewrites `post.md` with Haiku | `post` | Write post |
 | `set_status` | sets the note's status; commits | `status` | Set status |
-| `set_fields` | sets episode fields in the note; commits | `set` | none |
+| `set_posted` | marks a short as posted on one platform, undoes that, or skips the platform; commits | `posted` | Mark posted, Undo, Not posting here |
+| `set_fields` | sets episode fields in the note; commits | `set` | Save date (planned date and time) |
 | `list_series`, `get_series` | parts and warnings | `series [name]` | Series |
 | `add_teaser` | adds or redoes the last shot, the next creature as a silhouette | `teaser` | none |
 | `write_trailer` | writes the series trailer's note and scene, once | `trailer` | none |
@@ -132,4 +142,4 @@ Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. Al
 | `copy_art` | puts a cleaned draft in the short's `art/` | `art-copy` | Copy to art/ |
 | `extract_dance` | a dance from the video in the short's `ref/` | `dance` | To check > Dances |
 
-Only in the CLI: `pixelize` (redo the cleanup of a raw image, free), `connections`, `web`, `mcp`. Only on the page: Upload, Connect and Disconnect.
+Only in the CLI: `pixelize` (redo the cleanup of a raw image, free), `migrate-posting`, `connections`, `web`, `mcp`. Only on the page: Upload, Check Facebook, Connect and Disconnect.

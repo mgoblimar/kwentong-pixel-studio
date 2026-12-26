@@ -48,15 +48,16 @@
   });
 
   // ---- TikTok
-  const sharedKey = () => "kpstudio:shared:" + $("upload").dataset.ref;
   const caption = () => [$("post-caption")?.value.trim(), $("card-tiktok").dataset.credit, hashtags($("post-hashtags")?.value ?? "")].filter(Boolean).join("\n\n");
   const canShare = (file) => !!navigator.canShare && navigator.canShare({ files: [file] });
 
-  function paintShared() {
-    const at = localStorage.getItem(sharedKey());            // on this device only: the app cannot see TikTok
-    $("tiktok-state").textContent = at ? "Shared" : "Not sent";
-    $("tiktok-state").className = at ? "state good" : "state";
-    $("tiktok-state").title = at ? "Shared from this device on " + new Date(Number(at)).toLocaleString() : "";
+  async function noteShared(ref) {                           // the app cannot see TikTok, so the note keeps that it was shared
+    try {
+      const res = await fetch("/action/" + ref + "/tiktok-shared", { method: "POST", body: new FormData() });
+      return res.ok && (await res.json()).ok;
+    } catch {
+      return false;
+    }
   }
   function copyCaption() {
     const text = caption();
@@ -67,6 +68,7 @@
     return (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => true, () => false);
   }
   async function share() {
+    const ref = $("upload").dataset.ref;
     const copying = copyCaption();                           // no waiting for the network here: Android only allows it right after the tap
     if (!copying) return;
     const copied = await copying;
@@ -76,9 +78,10 @@
       if (e.name === "AbortError") return kp.toast("Not shared", "The share sheet was closed.", "", { brief: true });
       return kp.toast("Could not share", "Use Download, then add the video in TikTok yourself.", "bad");
     }
-    localStorage.setItem(sharedKey(), Date.now());
-    if ($("tiktok-state")) paintShared();
-    kp.toast("Shared", copied ? "The caption is copied: paste it in TikTok." : "The caption could not be copied. Use Copy caption.", copied ? "good" : "bad");
+    const noted = await noteShared(ref);
+    if (noted && $("upload")?.dataset.ref === ref) await kp.refresh();
+    kp.toast("Shared", (copied ? "The caption is copied: paste it in TikTok." : "The caption could not be copied. Use Copy caption.")
+      + (noted ? "" : " The note could not be updated, so the card still says Not sent."), copied && noted ? "good" : "bad");
   }
   async function loadVideo() {
     const url = $("card-tiktok").dataset.video, name = $("card-tiktok").dataset.name;
@@ -94,7 +97,7 @@
         return;
       }
     }
-    if ($("card-tiktok")?.dataset.video !== url) return;     // the page changed meanwhile
+    if ($("card-tiktok")?.dataset.video !== url || !$("share-tiktok")) return;      // the page changed meanwhile
     if (!canShare(video.file)) return void ($("share-tiktok").hidden = true);
     $("download-video").hidden = true;
     $("share-tiktok").textContent = "Share to TikTok";
@@ -103,8 +106,7 @@
 
   function setup() {
     paint();
-    if (!$("card-tiktok")) return;
-    paintShared();
+    if (!$("share-tiktok")) return;
     $("share-tiktok").onclick = share;
     $("copy-caption").onclick = async () => {
       const copying = copyCaption();

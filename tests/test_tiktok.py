@@ -14,7 +14,7 @@ from kpstudio.upload import UploadError, secrets, tiktok, youtube
 from kpstudio.web.app import create_app
 
 import test_upload
-from test_upload import LOCAL, REF, later
+from test_upload import LOCAL, REF, later, note_of
 from test_upload_panel import settle
 
 ready_for_google = test_upload.ready
@@ -131,19 +131,22 @@ def test_a_video_reaches_the_inbox(ready, fake, caplog):
     sign_in(ready)
     client = TestClient(create_app(ready.root), base_url=LOCAL)
     assert 'data-action="tiktok-inbox"' in client.get(f"/short/{REF}").text
-    note = shorts.resolve(ready, REF).note.read_bytes()
     client.post(f"/action/{REF}/tiktok-inbox", data={"background": "on"})
     result = settle(client)
     movie = shorts.details(ready, REF).files["mp4"].read_bytes()
     assert result["ok"] and "in your inbox" in result["text"] and fake.got == movie
     assert fake.init == {"source_info": {"source": "FILE_UPLOAD", "video_size": len(movie), "chunk_size": len(movie), "total_chunk_count": 1}}
-    assert shorts.resolve(ready, REF).note.read_bytes() == note and "SECRET" not in caplog.text + str(result)
+    note = note_of(ready)
+    assert note["tiktok_status"] == "inbox" and note["tiktok_at"] and not note.get("posted_tiktok") and "SECRET" not in caplog.text + str(result)
+    assert ">In your inbox<" in client.get(f"/short/{REF}").text
+    assert client.post(f"/action/{REF}/tiktok-shared").json()["ok"] and note_of(ready)["tiktok_status"] == "shared"
+    assert ">Shared<" in client.get(f"/short/{REF}").text
 
 
 def test_an_unclear_end_is_not_called_a_success(ready, fake):
     sign_in(ready)
     fake.statuses = ["PROCESSING_UPLOAD"]
-    assert "has not said" in send(ready).text()
+    assert "has not said" in send(ready).text() and "tiktok_status" not in note_of(ready)
     fake.statuses, fake.reason = ["FAILED"], "frame_rate_check_failed"
     report = send(ready)
     assert not report.ok and "frame_rate_check_failed" in report.text()

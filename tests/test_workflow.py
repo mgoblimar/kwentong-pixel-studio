@@ -15,7 +15,7 @@ def test_next_step_follows_the_files(project, make_short):
     out = project.root / "exports" / "demo" / "01-test"
 
     def now():
-        flow = workflow.flow(shorts.details_of(project, shorts.resolve(project, "01-test"), strict=False))
+        flow = workflow.flow(project, shorts.details_of(project, shorts.resolve(project, "01-test"), strict=False))
         return flow.now, flow.action
 
     def write(path, text="x", age=0):
@@ -46,13 +46,17 @@ def test_next_step_follows_the_files(project, make_short):
     write(folder / "golden.json", age=200)
     assert now() == ("ready", "post")
     write(out / "post.md", age=200)
-    assert now() == ("posted", "status:posted")
+    assert now() == ("posted", "posted:youtube")
 
     write(out / "01-test.mp4", age=100)                      # made again after the approval
     assert now() == ("review", "golden")
     vault.add_log(note, "2026-12-22 10:00 make: 2s, 60 frames, golden match")
-    assert now() == ("posted", "status:posted")
+    assert now() == ("posted", "posted:youtube")
     os.utime(folder / "scene.json", (1_800_000_000,) * 2)    # edited after the video
     assert now() == ("animate", "frames")
-    vault.set_fields(note, {"status": "posted"})
+    vault.set_fields(note, {"posted_youtube": "2026-12-22", "facebook_status": "scheduled"})
+    assert now() == ("posted", "posted:tiktok")              # out on one platform, so an edited scene no longer matters
+    vault.set_fields(note, {"posted_tiktok": "yes"})
+    assert now() == ("posted", "")                           # Facebook goes out by itself: nothing to press
+    vault.set_fields(note, {"posted_facebook": "2026-12-23 10:00"})
     assert now() == ("", "")

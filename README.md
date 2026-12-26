@@ -129,6 +129,8 @@ A short is `NN-slug` or `series/NN-slug`.
 | `kpstudio make <short> [--no-commit] [--skip-hook]` | Everything: frames, mix, MP4, GIF, export, render log |
 | `kpstudio golden <short>` | Store hashes of an approved render, to catch later changes |
 | `kpstudio status <short> <idea\|scripted\|animated\|posted>` | Set the note's status |
+| `kpstudio posted <short> <youtube\|facebook\|tiktok> [--date] [--time] [--url] [--undo] [--skip\|--unskip]` | Mark a short as posted on one platform, or skip the platform |
+| `kpstudio migrate-posting [--write]` | Fill the posting fields of older notes; shows a table first |
 | `kpstudio hook <short>` | Check the opening line against your rules (uses `claude`) |
 | `kpstudio post <short>` | Write the title, description and hashtags (uses `claude`) |
 | `kpstudio series [name]` | Series notes, or one series part by part with warnings and the trailer date |

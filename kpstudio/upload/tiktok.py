@@ -21,9 +21,9 @@ import time
 import urllib.parse
 from collections.abc import Callable
 
-from kpstudio import shorts
+from kpstudio import posting, shorts, vault
 from kpstudio.config import Project
-from kpstudio.make import Report
+from kpstudio.make import Report, rel
 from kpstudio.upload import UploadError, secrets, youtube
 from kpstudio.upload.youtube import STATE_S, Connection, Reply, send
 
@@ -217,8 +217,21 @@ def wait_for(token: str, publish_id: str, seconds: float) -> tuple[str, str]:
     return status, ""
 
 
+def note_sent(project: Project, short: shorts.Short, status: str, report: Report) -> Report:
+    """Keep in the note how the video went to TikTok: shared or inbox. Neither means that it is posted."""
+    now = posting.clock(project)[1]
+    posting.save(project, short, {"tiktok_status": status, "tiktok_at": vault.scalar(f"{now:{posting.STAMP}}")}, f"docs: {short.slug} sent to TikTok ({status})", report)
+    report.add(f"note: {rel(project, short.note)}")
+    return report
+
+
+def shared(project: Project, ref: str) -> Report:
+    """The owner sent the video through the share sheet of a phone or tablet."""
+    return note_sent(project, shorts.resolve(project, ref), "shared", Report(lines=["shared to TikTok; mark it as posted once it is"]))
+
+
 def to_inbox(project: Project, ref: str, stage: Callable[[str], object]) -> Report:
-    """The short's exported MP4, as it is, to the owner's TikTok inbox. The note is not changed."""
+    """The short's exported MP4, as it is, to the owner's TikTok inbox. The note keeps that it got there."""
     check_on(project)
     d = shorts.details(project, ref)
     if "mp4" not in d.files:
@@ -242,5 +255,9 @@ def to_inbox(project: Project, ref: str, stage: Callable[[str], object]) -> Repo
     if status == "FAILED":
         return Report().fail(f"error: TikTok could not use the video: {problem}")
     if status in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"):
-        return Report(lines=["TikTok says it is in your inbox. Open the TikTok app, then Inbox, to add the caption and post it."])
+        report = Report(lines=["TikTok says it is in your inbox. Open the TikTok app, then Inbox, to add the caption and post it."])
+        try:
+            return note_sent(project, d.short, "inbox", report)
+        except (vault.VaultError, OSError) as exc:
+            return report.fail(f"error: the note was not updated ({exc}); do not send it again")
     return Report(lines=[f"The video is sent, but TikTok has not said that it is in your inbox (last status: {status or 'none'}). Look there in a few minutes."])

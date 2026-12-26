@@ -41,6 +41,6 @@ You do every sign-up and sign-in yourself. Menu names may differ a little.
 
 ## Use
 
-**Send to TikTok inbox** on a short's TikTok card. It sends the exported MP4 as it is. When TikTok says `SEND_TO_USER_INBOX`, the studio says that TikTok reports it in your inbox; only the TikTok app proves it.
+**Send to TikTok inbox** on a short's TikTok card. It sends the exported MP4 as it is. When TikTok says `SEND_TO_USER_INBOX`, the studio says that TikTok reports it in your inbox; only the TikTok app proves it. The note then gets `tiktok_status: inbox` and `tiktok_at`; after posting, press **Mark posted**.
 
 `check_s` (default 120) is how long the studio waits for that answer. An error shows TikTok's own code and log ID.

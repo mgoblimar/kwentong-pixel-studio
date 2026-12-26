@@ -90,7 +90,7 @@ def test_each_platform_gets_the_copy_only_with_studio_sound(ready, google, meta,
 def test_upload_status_reads_the_note_and_changes_nothing(ready, monkeypatch, capsys):
     monkeypatch.setenv("KP_PROJECT", str(ready.root))
     note = shorts.resolve(ready, REF).note
-    assert mcp_server.upload_status("01-test").count("not sent") == 2
+    assert mcp_server.upload_status("01-test").count("not sent") == 3
     vault.set_fields(note, {"youtube_id": "abc", "youtube_status": "scheduled", "uploaded_at": '"2026-12-26 16:00"', "upload_sound": "studio"})
     before = note.read_bytes()
     text = mcp_server.upload_status("01-test")

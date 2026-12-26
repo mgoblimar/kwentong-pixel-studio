@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from kpstudio import gitops, hook, vault
@@ -131,6 +131,7 @@ class Details:
     files: dict[str, Path]  # only the media that exist
     last_render: str
     scene_error: str = ""   # only from details_of(..., strict=False)
+    meta: dict[str, str] = field(default_factory=dict)      # the note's frontmatter
 
 
 def details(project: Project, ref: str) -> Details:
@@ -150,7 +151,7 @@ def details_of(project: Project, s: Short, strict: bool = True) -> Details:
     text = vault.read(s.note)
     log = section(text, vault.LOG_HEADING.removeprefix("## "))
     return Details(short=s, brief=brief(text), scenes=section(text, "Scenes"),
-                   scene=scene, scene_error=error,
+                   scene=scene, scene_error=error, meta=vault.fields(text),
                    files={k: p for k, p in media(project, s).items() if p.is_file()},
                    last_render=log[-1].removeprefix("- ") if log else "")
 
