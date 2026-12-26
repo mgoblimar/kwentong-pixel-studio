@@ -73,7 +73,10 @@ def rows(project: Project) -> Iterator[Row]:
         if "youtube" not in leave:
             yield from on_youtube(project, short, note)
         if "tiktok" not in leave and short.status == "posted" and not note.get("posted_tiktok"):
-            yield Row(short, "tiktok", "posted_tiktok", "", "yes", "status posted")
+            if note.get("youtube_id") and note.get("youtube_status") == "scheduled":      # so status was set before the short was out
+                yield Row(short, "tiktok", "", "", "", "left open: status says posted, but YouTube was only scheduled")
+            else:
+                yield Row(short, "tiktok", "posted_tiktok", "", "yes", "status posted")
 
 
 def migrate(project: Project, write: bool = False) -> Report:

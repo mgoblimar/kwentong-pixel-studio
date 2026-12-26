@@ -164,7 +164,7 @@ def test_migration_dry_run_then_write(ready, meta):
         return vault.fields(vault.read(shorts.resolve(ready, slug).note))
     old, timed, odd = fields("11-old"), fields("12-timed"), fields("13-odd")
     assert (old["posted_youtube"], old["posted_tiktok"], old.get("posted_facebook")) == ("yes", "yes", None)
-    assert timed["youtube_publish_at"] == "2026-12-27 12:00" and not timed["posted_youtube"] and timed["posted_tiktok"] == "yes"
+    assert timed["youtube_publish_at"] == "2026-12-27 12:00" and not timed["posted_youtube"] and "posted_tiktok" not in timed
     assert timed["facebook_publish_at"] == f"{ahead:%Y-%m-%d} 10:00" and "posted_facebook" not in timed                  # a scheduled Reel is not posted
     assert posting.state(ready, timed, "facebook").name == "scheduled" and odd["posted_tiktok"] == "last week"
     assert [fields(s)["status"] for s in ("11-old", "12-timed", "13-odd")] == ["posted", "posted", "idea"]
