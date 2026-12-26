@@ -95,7 +95,7 @@ def pages(project: Project, short: str) -> dict[str, str]:
     """Name and address of what is worth a picture. The short is the one asked for, else one with a video."""
     known = shorts.all_shorts(project)
     one = shorts.resolve(project, short) if short else next((s for s in known if (project.path("exports") / s.series / s.slug / f"{s.slug}.mp4").is_file()), None)
-    found = {"shorts": "/", "write": "/write", "to-check": "/review", "series": "/series", "art": "/art", "art-form": "/art?form=new", "assets": "/assets"}
+    found = {"shorts": "/", "write": "/write", "to-check": "/review", "series": "/series", "art": "/art", "art-form": "/art?form=new", "assets": "/assets", "connections": "/connections"}
     if notes := series.series_notes(project):
         found["one-series"] = f"/series/{notes[0].key}"
     if one:

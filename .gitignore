@@ -8,4 +8,8 @@ __pycache__/
 look/
 .env
 .env.*
+secrets/
+secrets.env
+tokens.json*
+token.key*
 art-out/

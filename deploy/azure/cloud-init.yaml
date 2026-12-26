@@ -157,6 +157,38 @@ write_files:
       [ -f "$CONTENT/kpstudio.toml" ] || die "$CONTENT has no kpstudio.toml"
       echo "content repo: $(git -C "$CONTENT" log --oneline -1)"
 
+      # The upload sign-ins (docs/youtube.md). The key that encrypts them is kept by systemd-creds; a small
+      # service decrypts it to /run, which is memory, so the plain key is never on the disk.
+      SECRETS=/var/lib/kpstudio/secrets
+      CRED=/etc/credstore.encrypted/kpstudio-key
+      sudo install -d -m 700 -o "$(id -un)" -g "$(id -gn)" /var/lib/kpstudio "$SECRETS"
+      sudo install -d -m 700 /etc/credstore.encrypted
+      if ! sudo systemd-creds decrypt --name=kpstudio-key "$CRED" - >/dev/null 2>&1; then
+        # a key this VM can no longer open is replaced; YouTube then needs a new sign-in
+        head -c 32 /dev/urandom | base64 -w0 | tr '+/' '-_' | sudo systemd-creds encrypt --name=kpstudio-key - "$CRED.new" \
+          && sudo mv "$CRED.new" "$CRED" || die "could not make the key for the upload sign-ins"
+      fi
+      sudo tee /etc/systemd/system/kp-secrets.service >/dev/null <<UNIT
+      [Unit]
+      Description=Key for the studio's upload sign-ins, decrypted to /run/kpstudio
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      User=$(id -un)
+      UMask=0077
+      RuntimeDirectory=kpstudio
+      RuntimeDirectoryMode=0700
+      LoadCredentialEncrypted=kpstudio-key:$CRED
+      ExecStart=/usr/bin/install -m 400 \${CREDENTIALS_DIRECTORY}/kpstudio-key /run/kpstudio/kpstudio-key
+
+      [Install]
+      WantedBy=multi-user.target
+      UNIT
+      sudo systemctl daemon-reload && sudo systemctl enable kp-secrets.service && sudo systemctl restart kp-secrets.service \
+        || echo "The upload key did not load; YouTube uploads stay off. See: journalctl -u kp-secrets"
+      "$STUDIO/.venv/bin/kpstudio" --project "$CONTENT" connections
+
       step "4/7 Studio web page"
       mkdir -p "$HOME/.config/kpstudio" "$UNITS"
       umask 077
@@ -286,7 +318,7 @@ write_files:
       #!/bin/bash
       # kp-backup: copy everything GitHub does not hold (exports, Modal art, renders, other untracked
       # files) from both repos on the VM to the Google Drive folder "Kwentong Pixel backup".
-      # Copy only: nothing is ever deleted or moved on the Drive side. Secrets (.env, tokens) and
+      # Copy only: nothing is ever deleted or moved on the Drive side. Secrets (.env, tokens, the uploads secrets folder) and
       # things that can be rebuilt (.venv, caches, raw frame folders) stay out, and so do dance
       # references in ref/ (other people's videos and pictures made from them). Other files in ref/ are copied.
       # Runs from a timer, at shutdown, and by hand: kp-backup [--dry-run]
@@ -297,7 +329,7 @@ write_files:
       STUDIO=$HOME/kwentong-pixel-studio
       CONTENT=$HOME/kwentong-pixel
       LOG=$HOME/.local/state/kp-backup.log
-      SKIP='(^|/)(\.git|\.venv|__pycache__|\.pytest_cache|node_modules|\.claude|frames|\.venv-pose)/|^shorts/[^/]+/[^/]+/ref/([^/]+\.(mp4|mov|webm|mkv|gif)|(people|sheet|where)[^/]*\.png|(people|preview|track)[^/]*\.json)$|\.egg-info/|(^|/)\.env(\..*)?$|(^|/)\.modal\.toml$|\.pyc$'
+      SKIP='(^|/)(\.git|\.venv|__pycache__|\.pytest_cache|node_modules|\.claude|frames|\.venv-pose)/|^shorts/[^/]+/[^/]+/ref/([^/]+\.(mp4|mov|webm|mkv|gif)|(people|sheet|where)[^/]*\.png|(people|preview|track)[^/]*\.json)$|\.egg-info/|(^|/)\.env(\..*)?$|(^|/)\.modal\.toml$|(^|/)secrets/|(^|/)(secrets\.env|tokens\.json|token\.key)|\.pyc$'
       mkdir -p "$(dirname "$LOG")"
       exec >>"$LOG" 2>&1
       echo "== $(date '+%Y-%m-%d %H:%M') kp-backup $*"
@@ -337,7 +369,8 @@ write_files:
               print(d)
       EOF
           echo "outside the repo: $dir"
-          rclone copy "${DRY[@]}" --update --transfers 4 --stats-one-line --exclude ".env*" "$dir" "$REMOTE:$FOLDER/outside/$(basename "$dir")"
+          rclone copy "${DRY[@]}" --update --transfers 4 --stats-one-line --exclude ".env*" \
+            --exclude "secrets/**" --exclude "secrets.env*" --exclude "tokens.json*" --exclude "token.key*" "$dir" "$REMOTE:$FOLDER/outside/$(basename "$dir")"
         done
       fi
       echo "done"

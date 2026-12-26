@@ -1,0 +1,430 @@
+"""YouTube: sign in with Google, and upload a short's exported MP4 as a private or scheduled video.
+
+Sign-in: begin() gives Google's address, with a state value that works once and for ten minutes; finish() trades the
+code Google sends back for tokens. The only permission asked for is youtube.upload. A Google app in Testing ends every
+sign-in after 7 days ([youtube] sign_in_days), so the connect time is kept and an ended sign-in is told apart early.
+
+Upload: Google's resumable protocol. A broken connection continues from the last byte Google has, also when the owner
+presses Upload again later, so one short does not become two videos. A video is never sent as public. With a
+planned_date it is private plus publishAt, and YouTube makes it public at [youtube] publish_time.
+https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
+"""
+
+from __future__ import annotations
+
+import hashlib
+import http.client
+import json
+import re
+import secrets as random
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import time as clock
+from pathlib import Path
+from typing import IO
+
+from kpstudio import gitops, shorts, vault
+from kpstudio.config import Project
+from kpstudio.make import Report, rel
+from kpstudio.upload import UploadError, secrets
+
+AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
+TOKEN = "https://oauth2.googleapis.com/token"
+REVOKE = "https://oauth2.googleapis.com/revoke"
+VIDEOS = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
+SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+DEFAULTS = {"enabled": True, "sign_in_days": 7, "publish_time": "18:00", "utc_offset": "+08:00"}
+NAME = "youtube"                       # the entry in tokens.json
+STATE_S = 600
+TITLE_MAX, TEXT_MAX, TAGS_MAX = 100, 5000, 500
+LEAD = timedelta(minutes=30)           # YouTube publishes at once when publishAt has passed, so a near one is not sent
+TRIES = 6                              # failures in a row before the upload stops
+CONNECT = "Connect YouTube first, on the Connections page"
+RECONNECT = "Reconnect YouTube: the sign-in has ended. Use the Connections page"
+
+_states: dict[str, tuple[str, float]] = {}      # state -> (redirect address, end); a restart forgets them
+
+
+class SessionGone(Exception):
+    """Google no longer knows this upload; it starts over."""
+
+
+@dataclass(frozen=True)
+class Reply:
+    status: int
+    headers: dict[str, str]                      # lower-case names
+    body: bytes = field(repr=False)              # may hold tokens
+
+    def json(self) -> dict:
+        try:
+            data = json.loads(self.body)
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None      # tokens go only to the address asked for
+
+
+def send(method: str, url: str, headers: dict[str, str], body: bytes | IO[bytes] | None = None, timeout: float = 60) -> Reply:
+    """The one place that reaches Google; the tests replace it. Raises OSError when there is no answer."""
+    request = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout) as r:
+            return Reply(r.status, {k.lower(): v for k, v in r.headers.items()}, r.read())
+    except urllib.error.HTTPError as exc:        # also 308, which here means "go on"
+        with exc:
+            return Reply(exc.code, {k.lower(): v for k, v in exc.headers.items()}, exc.read())
+    except http.client.HTTPException as exc:
+        raise OSError(type(exc).__name__) from None
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+def settings(project: Project) -> dict:
+    return {**DEFAULTS, **project.settings.get("youtube", {})}
+
+
+def zone(cfg: dict) -> tzinfo:
+    try:
+        found = datetime.strptime(str(cfg["utc_offset"]), "%z").tzinfo
+    except ValueError:
+        found = None
+    if found is None:
+        raise UploadError("[youtube] utc_offset in kpstudio.toml must look like +08:00")
+    return found
+
+
+def says(reply: Reply) -> str:
+    """Google's own reason in a few words."""
+    data = reply.json()
+    error = data.get("error")
+    text = error.get("message") if isinstance(error, dict) else data.get("error_description") or error
+    return re.sub(r"<[^>]*>", "", str(text or f"HTTP {reply.status}"))[:300]
+
+
+# ---- sign-in
+
+@dataclass(frozen=True)
+class Connection:
+    state: str                    # setup (no client ID), off, on, soon (ends within a day), ended, error
+    text: str
+    ends: datetime | None = None
+
+
+def ends_at(data: dict, cfg: dict) -> datetime | None:
+    days = float(cfg["sign_in_days"])            # 0 once the Google app is published
+    return datetime.fromtimestamp(data["connected_at"], zone(cfg)) + timedelta(days=days) if days else None
+
+
+def connection(project: Project) -> Connection:
+    """What the pages show. Reads files only, and never raises for a missing or ended sign-in."""
+    try:
+        cfg = settings(project)
+        try:
+            data = secrets.load(project, NAME)
+        except secrets.SecretsError as exc:
+            return Connection("error", f"Reconnect YouTube: {exc}.")
+        try:
+            secrets.client(project)
+        except secrets.SecretsError as exc:
+            return Connection("setup", f"{exc}. See docs/youtube.md.")
+        if not data:
+            return Connection("off", "Not connected.")
+        ends = ends_at(data, cfg)
+        if data.get("ended") or (ends and ends <= now()):
+            on = f" on {ends:%a %d %b %Y, %H:%M}" if ends and ends <= now() else ""      # Google can also end it early
+            return Connection("ended", f"Reconnect YouTube: the sign-in ended{on}.", ends)
+        if ends is None:
+            return Connection("on", "Connected.")
+        when = f"{ends:%a %d %b %Y, %H:%M}"
+        if ends - now() <= timedelta(days=1):
+            return Connection("soon", f"The YouTube sign-in ends within a day, on {when}. Reconnect YouTube to keep uploading.", ends)
+        return Connection("on", f"Connected. The sign-in ends on {when}.", ends)
+    except UploadError as exc:
+        return Connection("error", f"{exc}.")
+
+
+def begin(project: Project, redirect: str) -> str:
+    """The Google address to open. redirect must be listed in the Google client, letter for letter."""
+    client_id, _ = secrets.client(project)
+    secrets.prepare(project)                     # a folder that cannot be used shows up before Google does
+    for old in [s for s, (_, end) in _states.items() if end < time.monotonic()]:
+        _states.pop(old, None)
+    state = random.token_urlsafe(32)
+    _states[state] = (redirect, time.monotonic() + STATE_S)
+    return AUTH + "?" + urllib.parse.urlencode({
+        "client_id": client_id, "redirect_uri": redirect, "response_type": "code", "scope": SCOPE, "state": state,
+        "access_type": "offline", "prompt": "consent"})      # consent: Google gives a new refresh token each time
+
+
+def ask_token(project: Project, values: dict[str, str]) -> Reply:
+    client_id, client_secret = secrets.client(project)
+    body = urllib.parse.urlencode({**values, "client_id": client_id, "client_secret": client_secret}).encode()
+    try:
+        return send("POST", TOKEN, {"Content-Type": "application/x-www-form-urlencoded"}, body)
+    except OSError:
+        raise UploadError("Google did not answer; check the internet connection and try again") from None
+
+
+def finish(project: Project, state: str, code: str, error: str = "") -> str:
+    """Google sent the browser back. Checks the state, stores the tokens, returns the text to show."""
+    redirect, end = _states.pop(state, ("", 0.0))
+    if not redirect or end < time.monotonic():
+        raise UploadError("this sign-in link was already used or is too old; press Connect again")
+    if error or not code:
+        raise UploadError("YouTube was not connected: " + ("you did not allow it" if error == "access_denied" else "Google gave no code"))
+    reply = ask_token(project, {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect})
+    data = reply.json()
+    if reply.status != 200:
+        raise UploadError(f"Google refused the sign-in: {says(reply)}")
+    if SCOPE not in str(data.get("scope", "")).split():
+        raise UploadError("YouTube was not connected: tick the box that lets the app upload videos")
+    if not data.get("refresh_token") or not data.get("access_token"):
+        raise UploadError("Google gave no lasting sign-in; press Connect again")
+    at = now().timestamp()
+    secrets.save(project, NAME, {"refresh_token": data["refresh_token"], "access_token": data["access_token"],
+                                 "access_ends": at + float(data.get("expires_in", 0)), "connected_at": at})
+    return connection(project).text
+
+
+def disconnect(project: Project) -> Report:
+    """Take the permission back at Google, then forget the tokens. They are forgotten even if Google does not answer."""
+    try:
+        data = secrets.load(project, NAME)
+    except secrets.SecretsError:
+        data = {}                                # unreadable, so it can only be removed here
+    told = data is None
+    if data:
+        try:
+            body = urllib.parse.urlencode({"token": data["refresh_token"]}).encode()
+            reply = send("POST", REVOKE, {"Content-Type": "application/x-www-form-urlencoded"}, body)
+            told = reply.status == 200 or reply.json().get("error") == "invalid_token"      # already ended
+        except OSError:
+            pass
+    secrets.save(project, NAME, None)
+    report = Report(lines=["YouTube is disconnected; the sign-in is removed from this computer."])
+    if not told:
+        report.add("Google was not told. Remove the app yourself at myaccount.google.com/connections.")
+    return report
+
+
+def access_token(project: Project) -> str:
+    data = secrets.load(project, NAME)
+    if not data:
+        raise UploadError(CONNECT)
+    if connection(project).state == "ended":
+        raise UploadError(RECONNECT)
+    if data["access_ends"] - now().timestamp() > 300:
+        return data["access_token"]
+    reply = ask_token(project, {"grant_type": "refresh_token", "refresh_token": data["refresh_token"]})
+    fresh = reply.json()
+    if fresh.get("error") == "invalid_grant":
+        secrets.save(project, NAME, {**data, "ended": True})
+        raise UploadError(RECONNECT)
+    if reply.status != 200 or not fresh.get("access_token"):
+        raise UploadError(f"Google refused the sign-in: {says(reply)}")
+    secrets.save(project, NAME, {**data, "access_token": fresh["access_token"],
+                                 "access_ends": now().timestamp() + float(fresh.get("expires_in", 0))})
+    return fresh["access_token"]
+
+
+# ---- what is sent
+
+@dataclass(frozen=True)
+class Plan:
+    problem: str = ""                            # why this short cannot be uploaded now
+    body: dict = field(default_factory=dict)     # the video resource
+    when: datetime | None = None                 # goes public then; None stays private
+
+    @property
+    def title(self) -> str:
+        return self.body["snippet"]["title"] if self.body else ""
+
+
+def clean(text: str, most: int) -> str:
+    """YouTube refuses < and > in a title or description."""
+    return re.sub(r"[<>]", "", text).strip()[:most].strip()
+
+
+def video_text(post: str) -> dict:
+    """Title, description and tags from post.md. The description ends with the source, the dance credit and the hashtags."""
+    parts = {k: shorts.bold_line(post, k) for k in ("Title", "Description", "Source note", "Dance credit", "Hashtags")}
+    parts = {k: "" if v.startswith("**") else v for k, v in parts.items()}      # an empty line picks up the next label
+    if missing := [k for k in ("Title", "Description") if not clean(parts[k], TITLE_MAX)]:
+        raise UploadError(f"post.md has no {' or '.join(missing).lower()}")
+    if todo := [k for k, v in parts.items() if "TODO" in v]:
+        raise UploadError(f"post.md still says TODO in: {', '.join(todo)}")
+    source = "" if parts["Source note"].lower().startswith("not needed") else parts["Source note"]
+    credit = parts["Dance credit"]
+    lines = [parts["Description"], source and f"Source: {source}", credit and credit[0].upper() + credit[1:], parts["Hashtags"]]
+    tags: list[str] = []
+    for tag in re.findall(r"#([^\s#<>,]+)", parts["Hashtags"]):
+        if len(",".join([*tags, tag])) <= TAGS_MAX:
+            tags.append(tag)
+    return {"title": clean(parts["Title"], TITLE_MAX), "description": clean("\n\n".join(x for x in lines if x), TEXT_MAX), "tags": tags}
+
+
+def publish_at(planned: str, cfg: dict) -> datetime | None:
+    """planned_date at the usual time, or None when there is none or it is not safely ahead."""
+    if not planned:
+        return None
+    try:
+        day = date.fromisoformat(planned)
+    except ValueError:
+        raise UploadError(f"planned_date '{planned}' is not YYYY-MM-DD") from None
+    try:
+        at = clock.fromisoformat(str(cfg["publish_time"]))
+    except ValueError:
+        raise UploadError("[youtube] publish_time in kpstudio.toml must look like 18:00") from None
+    when = datetime.combine(day, at, zone(cfg))
+    return when if when - now() > LEAD else None
+
+
+def plan(project: Project, d: shorts.Details) -> Plan:
+    cfg = settings(project)
+    note = vault.fields(vault.read(d.short.note))
+    try:
+        if not cfg["enabled"]:
+            raise UploadError("uploads are off in kpstudio.toml")
+        if note.get("youtube_id"):
+            raise UploadError(f"already on YouTube as {note['youtube_id']}; clear youtube_id in the note to upload it again")
+        if "mp4" not in d.files:
+            raise UploadError("no video yet; run Make video")
+        if "post" not in d.files:
+            raise UploadError("no post.md yet; run Write post")
+        snippet = video_text(d.files["post"].read_text(encoding="utf-8", errors="replace"))
+        # a short marked as posted is public already, so a second copy must not go public by itself
+        when = None if d.short.status == "posted" else publish_at(note.get("planned_date", ""), cfg)
+    except UploadError as exc:
+        return Plan(str(exc))
+    status = {"privacyStatus": "private"} | ({"publishAt": when.isoformat()} if when else {})
+    return Plan("", {"snippet": snippet, "status": status}, when)
+
+
+# ---- upload
+
+def start(project: Project, body: dict, size: int) -> str:
+    """Open an upload at Google; returns the address the bytes go to."""
+    raw = json.dumps(body, ensure_ascii=False).encode()
+    try:
+        reply = send("POST", VIDEOS, {"Authorization": f"Bearer {access_token(project)}", "Content-Type": "application/json; charset=UTF-8",
+                                      "X-Upload-Content-Length": str(size), "X-Upload-Content-Type": "video/mp4"}, raw)
+    except OSError:
+        raise UploadError("YouTube did not answer; check the internet connection and try again") from None
+    if reply.status == 401 and "youtubeSignupRequired" not in reply.body.decode(errors="replace"):
+        raise UploadError(RECONNECT)
+    if reply.status != 200:
+        raise UploadError(f"YouTube refused the upload: {says(reply)}")
+    session = reply.headers.get("location", "")
+    where = urllib.parse.urlsplit(session)
+    if where.scheme != "https" or not (where.hostname or "").endswith(".googleapis.com"):
+        raise UploadError("YouTube gave no upload address; try again")
+    return session
+
+
+def push(project: Project, session: str, movie: Path, size: int, ask: bool) -> dict:
+    """Send the file and return the new video. ask: first find out how much Google already has."""
+    sent, failed = 0, 0
+    while True:
+        headers = {"Authorization": f"Bearer {access_token(project)}", "Content-Type": "video/mp4"}
+        reply = None
+        try:
+            if ask:
+                reply = send("PUT", session, {**headers, "Content-Length": "0", "Content-Range": f"bytes */{size}"}, b"")
+            else:
+                with movie.open("rb") as f:      # read in blocks, never whole
+                    f.seek(sent)
+                    reply = send("PUT", session, {**headers, "Content-Length": str(size - sent),
+                                                  "Content-Range": f"bytes {sent}-{size - 1}/{size}"}, f, timeout=300)
+        except OSError:
+            pass
+        if reply and reply.status in (200, 201):
+            return reply.json()
+        if reply and reply.status in (404, 410):
+            raise SessionGone
+        if reply and reply.status == 401:
+            raise UploadError(RECONNECT)
+        if reply and reply.status != 308 and reply.status < 500:
+            raise UploadError(f"YouTube refused the upload: {says(reply)}")
+        if reply and reply.status == 308:
+            got = re.fullmatch(r"bytes=0-(\d+)", reply.headers.get("range", ""))
+            has = int(got.group(1)) + 1 if got else 0
+            moved, asked = has > sent, ask
+            sent, ask = has, has >= size         # all bytes there but no video yet: ask again
+            if moved:
+                failed = 0
+                continue
+            if asked and not ask:                # the answer to a question is not a failure
+                continue
+        else:
+            ask = True
+        failed += 1
+        if failed >= TRIES:
+            raise UploadError("the connection to YouTube keeps breaking; press Upload again later and it continues where it stopped")
+        time.sleep(2 ** failed)
+
+
+def remember(project: Project, ref: str, pending: dict | None) -> None:
+    """Keep the address of an unfinished upload with the sign-in; it is as good as a key, so it is encrypted too."""
+    data = secrets.load(project, NAME) or {}
+    others = {k: v for k, v in data.get("pending", {}).items() if k != ref}
+    secrets.save(project, NAME, {**data, "pending": {**others, ref: pending} if pending else others})
+
+
+def upload(project: Project, ref: str) -> Report:
+    """The short's exported MP4 to YouTube, then youtube_id, youtube_status and uploaded_at in its note."""
+    d = shorts.details(project, ref)
+    p, short = plan(project, d), d.short
+    if p.problem:
+        return Report().fail(f"error: {p.problem}")
+    access_token(project)
+    movie = d.files["mp4"]
+    stat = movie.stat()
+    print_ = hashlib.sha256(json.dumps([p.body, stat.st_size, stat.st_mtime_ns], sort_keys=True).encode()).hexdigest()
+    waiting = ((secrets.load(project, NAME) or {}).get("pending") or {}).get(short.ref) or {}
+    video: dict = {}
+    if waiting.get("print") == print_:           # same video, text and date: go on with it
+        try:
+            video = push(project, waiting["session"], movie, stat.st_size, ask=True)
+        except SessionGone:
+            pass
+    if not video:
+        session = start(project, p.body, stat.st_size)
+        remember(project, short.ref, {"session": session, "print": print_})
+        try:
+            video = push(project, session, movie, stat.st_size, ask=False)
+        except SessionGone:
+            raise UploadError("YouTube dropped the upload; press Upload again") from None
+    found = str(video.get("id", ""))
+    if not found:
+        raise UploadError("YouTube took the video but gave no id; look in YouTube Studio before uploading again")
+    status = "scheduled" if p.when else str(video.get("status", {}).get("privacyStatus", "private"))
+    report = Report(lines=[f"uploaded to YouTube: {p.title}",
+                           f"it goes public on {p.when:%a %d %b %Y, %H:%M}" if p.when else f"it is {status}",
+                           f"https://studio.youtube.com/video/{found}/edit"])
+    at = now().astimezone(zone(settings(project)))
+    try:
+        vault.set_fields(short.note, {"youtube_id": vault.scalar(found), "youtube_status": vault.scalar(status),
+                                      "uploaded_at": vault.scalar(f"{at:%Y-%m-%d %H:%M}")})
+    except (vault.VaultError, OSError) as exc:
+        return report.fail(f"error: the note was not updated ({exc}); add youtube_id: {found} yourself, or it can be uploaded twice")
+    remember(project, short.ref, None)
+    report.add(f"note: {rel(project, short.note)}")
+    if project.settings.get("git", {}).get("commit", True):
+        report.add(gitops.commit_paths(project.root, [short.note], f"docs: {short.slug} uploaded to YouTube"))
+    return report
+
+
+def setup(project: Project) -> Report:
+    """Make the secrets folder and its empty secrets.env, then say where things stand."""
+    path = secrets.prepare(project)
+    return Report(lines=[f"secrets folder: {path}", f"YouTube: {connection(project).text}"])

@@ -84,7 +84,7 @@ It walks through seven steps and stops with a plain message if one fails. You ca
 1. Tailscale: shows the VM's address and your login, and asks you to confirm the login. Only that login can open the page.
 2. GitHub: shows a one-time code. Open github.com/login/device and type it in. Commits from the VM use your GitHub no-reply address.
 3. Content repo: clones `mgoblimar/kwentong-pixel` into `~/kwentong-pixel`.
-4. Studio: starts the web page as a service, checks that it refuses requests without your login, and runs `tailscale serve`.
+4. Studio: makes the encrypted key and folder for the YouTube sign-in ([youtube.md](youtube.md)), starts the web page as a service, checks that it refuses requests without your login, and runs `tailscale serve`.
 5. Claude Code: you sign in once and trust the folder, then `/exit`. It points the kpstudio tools at the VM's paths and can start `claude remote-control` in tmux at every boot. The first time, run `tmux attach -t claude`, answer `y` to "Enable Remote Control?", and leave with Ctrl+B then D.
 6. Google Drive backup: paste the client ID and secret from step 3 (the secret stays hidden, so paste it once), then open the link it shows and sign in with your UP Mail in the same device's browser (the page opens at `127.0.0.1:53682`, through the forwarded port). It sets up the hourly copy and a copy at shutdown, then makes the first one.
 7. Modal, optional: installs the art extra and runs `modal token new`, which you finish in the browser.
@@ -104,7 +104,7 @@ The credit left is under Education > Overview in the portal.
 `kp-backup` copies everything GitHub does not hold, from both repos, to the Drive folder **Kwentong Pixel backup** in your UP Mail account: exports (MP4, GIF, post.md), Modal art, renders and any other file that is not in git. It runs every hour while the VM is on, once more when the VM stops, and by hand with `kp-backup` (`kp-backup --dry-run` lists without copying).
 
 - Copy only: nothing in that Drive folder is ever deleted or moved, even when a file is deleted on the VM. Drive keeps older versions of a file that changed.
-- Left out on purpose: `.env` files, the Modal token, `.venv`, caches and raw `frames/` folders (the renderer makes them again).
+- Left out on purpose: `.env` files, the upload sign-ins (`secrets/`), the Modal token, `.venv`, caches and raw `frames/` folders (the renderer makes them again).
 - The sign-in uses Google's narrowest Drive permission, so the VM sees only the files it put there, not the rest of your Drive.
 - Log: `~/.local/state/kp-backup.log` on the VM.
 

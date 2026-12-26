@@ -24,21 +24,22 @@ from collections.abc import Callable
 from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, assets, dance, dance_check, drafts, gallery, hook, make, review, series, shorts, workflow
+from kpstudio import art, assets, dance, dance_check, drafts, gallery, hook, make, review, series, shorts, vault, workflow
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError
+from kpstudio.upload import UploadError, youtube
 from kpstudio.vault import STATUSES, VaultError
 
-ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError)
+ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError, UploadError)
 HERE = Path(__file__).parent
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 log = logging.getLogger("kpstudio.web")
@@ -98,6 +99,7 @@ ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
     "dance": set_dance,
     "dance-preview": lambda p, ref, form: dance_check.make_preview(p, ref, form.get("name", "")),
     "dance-approve": lambda p, ref, form: dance_check.approve(p, ref, form.get("name", ""), form.get("seen", "")),
+    "upload": lambda p, ref, form: youtube.upload(p, ref),
     "dance-reopen": lambda p, ref, form: dance_check.reopen(p, ref, form.get("name", "")),
 }
 
@@ -154,6 +156,7 @@ def create_app(root: Path) -> FastAPI:
     pages.env.globals["assets_version"] = int(max(f.stat().st_mtime for f in (HERE / "static").iterdir()))
     busy = threading.Lock()        # held by the one action in progress
     job: dict = {}                 # what /status shows: running, since, last
+    signed: dict = {}              # how the last sign-in went, shown once on Connections
 
     def project() -> Project:
         return load_project(root)
@@ -219,6 +222,8 @@ def create_app(root: Path) -> FastAPI:
         drafts = draft_counts(p, shorts.all_shorts(p)).get(d.short.slug, 0)
         return pages.TemplateResponse(request, "short.html", {
             "d": d, "s": d.short, "mtime": mtime, "post": post, "statuses": STATUSES, "drafts": drafts,
+            "youtube": youtube.connection(p), "upload": youtube.plan(p, d), "uploads": youtube.settings(p)["enabled"],
+            "approved": workflow.approved(d), "youtube_id": vault.fields(vault.read(d.short.note)).get("youtube_id", ""),
             "flow": workflow.flow(d, drafts), "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
             "note": make.rel(p, d.short.note), "commit": p.settings.get("git", {}).get("commit", True)})
 
@@ -363,6 +368,38 @@ def create_app(root: Path) -> FastAPI:
     async def art_copy(request: Request):
         return await run_action(request, "copy draft", lambda p, form: gallery.copy_draft(
             p, form.get("image", ""), form.get("short", ""), form.get("name", "")))
+
+    def callback(request: Request) -> str:
+        """Where Google sends the browser back: this page's own address, which the Google client must list."""
+        host = request.headers.get("host", "").lower()
+        return f"{'http' if host_name(host) in LOCAL_HOSTS else 'https'}://{host.removesuffix(':443')}/connections/youtube/callback"
+
+    @app.get("/connections")
+    def connections_page(request: Request):
+        said = dict(signed)
+        signed.clear()
+        return pages.TemplateResponse(request, "connections.html", {"c": youtube.connection(project()), "callback": callback(request), "said": said})
+
+    @app.post("/connections/youtube/connect")
+    def connect(request: Request):
+        try:
+            return RedirectResponse(youtube.begin(project(), callback(request)), status_code=303)
+        except ERRORS as exc:
+            signed.update(ok=False, text=str(exc))
+            return RedirectResponse("/connections", status_code=303)
+
+    @app.get("/connections/youtube/callback")
+    def connected(state: str = "", code: str = "", error: str = ""):
+        """Always ends in a redirect, so the code does not stay in the address bar."""
+        try:
+            signed.update(ok=True, text=youtube.finish(project(), state, code, error))
+        except ERRORS as exc:
+            signed.update(ok=False, text=str(exc))
+        return RedirectResponse("/connections", status_code=303)
+
+    @app.post("/connections/youtube/disconnect")
+    async def disconnect(request: Request):
+        return await run_action(request, "disconnect YouTube", lambda p, form: youtube.disconnect(p))
 
     @app.get("/series")
     def series_list(request: Request):

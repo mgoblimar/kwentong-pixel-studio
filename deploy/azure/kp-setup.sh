@@ -71,6 +71,38 @@ fi
 [ -f "$CONTENT/kpstudio.toml" ] || die "$CONTENT has no kpstudio.toml"
 echo "content repo: $(git -C "$CONTENT" log --oneline -1)"
 
+# The upload sign-ins (docs/youtube.md). The key that encrypts them is kept by systemd-creds; a small
+# service decrypts it to /run, which is memory, so the plain key is never on the disk.
+SECRETS=/var/lib/kpstudio/secrets
+CRED=/etc/credstore.encrypted/kpstudio-key
+sudo install -d -m 700 -o "$(id -un)" -g "$(id -gn)" /var/lib/kpstudio "$SECRETS"
+sudo install -d -m 700 /etc/credstore.encrypted
+if ! sudo systemd-creds decrypt --name=kpstudio-key "$CRED" - >/dev/null 2>&1; then
+  # a key this VM can no longer open is replaced; YouTube then needs a new sign-in
+  head -c 32 /dev/urandom | base64 -w0 | tr '+/' '-_' | sudo systemd-creds encrypt --name=kpstudio-key - "$CRED.new" \
+    && sudo mv "$CRED.new" "$CRED" || die "could not make the key for the upload sign-ins"
+fi
+sudo tee /etc/systemd/system/kp-secrets.service >/dev/null <<UNIT
+[Unit]
+Description=Key for the studio's upload sign-ins, decrypted to /run/kpstudio
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=$(id -un)
+UMask=0077
+RuntimeDirectory=kpstudio
+RuntimeDirectoryMode=0700
+LoadCredentialEncrypted=kpstudio-key:$CRED
+ExecStart=/usr/bin/install -m 400 \${CREDENTIALS_DIRECTORY}/kpstudio-key /run/kpstudio/kpstudio-key
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+sudo systemctl daemon-reload && sudo systemctl enable kp-secrets.service && sudo systemctl restart kp-secrets.service \
+  || echo "The upload key did not load; YouTube uploads stay off. See: journalctl -u kp-secrets"
+"$STUDIO/.venv/bin/kpstudio" --project "$CONTENT" connections
+
 step "4/7 Studio web page"
 mkdir -p "$HOME/.config/kpstudio" "$UNITS"
 umask 077

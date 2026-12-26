@@ -13,6 +13,7 @@ from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError
+from kpstudio.upload import UploadError, youtube
 from kpstudio.vault import VaultError
 
 
@@ -97,6 +98,7 @@ def build_parser() -> argparse.ArgumentParser:
     only.add_argument("--preview", action="store_true", help="only make ref/preview.mp4 again, after editing dance.json by hand")
     only.add_argument("--approve", action="store_true", help="only approve the dance its current preview shows")
     cmd.add_argument("--asked", choices=("yes", "no"), default="", help="credit: was the dancer asked")
+    sub.add_parser("connections", help="make the secrets folder and show the YouTube sign-in; connecting is on the web page")
     sub.add_parser("mcp", help="run the MCP server on stdio")
     cmd = sub.add_parser("web", help="serve the local web page on 127.0.0.1")
     cmd.add_argument("--port", type=int, help="default: [web] port in kpstudio.toml, else 8765")
@@ -151,6 +153,8 @@ def dispatch(project, args) -> make.Report:
         return dance.extract(project, args.short, args.name, args.video, args.person, args.bpm, args.start, args.counts, args.beats,
                              args.post_bpm, args.mirror, args.rig, args.bold, {k: getattr(args, k) for k in dance.CREDIT if getattr(args, k)},
                              pose=args.pose, send=args.send)
+    if args.command == "connections":
+        return youtube.setup(project)
     if args.command == "sprites":
         return make.Report(lines=sprites.load(project.root, project.settings).search(args.query))
     return make.Report(lines=audio.library(project.root, args.query))
@@ -184,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         project = load_project(args.project) if args.project else find_project()
         report = dispatch(project, args)
-    except (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError) as exc:
+    except (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError, UploadError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(report.text())

@@ -67,6 +67,16 @@ header says which. Filters and the open image are in the address, so a page can 
 - **Click:** a type, Used by, search, or an image to see it large. "No use found" does not prove a file is unused.
 - **Files:** `assets.html`, `assets.js`, `assets.py`
 
+### Uploads: Connections * `/connections`, and YouTube on a short's page
+- **Does:** signs in to YouTube, and uploads a short's exported MP4 as a private or scheduled video. Setup: `docs/youtube.md`.
+- **Click:** Connections > Connect, Reconnect or Disconnect. On a short: Upload, which first says whether the video will go public by
+  itself. The button shows only with a video, a finished `post.md`, a live sign-in and no `youtube_id` in the note.
+- **Sign-in end:** a Google app in Testing ends it 7 days after Connect. Connections shows the day; the short's page warns in the last day.
+- **Token store:** `tokens.json` (encrypted) and `secrets.env` (client ID and secret) in the `[secrets]` folder, outside both repos.
+  `kpstudio connections` makes the folder and says what is missing.
+- **Files:** `connections.html`, `short.html`, `upload/youtube.py` (sign-in, upload), `upload/secrets.py` (token store),
+  `deploy/azure/kp-setup.sh` (the key on the VM)
+
 ## MCP tools
 
 Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. All are in `mcp_server.py`. `short` is `NN-slug` or `series/NN-slug`.
@@ -94,4 +104,4 @@ Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. Al
 | `copy_art` | puts a cleaned draft in the short's `art/` | `art-copy` | Copy to art/ |
 | `extract_dance` | a dance from the video in the short's `ref/` | `dance` | To check > Dances |
 
-Only in the CLI: `pixelize` (redo the cleanup of a raw image, free), `web`, `mcp`.
+Only in the CLI: `pixelize` (redo the cleanup of a raw image, free), `connections`, `web`, `mcp`. Only on the page: Upload, Connect and Disconnect.

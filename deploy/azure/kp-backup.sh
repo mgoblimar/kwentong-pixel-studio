@@ -1,7 +1,7 @@
 #!/bin/bash
 # kp-backup: copy everything GitHub does not hold (exports, Modal art, renders, other untracked
 # files) from both repos on the VM to the Google Drive folder "Kwentong Pixel backup".
-# Copy only: nothing is ever deleted or moved on the Drive side. Secrets (.env, tokens) and
+# Copy only: nothing is ever deleted or moved on the Drive side. Secrets (.env, tokens, the uploads secrets folder) and
 # things that can be rebuilt (.venv, caches, raw frame folders) stay out, and so do dance
 # references in ref/ (other people's videos and pictures made from them). Other files in ref/ are copied.
 # Runs from a timer, at shutdown, and by hand: kp-backup [--dry-run]
@@ -12,7 +12,7 @@ FOLDER=${KP_BACKUP_FOLDER:-Kwentong Pixel backup}
 STUDIO=$HOME/kwentong-pixel-studio
 CONTENT=$HOME/kwentong-pixel
 LOG=$HOME/.local/state/kp-backup.log
-SKIP='(^|/)(\.git|\.venv|__pycache__|\.pytest_cache|node_modules|\.claude|frames|\.venv-pose)/|^shorts/[^/]+/[^/]+/ref/([^/]+\.(mp4|mov|webm|mkv|gif)|(people|sheet|where)[^/]*\.png|(people|preview|track)[^/]*\.json)$|\.egg-info/|(^|/)\.env(\..*)?$|(^|/)\.modal\.toml$|\.pyc$'
+SKIP='(^|/)(\.git|\.venv|__pycache__|\.pytest_cache|node_modules|\.claude|frames|\.venv-pose)/|^shorts/[^/]+/[^/]+/ref/([^/]+\.(mp4|mov|webm|mkv|gif)|(people|sheet|where)[^/]*\.png|(people|preview|track)[^/]*\.json)$|\.egg-info/|(^|/)\.env(\..*)?$|(^|/)\.modal\.toml$|(^|/)secrets/|(^|/)(secrets\.env|tokens\.json|token\.key)|\.pyc$'
 mkdir -p "$(dirname "$LOG")"
 exec >>"$LOG" 2>&1
 echo "== $(date '+%Y-%m-%d %H:%M') kp-backup $*"
@@ -52,7 +52,8 @@ for d in (p.path("exports"), p.root / art.settings(p)["out"]):
         print(d)
 EOF
     echo "outside the repo: $dir"
-    rclone copy "${DRY[@]}" --update --transfers 4 --stats-one-line --exclude ".env*" "$dir" "$REMOTE:$FOLDER/outside/$(basename "$dir")"
+    rclone copy "${DRY[@]}" --update --transfers 4 --stats-one-line --exclude ".env*" \
+      --exclude "secrets/**" --exclude "secrets.env*" --exclude "tokens.json*" --exclude "token.key*" "$dir" "$REMOTE:$FOLDER/outside/$(basename "$dir")"
   done
 fi
 echo "done"

@@ -2,7 +2,7 @@
 
 A local app that turns a short's `scene.json` into an MP4, GIF, `post.md` and an updated vault note. Every action is one function in `kpstudio`; the CLI, the MCP server and the web page all call it and show the same text. No database: the content project's files are the only state.
 
-Bug reports: find the tab or tool in `FEATURES.md`. How a part works: the text at the top of its module. Setup and models: `docs/art.md`, `docs/dance.md`, `docs/azure.md`. Before adding a feature: `docs/backlog.md`.
+Bug reports: find the tab or tool in `FEATURES.md`. How a part works: the text at the top of its module. Setup and models: `docs/art.md`, `docs/dance.md`, `docs/azure.md`, `docs/youtube.md`. Before adding a feature: `docs/backlog.md`.
 
 ## Content project
 
@@ -17,7 +17,8 @@ A separate git repo, usually `../kwentong-pixel` (vault, assets, `shorts/<series
 
 ## Never
 
-- Post, upload, or sign in to YouTube or TikTok.
+- Press Upload or Connect, or start an upload or a sign-in any other way: only the owner does, on the web page. No MCP tool or CLI command may upload. Nothing is sent to TikTok.
+- Read, print or ask for `secrets.env`, `tokens.json` or `token.key`; they stay in the `[secrets]` folder, outside both repos.
 - Guess a dancer's name. Only the owner types it; without one `post.md` says TODO.
 - Commit, export or back up a short's `ref/` (other people's videos).
 - Put `KP_WEB_HOST` or `ALLOWED_LOGIN` in a repo, or serve the page with `tailscale funnel`.
@@ -39,7 +40,7 @@ A separate git repo, usually `../kwentong-pixel` (vault, assets, `shorts/<series
 - Python is in `.venv\Scripts\` (Linux: `.venv/bin/`). Set up with `pip install -e ".[dev,art]"`.
 - A hook runs ruff and pyright on each edited Python file. Before a commit: `.venv\Scripts\python scripts\check.py` (lint, types, all tests, under a minute).
 - After a visible change: `.venv\Scripts\python scripts\look.py [NN-slug]`, then open the pictures in `look/` and judge those, not the diff. It checks an exported video too, but never renders one.
-- Tests never call Modal or Haiku. Keep them small: no coverage target, no planner or review agents unless asked.
+- Tests never call Modal, Haiku or Google. Keep them small: no coverage target, no planner or review agents unless asked.
 - After editing a script in `deploy/azure/`, run its `build.py`.
 - Little RAM on this laptop: stream work, never hold all frames in memory.
 - Show the plan before a big change. Skip the global "research first" step unless choosing a new dependency.

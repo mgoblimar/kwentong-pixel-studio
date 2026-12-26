@@ -25,6 +25,16 @@ def test_cloud_init_is_built_from_the_scripts():
     assert text.startswith("#cloud-config\n") and "KP_STUDIO_BRANCH=main" in text
 
 
+def test_backup_leaves_the_upload_secrets_out():
+    text = (AZURE / "kp-backup.sh").read_text(encoding="utf-8")
+    skip = re.compile(re.search(r"^SKIP='(.+)'$", text, re.M).group(1))
+    for path in ("secrets/tokens.json", "secrets/anything", "x/secrets/secrets.env", "secrets.env", "tokens.json", "tokens.json.part", "token.key"):
+        assert skip.search(path), path
+    assert not skip.search("exports/tikbalang/01-sabit/01-sabit.mp4") and not skip.search("art-out/secrets-of-the-kapre/seed1.png")
+    outside = text[text.index("outside the repo:"):]
+    assert all(f'--exclude "{x}"' in outside for x in ("secrets/**", "secrets.env*", "tokens.json*", "token.key*"))
+
+
 def test_scripts_keep_the_page_on_the_tailnet():
     for script in ("firstboot.sh", "kp-setup.sh", "kp-backup.sh"):
         text = (AZURE / script).read_text(encoding="utf-8")

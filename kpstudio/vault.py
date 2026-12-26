@@ -15,7 +15,8 @@ from kpstudio.config import Project
 from kpstudio.schema import Scene
 
 EPISODE_FIELDS = ("creature", "teaser", "planned_date", "pinned_youtube", "pinned_tiktok", "lore_check")
-FIELDS = ("status", "series", "number", "slug", "posted_youtube", "posted_tiktok", *EPISODE_FIELDS)
+UPLOAD_FIELDS = ("youtube_id", "youtube_status", "uploaded_at")      # written by an upload
+FIELDS = ("status", "series", "number", "slug", "posted_youtube", "posted_tiktok", *UPLOAD_FIELDS, *EPISODE_FIELDS)
 STATUSES = ("idea", "scripted", "animated", "posted")
 LOG_HEADING = "## Render log"
 LOG_KEEP = 12

@@ -105,7 +105,7 @@ The MP4 and GIF are in `exports/demo/01-hello/`.
 
 | Path | Holds |
 | --- | --- |
-| `kpstudio.toml` | Settings: `[canvas]`, `[gif]`, `[audio]`, `[watermark]`, `[safe_zone]`, `[sprites]`, `[vault]`, `[git]`, `[post]`, `[hook]`, `[art]`, `[web]`. All are optional. |
+| `kpstudio.toml` | Settings: `[canvas]`, `[gif]`, `[audio]`, `[watermark]`, `[safe_zone]`, `[sprites]`, `[vault]`, `[git]`, `[post]`, `[hook]`, `[art]`, `[web]`, `[secrets]`, `[youtube]`. All are optional. |
 | `vault/<Series>/Shorts/NN Title.md` | One Markdown note per short. Works as an Obsidian vault, but Obsidian is not needed. |
 | `assets/` | Sprites, `backgrounds/`, and `audio/` |
 | `shorts/<series>/<NN-slug>/` | `scene.json`, plus an optional `effects.py` for custom drawing |
@@ -142,6 +142,7 @@ A short is `NN-slug` or `series/NN-slug`.
 | `kpstudio pixelize <raw.png> [options]` | Redo the pixel cleanup locally, for free |
 | `kpstudio art-copy <run>/<seedN> <short> [--name N]` | Copy a cleaned draft into a short's `art/` folder |
 | `kpstudio web [--port N] [--open]` | Local web page, on 127.0.0.1 only: shorts board with the next step, a Write tab for new ideas and note text, art gallery with review marks, assets browser. Works on a tablet. |
+| `kpstudio connections` | Make the secrets folder and show the YouTube sign-in ([docs/youtube.md](docs/youtube.md)) |
 | `kpstudio mcp` | MCP server on stdio |
 
 ### Open the web page from another device
@@ -192,7 +193,7 @@ On macOS/Linux the command is in `.venv/bin/`.
 | `list_series`, `get_series`, `set_fields` | Series parts and warnings; set episode fields in a note |
 | `add_teaser`, `write_trailer` | Silhouette teaser at the end of a part; the series trailer (`dry_run=true` to preview) |
 
-The usual loop is: `new_short`, edit `scene.json`, `validate_scene`, `render_frames`, `make_short`. No tool uploads or posts anything.
+The usual loop is: `new_short`, edit `scene.json`, `validate_scene`, `render_frames`, `make_short`. No tool uploads or posts anything; uploading to YouTube is a button on the web page, for you to press.
 
 ## Art on Modal
 
@@ -229,7 +230,7 @@ pip install -e ".[dev,art]"
 python -m pytest -q
 ```
 
-The tests never call Modal or Claude. One test compares a render with a private content folder and is skipped without it.
+The tests never call Modal, Claude or Google. One test compares a render with a private content folder and is skipped without it.
 
 ## License
 
