@@ -179,6 +179,21 @@ def test_a_scheduled_reel_fills_the_note(ready, meta):
     assert send(ready, again="77").ok and len(meta.reels) == 2
 
 
+def test_keep_as_draft_starts_ticked_only_for_a_dance(ready, meta):
+    sign_in(ready)
+    client = TestClient(create_app(ready.root), base_url=LOCAL)
+    box = 'name="fb_draft" id="fb-draft"'
+    assert f"{box}>" in client.get(f"/short/{REF}").text
+    dance = shorts.resolve(ready, REF).folder / "dance.json"
+    dance.write_text("{}")
+    assert f"{box} checked>" in client.get(f"/short/{REF}").text
+    dance.unlink()
+    assert client.post(f"/action/{REF}/upload", data=ASKED | {"fb_draft": "on"}).json()["ok"]
+    assert meta.reels[0]["video_state"] == "DRAFT" and "scheduled_publish_time" not in meta.reels[0] and note_of(ready)["facebook_status"] == "draft"
+    vault.set_fields(shorts.resolve(ready, REF).note, {"planned_date": ""})
+    assert box not in client.get(f"/short/{REF}").text                          # a draft anyway, so nothing to ask
+
+
 def add_time(project, value: str) -> None:
     note = shorts.resolve(project, REF).note
     text = note.read_bytes().decode()

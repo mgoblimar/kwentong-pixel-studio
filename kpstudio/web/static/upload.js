@@ -5,10 +5,11 @@
 
   // ---- text and answers
   const hashtags = (text) => [...new Set(text.split(/[\s,#]+/).filter(Boolean))].map((t) => "#" + t).join(" ");      // as post.py saves them
+  const goes = (card) => (card.id === "card-facebook" && $("fb-draft")?.checked ? card.dataset.draft : card.dataset.goes);
   function says(card) {
     const youtube = card.id === "card-youtube", yes = (id) => ($(id)?.checked ? "yes" : "no");
     const sound = $(youtube ? "ask-sound" : "fb-sound")?.selectedOptions[0].textContent;
-    return [`${youtube ? "YouTube" : "Facebook"}: ${card.dataset.goes}`, `Sound: ${sound}`,
+    return [`${youtube ? "YouTube" : "Facebook"}: ${goes(card)}`, `Sound: ${sound}`,
       ...(youtube ? [$("ask-kids")?.checked ? "Not made for kids" : "MADE FOR KIDS"] : []), `AI label: ${yes(youtube ? "ask-ai" : "fb-ai")}`].join("\n");
   }
   function paint() {
@@ -18,6 +19,7 @@
       return $(id) && tidy($(id).value) !== tidy($(id).defaultValue);
     });
     if ($("post-dirty")) $("post-dirty").textContent = changed ? "Not saved yet. Upload saves it first." : "";
+    if ($("fb-goes")) $("fb-goes").textContent = goes($("card-facebook"));
     const cards = ["youtube", "facebook"].map((name) => $("card-" + name));
     document.querySelectorAll("button[data-asks]").forEach((b) => {
       const own = b.closest("[data-goes]");                  // Upload again asks for its own card, Upload to selected for the ticked ones

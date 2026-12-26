@@ -19,6 +19,7 @@
   <div class="asks" data-keep>
     {{ sound("fb-sound", "fb_sound", panel.facebook_answers.sound) }}
     <label class="check"><input type="checkbox" name="fb_ai" id="fb-ai"{% if panel.facebook_answers.ai %} checked{% endif %}> AI label: made or edited with AI</label>
+    {% if panel.facebook_plan.when %}<label class="check"><input type="checkbox" name="fb_draft" id="fb-draft"{% if panel.facebook_answers.draft %} checked{% endif %}> Keep as draft, to add a song on Facebook first</label>{% endif %}
   </div>
 {% endmacro %}
 {% macro asks() %}
@@ -75,7 +76,7 @@
       {% endif %}
     </article>
 
-    <article class="panel platform" id="card-facebook" data-goes="{{ fb_goes }}">
+    <article class="panel platform" id="card-facebook" data-goes="{{ fb_goes }}" data-draft="It becomes a draft. You publish it in Meta Business Suite.">
       <div class="platform-head">
         {% if fb_ready %}<label class="check"><input type="checkbox" name="facebook" checked> Facebook</label>{% else %}<b>Facebook</b>{% endif %}
         <span class="state {{ fb.tone }}" id="facebook-state" role="status">{{ fb.state }}</span>
@@ -91,7 +92,7 @@
         {% if fb_live and not panel.facebook_plan.problem %}
         <details id="facebook-again">
           <summary>Upload again</summary>
-          <p class="small muted gap">Sends a second Reel. The one above stays on Facebook until you delete it there. {{ fb_goes }}</p>
+          <p class="small muted gap">Sends a second Reel. The one above stays on Facebook until you delete it there. <span id="fb-goes">{{ fb_goes }}</span></p>
           {{ fb_asks() }}
           <div class="actions gap"><button data-action="upload" data-label="Upload to Facebook again" data-send="only=facebook&amp;background=on&amp;again={{ facebook_id|urlencode }}" data-asks="Upload a SECOND copy to Facebook? The first one stays there.{{ unapproved }}" data-confirm="Upload a SECOND copy to Facebook? The first one stays there. {{ fb_goes }}{{ unapproved }}">Upload again</button></div>
         </details>
@@ -99,7 +100,7 @@
       {% elif panel.facebook_plan.problem %}
         <p class="small muted">Not ready: {{ panel.facebook_plan.problem }}</p>
       {% elif fb_live %}
-        <p class="small">{{ facebook.text|replace("Connected to", "Goes to") }} {{ fb_goes }}{{ unapproved }}</p>
+        <p class="small">{{ facebook.text|replace("Connected to", "Goes to") }} <span id="fb-goes">{{ fb_goes }}</span>{{ unapproved }}</p>
         {{ fb_asks() }}
       {% endif %}
     </article>

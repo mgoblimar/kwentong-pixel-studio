@@ -56,7 +56,7 @@ def first_sound(d: shorts.Details, last: str) -> str:
 def facebook_answers(form: dict[str, str]) -> facebook.Answers:
     if form.get("fb_sound") not in youtube.SOUNDS:
         raise UploadError("choose the sound for Facebook: Silent or Studio sound")
-    return facebook.Answers(ai=form.get("fb_ai") == "on", sound=form["fb_sound"])
+    return facebook.Answers(ai=form.get("fb_ai") == "on", sound=form["fb_sound"], draft=form.get("fb_draft") == "on")
 
 
 def chosen(form: dict[str, str]) -> list[str]:
@@ -127,7 +127,8 @@ def view(project: Project, d: shorts.Details, stages: dict[str, str] | None = No
                  version=post.version(text) if text else "", credit="\n\n".join(x for x in extra if x), sound_note=parts.get("Sound to use", ""),
                  edited=post.MARK in text, planned=" ".join(x for x in (day(note.get("planned_date", "")), note.get("planned_date") and note.get("planned_time")) if x), answers=given,
                  plan=youtube.plan(project, d, given, note.get("youtube_id", "")), youtube=youtube_card(project, note, stages.get("youtube"), failed.get("youtube", "")),
-                 facebook_answers=facebook.Answers(ai=note.get("facebook_ai", "").lower() in ("true", "yes"), sound=first_sound(d, note.get("facebook_sound", ""))),
+                 facebook_answers=facebook.Answers(ai=note.get("facebook_ai", "").lower() in ("true", "yes"), sound=first_sound(d, note.get("facebook_sound", "")),
+                                                   draft=bool(dance.files(d.short.folder))),       # a dance waits for its song
                  facebook_plan=facebook.plan(project, d, note.get("facebook_id", "")),
                  facebook=facebook_card(note, stages.get("facebook"), failed.get("facebook", "")))
 

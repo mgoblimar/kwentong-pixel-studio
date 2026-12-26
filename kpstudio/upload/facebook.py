@@ -24,7 +24,7 @@ import subprocess
 import time
 import urllib.parse
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -194,6 +194,7 @@ class Answers:
     """What the Facebook card asks before each upload."""
     ai: bool                                     # Facebook's label: created or edited using AI
     sound: str
+    draft: bool = False                          # not scheduled, for example to add a song on Facebook first
 
     def note(self) -> dict[str, str]:
         return {"facebook_ai": str(self.ai).lower(), "facebook_sound": self.sound}
@@ -406,6 +407,8 @@ def upload(project: Project, ref: str, stage: Callable[[str], object], answers: 
     p, short, page = plan(project, d, again), d.short, page_of(project)
     if p.problem:
         return Report().fail(f"error: {p.problem}")
+    if answers.draft:
+        p = replace(p, when=None)
     source = d.files["mp4"]
     silent = answers.sound == "silent" or not measure(source, source.stat().st_mtime_ns).sound
     movie = encode.with_stereo(source, short.folder / "render" / f"{short.slug}_facebook_{'silent' if silent else 'studio'}.mp4", silent)
