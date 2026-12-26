@@ -26,7 +26,7 @@ def options(project: Project, scene: Scene) -> dict:
     own = scene.watermark
     if own is False:
         return {**DEFAULTS}
-    opts = {**DEFAULTS, **project.settings.get("watermark", {}), **(own or {})}
+    opts = {**DEFAULTS, **project.settings.get("watermark", {}), **(own if isinstance(own, dict) else {})}
     if opts["logo"]:
         opts["logo"] = str(project.root / opts["logo"])
     return opts
@@ -34,7 +34,7 @@ def options(project: Project, scene: Scene) -> dict:
 
 def faded(im: Image.Image, opacity: float) -> Image.Image:
     opacity = max(0.0, min(1.0, float(opacity)))
-    im.putalpha(im.getchannel("A").point(lambda v: round(v * opacity)))
+    im.putalpha(im.getchannel("A").point(lambda v: round(v * opacity)))  # pyright: ignore[reportArgumentType]
     return im
 
 
@@ -46,7 +46,7 @@ def round_logo(path: str, scale: int, opacity: float) -> Image.Image:
     cut = Image.new("RGBA", im.size)
     cut.paste(im, (0, 0), circle)
     scale = max(1, int(scale))
-    return faded(cut.resize((im.width * scale, im.height * scale), Image.NEAREST), opacity)
+    return faded(cut.resize((im.width * scale, im.height * scale), Image.Resampling.NEAREST), opacity)
 
 
 def write_overlay(opts: dict, size: tuple[int, int], out: Path) -> Path | None:
@@ -59,7 +59,7 @@ def write_overlay(opts: dict, size: tuple[int, int], out: Path) -> Path | None:
         text = render_text((normalize(opts["text"]),), 1)
         room = w - (parts[0].width + LOGO_GAP if parts else 0)
         scale = max(1, min(int(opts["scale"]), room // text.width))
-        parts.append(faded(text.resize((text.width * scale, text.height * scale), Image.NEAREST), opts["opacity"]))
+        parts.append(faded(text.resize((text.width * scale, text.height * scale), Image.Resampling.NEAREST), opts["opacity"]))
     if not parts:
         return None
     block = Image.new("RGBA", (sum(p.width for p in parts) + LOGO_GAP * (len(parts) - 1), max(p.height for p in parts)))

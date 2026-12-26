@@ -191,7 +191,7 @@ def trailer_warnings(project: Project, s: Series, eps: list[Episode]) -> list[st
     if not t.day:
         return [f"trailer date '{t.raw}' is not YYYY-MM-DD"]
     lead = int(project.settings.get("series", {}).get("trailer_lead_days", TRAILER_LEAD_DAYS))
-    if t.lead_days is not None and t.lead_days < lead:
+    if t.part1 and t.lead_days is not None and t.lead_days < lead:
         when = f"{t.lead_days} day(s) before" if t.lead_days >= 0 else f"{-t.lead_days} day(s) after"
         return [f"trailer {weekday(t.day)} is {when} Part 1 ({weekday(t.part1)}); post it at least {lead} days before"]
     return []
@@ -285,7 +285,7 @@ def row(project: Project, e: Episode) -> dict:
 def trailer_text(t: Trailer, s: Series) -> str:
     """'Sat 2027-01-02, 3 days before Part 1 (Tue 2027-01-05); short 00-trailer (scripted)'."""
     when = weekday(t.day) if t.day else (t.raw or "no date")
-    if t.lead_days is not None:
+    if t.part1 and t.lead_days is not None:
         when += f", {t.lead_days} day(s) before Part 1 ({weekday(t.part1)})"
     short = f"short {t.short.slug} ({t.short.status})" if t.short else f"no trailer short yet (kpstudio trailer {s.key})"
     return f"{when}; {short}"

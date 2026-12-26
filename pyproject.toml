@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.17", "pyright>=1.1.414", "playwright>=1.60"]   # playwright drives the installed Edge or Chrome
 art = ["modal>=1.0", "proper-pixel-art>=2.0,<3"]   # kpstudio art: GPU images on Modal, "proper" cleanup
 
 [project.scripts]
@@ -31,3 +31,56 @@ include = ["kpstudio*"]
 
 [tool.setuptools.package-data]
 kpstudio = ["web/templates/*.html", "web/static/*"]
+
+[tool.ruff]
+line-length = 160
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "UP"]
+
+# Spots that were there when the rules came in. New files get every rule; don't add to this list without asking.
+# E731 short local lambdas, E741 a variable called l, B905 zip() that may stop at the shorter list
+[tool.ruff.lint.per-file-ignores]
+"kpstudio/art.py" = ["B905"]
+"kpstudio/assets.py" = ["E731"]
+"kpstudio/dance.py" = ["B905", "E731"]
+"kpstudio/dance_check.py" = ["B905", "E731"]
+"kpstudio/dance_modal.py" = ["B905"]
+"kpstudio/dance_track.py" = ["B905"]
+"kpstudio/drafts.py" = ["E741"]
+"kpstudio/golden.py" = ["B905"]
+"kpstudio/hook.py" = ["E741"]
+"kpstudio/post.py" = ["E741"]
+"kpstudio/render.py" = ["B905"]
+"kpstudio/review.py" = ["E741"]
+"kpstudio/rigs.py" = ["B905", "E731"]
+"kpstudio/shorts.py" = ["E731", "E741"]
+"kpstudio/sprites.py" = ["E731"]
+"kpstudio/teaser.py" = ["E741"]
+"kpstudio/text.py" = ["E741"]
+"kpstudio/vault.py" = ["E741"]
+"tests/test_dance.py" = ["B905", "E731"]
+"tests/test_deploy.py" = ["E731"]
+"tests/test_phase2.py" = ["E741"]
+
+[tool.pyright]
+include = ["kpstudio", "tests", "scripts", "deploy"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+
+# The tests read pixels and boxes that Pillow types as "maybe None"; a None there fails the test anyway.
+[[tool.pyright.executionEnvironments]]
+root = "tests"
+extraPaths = ["."]
+reportOptionalSubscript = false
+reportOptionalIterable = false
+reportOptionalMemberAccess = false
+reportOptionalOperand = false
+reportIndexIssue = false
+reportArgumentType = false
+reportAttributeAccessIssue = false
+reportGeneralTypeIssues = false
+reportOperatorIssue = false
+reportFunctionMemberAccess = false

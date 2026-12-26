@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from PIL import Image
 
@@ -135,7 +136,7 @@ def sample_times(shot: Shot) -> list[float]:
 
 
 def actor_box(actor: Actor, shot: Shot, assets: Assets, t: float) -> tuple[int, int, int, int]:
-    ref = assets.anim_frame(actor.anim, t) if actor.anim else actor.sprite
+    ref: Any = assets.anim_frame(actor.anim, t) if actor.anim else actor.sprite
     im: Image.Image = assets.img(ref, actor.flip)
     x, y = actor_position(actor, shot, t)
     x, y = int(round(x or 0)), int(round(y or 0))
@@ -225,9 +226,10 @@ def check_label(scene: Scene, project: Project) -> list[Issue]:
     issues, spec = [], label_spec(scene, project) if scene.label else {}
     if scene.label and not spec.get("text"):
         return [Issue("error", "label", "label object needs a 'text' field")]
-    if found and found[1].part is not None:
+    part = found[1].part if found else None
+    if found and part is not None:
         s, e = found
-        want = s.label_for(e.part)
+        want = s.label_for(part)
         if not scene.label:
             issues.append(Issue("warning", "label", f"part {e.part} of {s.key} has no label; add \"label\": \"{want}\""))
         elif captions.normalize(spec["text"]) != captions.normalize(want):

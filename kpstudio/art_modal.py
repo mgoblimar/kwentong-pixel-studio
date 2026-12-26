@@ -5,6 +5,7 @@ dependency (pip install -e ".[art]", then `modal setup` once). Models: see kpstu
 No `from __future__ import annotations`: Modal reads the parameter types at runtime.
 """
 
+# pyright: reportMissingImports=false
 import io
 
 import modal
@@ -89,7 +90,7 @@ def generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str, volum
     one after another, so they share one warm container and the model loads once.
     Prints nothing, so it is safe inside the MCP server's stdio."""
     weights = modal.Volume.from_name(volume, create_if_missing=True)
-    cls = PixelArt.with_options(gpu=gpu, volumes={CACHE: weights})
+    cls = PixelArt.with_options(gpu=gpu, volumes={CACHE: weights})  # pyright: ignore[reportAttributeAccessIssue]
     with app.run():
         worker = cls(model=model, volume=volume, strength=strength)
         for n, (prompt, seeds) in enumerate(jobs):

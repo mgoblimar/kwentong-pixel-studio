@@ -7,6 +7,7 @@ import random
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 from types import ModuleType
 
 import numpy as np
@@ -64,6 +65,8 @@ def load_effects(scene: Scene) -> ModuleType | None:
     if not path.is_file():
         return None
     spec = importlib.util.spec_from_file_location(f"kp_effects_{scene.id.replace('-', '_')}", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -94,7 +97,7 @@ def draw_actor(ctx: Context, canvas: Image.Image, effects: ModuleType | None, st
     if actor.effect:
         getattr(effects, actor.effect)(ctx, canvas, t, state)
         return
-    ref = ctx.assets.anim_frame(actor.anim, t) if actor.anim else actor.sprite
+    ref: Any = ctx.assets.anim_frame(actor.anim, t) if actor.anim else actor.sprite
     shade = actor.silhouette
     if shade is None:
         paste(canvas, ctx.img(ref, actor.flip), state.x or 0, state.y or 0)
@@ -192,7 +195,7 @@ def contact_sheet(scene: Scene, frames_dir: Path, out: Path, step_s: float = 1.0
     fps = scene.canvas.fps
     for n, i in enumerate(picks):
         im = Image.open(frames_dir / f"{i:04d}.png")
-        thumb = im.resize((tw, th), Image.NEAREST)
+        thumb = im.resize((tw, th), Image.Resampling.NEAREST)
         x, y = gap + (n % columns) * (tw + gap), gap + (n // columns) * (th + label_h + gap)
         sheet.paste(thumb, (x, y + label_h))
         draw.text((x, y), f"{i / fps:5.2f}s  {scene.shot_at(i / fps).id}", fill=(230, 230, 230))

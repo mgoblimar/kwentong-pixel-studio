@@ -4,7 +4,7 @@ only when contact_sheet is true."""
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 from mcp.server.mcpserver import Image, MCPServer
 

@@ -157,8 +157,8 @@ def dispatch(project, args) -> make.Report:
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")   # a note's emoji must not crash a cp1252 console
+    if reconfigure := getattr(sys.stdout, "reconfigure", None):
+        reconfigure(errors="replace")   # a note's emoji must not crash a cp1252 console
     parser = build_parser()
     args = parser.parse_args(argv)
     if not args.command:

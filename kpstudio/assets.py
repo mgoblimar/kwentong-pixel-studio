@@ -60,7 +60,7 @@ def palette(path: Path) -> tuple[str, ...]:
     text = path.read_text(encoding="utf-8", errors="replace")
     if path.suffix.lower() == ".hex":
         return tuple(f"#{c}" for c in re.findall(r"^#?([0-9a-fA-F]{6})\s*$", text, re.M))
-    return tuple("#%02x%02x%02x" % tuple(min(255, int(v)) for v in rgb) for rgb in re.findall(r"^\s*(\d+)\s+(\d+)\s+(\d+)", text, re.M))
+    return tuple("#" + "".join(f"{min(255, int(v)):02x}" for v in rgb) for rgb in re.findall(r"^\s*(\d+)\s+(\d+)\s+(\d+)", text, re.M))
 
 
 # ---------- who uses it ----------

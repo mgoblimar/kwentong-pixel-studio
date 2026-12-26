@@ -23,7 +23,7 @@ class Report:
     def add(self, line: str) -> None:
         self.lines.append(line)
 
-    def fail(self, line: str) -> "Report":
+    def fail(self, line: str) -> Report:
         self.ok = False
         self.lines.append(line)
         return self
@@ -41,7 +41,7 @@ class Paths:
     exports: Path
 
     @classmethod
-    def of(cls, project: Project, scene: Scene) -> "Paths":
+    def of(cls, project: Project, scene: Scene) -> Paths:
         work = scene.folder / "render"
         return cls(frames=scene.folder / "frames", work=work, mix=scene.folder / "audio" / "mix.wav",
                    contact=work / "contact.png", exports=project.path("exports") / scene.series / scene.id)

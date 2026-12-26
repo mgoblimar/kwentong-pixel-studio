@@ -10,6 +10,7 @@ chosen one is then followed in video mode with everything outside a moving box p
 
 from __future__ import annotations
 
+# pyright: reportMissingImports=false
 import json
 import sys
 from pathlib import Path

@@ -121,21 +121,22 @@ def add_teaser(project: Project, ref: str, commit: bool = True) -> Report:
     if not short.scene.is_file():
         return Report().fail(f"{short.ref} has no scene.json yet; run kpstudio new {short.slug} first")
     found = series.episode_for(project, short.series, short.slug)
-    if not found or found[1].part is None:
+    part = found[1].part if found else None
+    if not found or part is None:
         return Report().fail(f"{short.ref} is not a numbered part of a series note (kind: series)")
     s, ep = found
     teaser = ep.meta.get("teaser", "")
     if teaser == "none":
         return Report().fail(f"{short.slug} says teaser: none; set teaser=auto first")
-    finale = bool(s.parts) and ep.part >= s.parts
+    finale = bool(s.parts) and part >= s.parts
     if finale:
         if not s.finale_creature:
             return Report().fail("the series note has no finale_creature (the season 2 creature, such as Kapre)")
         name, line, from_shot = s.finale_creature, s.finale_line, ""
     else:
-        nxt = next((e for e in series.episodes(project, s) if e.part == ep.part + 1), None)
+        nxt = next((e for e in series.episodes(project, s) if e.part == part + 1), None)
         if not nxt:
-            return Report().fail(f"part {ep.part + 1} of {s.key} has no note")
+            return Report().fail(f"part {part + 1} of {s.key} has no note")
         if not nxt.creature:
             return Report().fail(f"{nxt.short.slug} has no creature: field")
         name, line, from_shot = nxt.creature[0], s.follow_line, shot_sprite(nxt.short, teaser)
@@ -151,11 +152,11 @@ def add_teaser(project: Project, ref: str, commit: bool = True) -> Report:
     start = float(shots.pop()["start_s"]) if at else float(raw["length_s"])
     cfg = settings(project)
     end = round(start + cfg["length_s"], 3)
-    sprite = from_shot or c.sprite
+    sprite = from_shot or (c.sprite if c else "")
     actor, drawn = silhouette_actor(project, "teaser_silhouette", sprite, cfg)
     size = sprite_size(project, sprite) or GUESS_SIZE
-    line = fill(line, ep.part, s.parts)
-    what = "season 2" if finale else f"part {ep.part + 1}"
+    line = fill(line, part, s.parts)
+    what = "season 2" if finale else f"part {part + 1}"
     shots.append({"id": TEASER_ID, "start_s": round(start, 3), "end_s": end, "background": cfg["background"],
                   "camera": {}, "actors": [actor],
                   "text": {"text": line, "y": actor["y"] + size[1] + LINE_GAP} if line else "",

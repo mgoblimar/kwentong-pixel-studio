@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 AZURE = Path(__file__).parent.parent / "deploy" / "azure"
+BASH = shutil.which("bash") or "bash"    # the full path: Windows would start WSL's bash for the bare name
 
 
 def load_build():
@@ -36,7 +37,7 @@ def test_scripts_keep_the_page_on_the_tailnet():
 @pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
 def test_scripts_parse():
     for script in ("firstboot.sh", "kp-setup.sh", "kp-backup.sh"):
-        assert subprocess.run(["bash", "-n", str(AZURE / script)]).returncode == 0
+        assert subprocess.run([BASH, "-n", str(AZURE / script)]).returncode == 0
 
 
 FAKE_RCLONE = """#!/bin/bash

@@ -133,7 +133,7 @@ class Draft:
 def open_note(project: Project, ref: str) -> Draft:
     s = shorts.resolve(project, ref)
     text = vault.read(s.note)
-    front, body, nl = vault.split_frontmatter(text)
+    front, body, _ = vault.split_frontmatter(text)
     return Draft(short=s, front=front, body="\n".join(body), version=version(text))
 
 

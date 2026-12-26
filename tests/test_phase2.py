@@ -1,6 +1,5 @@
 """Sprite index, synth and sfx names, captions, safe zone, camera edge, vault, git, make."""
 
-import json
 import subprocess
 
 import numpy as np

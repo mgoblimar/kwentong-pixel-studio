@@ -10,11 +10,11 @@ import hashlib
 import json
 import math
 import os
-import re
 import subprocess
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
+from typing import Any
 
 import numpy as np
 
@@ -291,7 +291,7 @@ def movement(arr: np.ndarray, fps: float, mirror: bool = False, loop: bool = Fal
     floor = around(low, min(n - 1, round(0.3 * fps)), loop, lambda v: np.percentile(v, 75))
     home = around(mid(ANKLE)[:, 0], min(n - 1, round(fps)), loop, np.mean)      # the character dances on the spot
     ears = mid(EARS) - chest
-    out = {"hip": np.stack([(hips[:, 0] - home) / leg, (floor - hips[:, 1]) / leg], 1), "lean": (chest - hips) / torso,
+    out: dict[str, Any] = {"hip": np.stack([(hips[:, 0] - home) / leg, (floor - hips[:, 1]) / leg], 1), "lean": (chest - hips) / torso,
            "tilt": np.clip(-np.degrees(np.arctan2(ears[:, 0], -ears[:, 1])) * 0.6, -16, 16)}
     for name, s, way in (("right", first, 1), ("left", 1 - first, -1)):
         sh, el, wr, hp, kn, an = (xy[:, pair[s]] for pair in (SHOULDER, ELBOW, WRIST, HIP, KNEE, ANKLE))
@@ -333,7 +333,7 @@ def quality(arr: np.ndarray, good: np.ndarray, fps: float) -> tuple[bool, str]:
     size = max(1e-6, np.percentile(np.ptp(arr[:, BODY, 1], axis=1), 90))
     jump = np.linalg.norm(np.diff(arr[:, BODY, :2], axis=0), axis=2) * fps / size      # body heights per second
     weak, wild = float((arr[good][:, BODY, 3] < 0.5).mean()), float((jump > 6).any(axis=1).mean())
-    ok = good.mean() >= 0.95 and weak <= 0.15 and wild <= 0.05
+    ok = bool(good.mean() >= 0.95) and weak <= 0.15 and wild <= 0.05
     text = f"found in {good.mean():.0%} of {len(good)} frames, {weak:.0%} of the joints unsure, {wild:.0%} of the frames jump"
     return ok, text
 

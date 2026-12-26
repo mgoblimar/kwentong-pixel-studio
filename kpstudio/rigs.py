@@ -18,6 +18,7 @@ import math
 import tempfile
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -55,7 +56,7 @@ def _read(root: Path, name: str) -> tuple[dict, list[Path]]:
         raise dance.DanceError(f"{FOLDER}/{path.name} is not valid JSON: {exc}") from exc
     if "like" not in raw:
         return raw, [path]
-    base = json.loads((root / FOLDER / f"{raw['like']}.json").read_text(encoding="utf-8")) if raw["like"] in names(root) else {"like": ""}
+    base: dict = json.loads((root / FOLDER / f"{raw['like']}.json").read_text(encoding="utf-8")) if raw["like"] in names(root) else {"like": ""}
     if "like" in base:
         raise dance.DanceError(f"{FOLDER}/{path.name}: like names a rig that is not like another one")
     return {**base, **raw, "colors": {**base.get("colors", {}), **raw.get("colors", {})}}, [path, root / FOLDER / f"{raw['like']}.json"]
@@ -83,6 +84,8 @@ def load(root: Path, name: str) -> dict:
 @lru_cache(maxsize=16)
 def _module(path: Path):
     spec = importlib.util.spec_from_file_location(f"kp_rig_{path.stem}", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -362,7 +365,7 @@ def person(ctx, rig: dict, p: dict) -> Image.Image:
         blob(d, [(*shoulder, 1.4 * thick), (*elbow, 1.4 * thick), (*end, 1.1 * thick)], colors["skin" + tone])
         blob(d, [(*end, 1.5 * thick), (*end, 1.5 * thick)], colors["skin" + tone])
         cloth = along((shoulder, elbow, end), sleeve)
-        blob(d, [(*q, lerp(*cuffs, n / (len(cloth) - 1))) for n, q in enumerate(cloth)], colors["sleeve" + tone])
+        blob(d, [(*q, lerp(*cuffs, n / (len(cloth) - 1))) for n, q in enumerate(cloth)], colors["sleeve" + tone])  # pyright: ignore[reportCallIssue]
         im.alpha_composite(outline(layer))
 
     def leg(foot: str, tone: str, way: int) -> None:
@@ -441,14 +444,14 @@ def draw(ctx, canvas: Image.Image, name: str, path: Path, b: float, x: float, fe
     if flip:
         im, ax = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT), im.width - 1 - ax
     if scale != 1:
-        im = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+        im = im.resize((im.width * scale, im.height * scale), Image.Resampling.NEAREST)
     paste(canvas, im, round(x) - ax * scale, round(feet) - ay * scale)
     return p
 
 
 # ---------- looking at it ----------
 
-def stills(movie: Path, wanted: list[int], folder: Path) -> dict[int, Image.Image]:
+def stills(movie: Path, wanted: list[int], folder: Path) -> dict[int, Path]:
     """Some frames of the video, by number, in one ffmpeg pass."""
     pick = "+".join(f"eq(n\\,{i})" for i in sorted(set(wanted)))
     dance.ffmpeg("ffmpeg", "-i", str(movie), "-vf", f"select='{pick}'", "-fps_mode", "passthrough", str(folder / "%04d.png"))
@@ -460,7 +463,8 @@ def lone_context(project: Project, short: Path):
     from kpstudio import sprites
     from kpstudio.draw import Assets
     from kpstudio.render import Context
-    return Context(scene=None, assets=Assets(project.root, short, lambda: sprites.load(project.root, project.settings)),
+    nothing: Any = None
+    return Context(scene=nothing, assets=Assets(project.root, short, lambda: sprites.load(project.root, project.settings)),
                    root=project.root, project=project)
 
 
@@ -492,7 +496,7 @@ def sheet(project: Project, short: Path, movie: Path, xy: np.ndarray, fps: float
             x = side
             for rig, some, panel in zip(rigs, poses, panels):
                 him = picture(ctx, rig, some[b * per])
-                him = him.resize((him.width * 2, him.height * 2), Image.NEAREST)
+                him = him.resize((him.width * 2, him.height * 2), Image.Resampling.NEAREST)
                 cell.alpha_composite(him, (x + (panel - him.width) // 2, high - him.height))
                 x += panel
             ImageDraw.Draw(cell).text((4, 1), f"beat {b + 1}", fill=(20, 20, 40))

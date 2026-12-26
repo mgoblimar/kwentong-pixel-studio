@@ -149,6 +149,7 @@ def preview(project: Project, short: Path, name: str = "") -> Path:
                                   "-i", "-", "-i", str(folder / "click.wav"), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
                                   "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-movflags", "+faststart", str(part)],
                                  stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        assert coder.stdin
         try:
             for i in range(total):                                       # one frame at a time, nothing is kept
                 b = i / FPS * bpm / 60
@@ -166,7 +167,7 @@ def preview(project: Project, short: Path, name: str = "") -> Path:
                 for rig, panel in zip(known, panels):
                     _, pose = rigs.pose_at(project.root, path, rig["name"], b)
                     him = rigs.picture(ctx, rig, pose, i / FPS)
-                    him = him.resize((him.width * ZOOM, him.height * ZOOM), Image.NEAREST)
+                    him = him.resize((him.width * ZOOM, him.height * ZOOM), Image.Resampling.NEAREST)
                     im.paste(him, (x, HIGH - him.height - 24), him)
                     x += panel
                 d.rectangle((wide + 8, 8, wide + 34, 34), fill=GOLD if b % 1 < 0.3 else BACK, outline=INK)
@@ -280,11 +281,14 @@ def trouble(path: Path) -> tuple[bool, float]:
     """(the tracking lost the dancer or is unsure, seconds of video) from a file of tracked points."""
     try:
         track = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False, 0.0
+    try:
         arr, good = dance.filled(track)
         return track["lost_s"] is not None or not dance.quality(arr, good, track["fps"])[0], len(arr) / track["fps"]
     except dance.DanceError:                                               # hardly found at all
         return True, len(track["points"]) / track["fps"]
-    except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError):
+    except (ValueError, KeyError, TypeError, ZeroDivisionError):
         return False, 0.0
 
 

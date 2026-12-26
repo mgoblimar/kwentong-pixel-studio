@@ -20,7 +20,7 @@ import threading
 import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, HTTPException, Request
@@ -275,9 +275,10 @@ def create_app(root: Path) -> FastAPI:
         if not size.isdigit() or int(size) > (most + 1) * 1_000_000:
             return JSONResponse({"ok": False, "text": f"error: the video is over {most} MB; cut it to the dance"}, status_code=413)
         video = (await request.form()).get("video")
-        if not getattr(video, "filename", ""):
+        name, file = getattr(video, "filename", ""), getattr(video, "file", None)
+        if not name:
             return {"ok": False, "text": "error: choose a video first"}
-        return await run_action(request, "add video", lambda p, form: dance.upload(p, form.get("short", ""), video.filename, video.file))
+        return await run_action(request, "add video", lambda p, form: dance.upload(p, form.get("short", ""), name, file))
 
     @app.get("/status")
     def status():

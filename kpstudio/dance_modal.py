@@ -5,6 +5,7 @@ It runs on processors, not a GPU: a dance is a few hundred frames. Model and cod
 of the container image, checked by their hash. Nothing is written to a volume.
 No `from __future__ import annotations`: Modal reads the parameter types at runtime."""
 
+# pyright: reportMissingImports=false
 import modal
 
 WEIGHTS = "https://huggingface.co/yzd-v/DWPose/resolve/1a7144101628d69ee7a3768d1ee3a094070dc388/"

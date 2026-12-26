@@ -8,7 +8,7 @@ from PIL import Image
 from kpstudio import art, gallery
 from kpstudio.web.app import create_app
 
-from test_phase3 import NOTE, add_note
+from test_phase3 import add_note
 
 SCENE = "20261221-100000-02-lost-in-the-mall-shops"
 OLD = "20261220-100000-red-box"

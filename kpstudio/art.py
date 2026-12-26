@@ -21,9 +21,10 @@ import re
 import time
 import tomllib
 from collections import Counter, deque
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Any
 
 import numpy as np
 from PIL import Image
@@ -93,7 +94,7 @@ def remove_background(img: Image.Image, tol: int = 40) -> Image.Image:
     pixels close to the most common border colour."""
     img = img.convert("RGBA")
     w, h = img.size
-    px = img.load()
+    px: Any = img.load()
     border = [(x, y) for x in range(w) for y in (0, h - 1)] + \
              [(x, y) for y in range(h) for x in (0, w - 1)]
     bg = Counter(tuple(c // 8 * 8 for c in px[p][:3]) for p in border).most_common(1)[0][0]
@@ -121,7 +122,7 @@ def remove_background(img: Image.Image, tol: int = 40) -> Image.Image:
 def crop_to_square(img: Image.Image, margin: float = 0.06) -> Image.Image:
     """Crop to the visible sprite and centre it on a transparent square."""
     img = img.convert("RGBA")
-    box = img.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
+    box = img.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()  # pyright: ignore[reportOperatorIssue]
     if not box:
         return img
     img = img.crop(box)
@@ -143,10 +144,10 @@ def snap_to_grid(img: Image.Image, grid: int, palette=PALETTE) -> Image.Image:
     img = img.convert("RGBA")
     w, h = img.size
     gw, gh = grid, max(1, round(h * grid / w))
-    px = img.load()
+    px: Any = img.load()
     cache = {}
     out = Image.new("RGBA", (gw, gh), (0, 0, 0, 0))
-    opx = out.load()
+    opx: Any = out.load()
     for gy in range(gh):
         y0, y1 = gy * h // gh, max(gy * h // gh + 1, (gy + 1) * h // gh)
         for gx in range(gw):
@@ -158,7 +159,9 @@ def snap_to_grid(img: Image.Image, grid: int, palette=PALETTE) -> Image.Image:
                     total += 1
                     r, g, b, a = px[x, y]
                     if a >= 128:
-                        rs.append(r); gs.append(g); bs.append(b)
+                        rs.append(r)
+                        gs.append(g)
+                        bs.append(b)
             if rs and len(rs) * 2 >= total:
                 m = len(rs) // 2
                 med = (sorted(rs)[m], sorted(gs)[m], sorted(bs)[m])
@@ -172,9 +175,9 @@ def despeckle(img: Image.Image) -> Image.Image:
     """A pixel that matches at most one of its 8 neighbours, while 5+ neighbours
     share one colour, takes that colour. Single-pixel highlights may go (clean=False keeps them)."""
     w, h = img.size
-    src = img.load()
+    src: Any = img.load()
     out = img.copy()
-    dst = out.load()
+    dst: Any = out.load()
     for y in range(h):
         for x in range(w):
             c = src[x, y]
@@ -407,7 +410,7 @@ def load_refs(project, refs) -> list[bytes]:
         bbox = img.getchannel("A").getbbox()
         img = img.crop(bbox) if bbox else img
         k = max(1, REF_SIZE // max(img.size))
-        img = img.resize((img.width * k, img.height * k), Image.NEAREST)
+        img = img.resize((img.width * k, img.height * k), Image.Resampling.NEAREST)
         flat = Image.new("RGB", img.size, (255, 255, 255))
         flat.paste(img, mask=img.getchannel("A"))
         buf = io.BytesIO()
@@ -530,8 +533,8 @@ def gen_batch(project, file: str | Path, dry_run: bool = False, generate: BatchG
     except ArtError as exc:
         error = exc
     finally:
-        if hasattr(results, "close"):
-            results.close()   # stops the Modal app before the cleanup
+        if close := getattr(results, "close", None):
+            close()   # stops the Modal app before the cleanup
     report.add(f"{model} on {cfg['gpu']}: {len(done)} of {len(jobs)} prompt(s), "
                f"{sum(len(j.seeds) for j, _, _ in done)} image(s) in {time.time() - started:.0f}s")
     for job, run, took in done:

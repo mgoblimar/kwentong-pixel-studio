@@ -11,7 +11,9 @@ every frame of the short, above the captions; its y defaults to [series] label_y
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from functools import lru_cache
+from typing import Any
 
 from PIL import Image, ImageChops, ImageFilter
 
@@ -72,7 +74,7 @@ def max_chars(width: int, size: int) -> int:
     return max(1, (width - 2 + GAP * size) // ((W + GAP) * size))
 
 
-def block_size(lines: list[str], size: int) -> tuple[int, int]:
+def block_size(lines: Sequence[str], size: int) -> tuple[int, int]:
     w = max((len(l) for l in lines), default=0) * (W + GAP) * size - GAP * size
     return max(0, w), len(lines) * (H + LEADING) * size - LEADING * size
 
@@ -90,7 +92,7 @@ def render_text(lines: tuple[str, ...], size: int, color=WHITE, outline=INK) -> 
     """The caption block on a transparent image, 1 px outline included (so 2 px larger)."""
     bw, bh = block_size(lines, size)
     im = Image.new("RGBA", (bw + 2, bh + 2))
-    px = im.load()
+    px: Any = im.load()
     for row, line in enumerate(lines):
         x0 = (bw - (len(line) * (W + GAP) * size - GAP * size)) // 2 + 1
         y0 = row * (H + LEADING) * size + 1

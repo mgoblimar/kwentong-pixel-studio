@@ -16,7 +16,7 @@ from pathlib import Path
 from kpstudio import gitops, hook, vault
 from kpstudio.config import Project, ProjectError
 from kpstudio.make import Report, check, rel
-from kpstudio.schema import SceneError, load_scene
+from kpstudio.schema import Scene, SceneError, load_scene
 
 SCENE_LINE = re.compile(r"^\s*(\d+)\.\s+(.*?)\s*(?:\((\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*s\))?\s*$")
 DEFAULT_LENGTH_S = 12.0
@@ -127,7 +127,7 @@ class Details:
     short: Short
     brief: dict
     scenes: list[str]
-    scene: object          # Scene, or None before new_short
+    scene: Scene | None    # None before new_short
     files: dict[str, Path]  # only the media that exist
     last_render: str
     scene_error: str = ""   # only from details_of(..., strict=False)

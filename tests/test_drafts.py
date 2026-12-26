@@ -7,7 +7,7 @@ from kpstudio import drafts, shorts, vault
 from kpstudio.config import ProjectError, load_project
 from kpstudio.web.app import create_app
 
-from test_phase3 import NOTE, add_note
+from test_phase3 import add_note
 
 LOCAL = "http://127.0.0.1:8765"
 

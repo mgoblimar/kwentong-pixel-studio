@@ -177,7 +177,7 @@ def test_web_art_page(project, monkeypatch):
     assert f"/art/media/{run}/{preview}" in page and "_raw.png" in page and "Kwentong style" in page
     assert client.get(f"/art/media/{run}/{preview}").status_code == 200
     assert client.get(f"/art/media/{run}/..%2Fprompt.txt").status_code == 404
-    assert client.get(f"/art/media/..%2F..%2Fkpstudio.toml/x.png").status_code == 404
+    assert client.get("/art/media/..%2F..%2Fkpstudio.toml/x.png").status_code == 404
     assert not client.post("/art/new", data={"prompt": "x", "seed": "abc"}).json()["ok"]
     assert client.post("/art/new", data={"prompt": "x"}, headers={"Origin": "https://evil.example"}).status_code == 403
 
