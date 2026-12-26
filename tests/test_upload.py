@@ -14,7 +14,7 @@ from PIL import Image
 
 from kpstudio import shorts, vault
 from kpstudio.config import load_project
-from kpstudio.upload import UploadError, secrets, youtube
+from kpstudio.upload import UploadError, secrets, sound, youtube
 from kpstudio.web.app import create_app
 
 from test_phase3 import NOTE, add_note
@@ -110,6 +110,7 @@ def ready(project, make_short, monkeypatch, tmp_path):
     out.mkdir(parents=True)
     (out / "01-test.mp4").write_bytes(bytes(range(256)) * 40)
     (out / "post.md").write_text(POST.replace("{long}", "x" * 200), encoding="utf-8")
+    monkeypatch.setattr(sound, "studio_copy", lambda project, d: (d.files["mp4"], ""))      # the stand-in MP4 has no real sound
     (secrets.prepare(project) / secrets.ENV).write_text(f"YOUTUBE_CLIENT_ID=1-a.apps.googleusercontent.com\nYOUTUBE_CLIENT_SECRET={CLIENT_SECRET}\n")
     return project
 

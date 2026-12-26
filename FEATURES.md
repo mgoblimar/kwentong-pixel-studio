@@ -77,13 +77,18 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **Click:** Connections > Connect, Reconnect or Disconnect. After the Facebook sign-in, choose the Page.
 - **Post text:** Title, Caption and Hashtags save to `post.md` (Save text, or by uploading). Make keeps that file; Rewrite post asks
   before replacing your own text, and the CLI and MCP refuse to.
-- **YouTube card:** choose Silent or Studio sound (Silent first for a short with a dance), Not made for kids, and the AI label. The answers go in
+- **YouTube card:** choose Silent or Studio sound, Not made for kids, and the AI label. The answers go in
   the note. Upload to selected sends the ticked cards in the background; the box before it says when the video goes public.
   Once uploaded: Send thumbnail again, I deleted it on YouTube (clears the note's upload fields), and Upload again for a second copy.
 - **Facebook card:** Facebook Reels. The title is the first line of the text. A song cannot be added to an uploaded draft, so
   a dance or a silent export starts with Facebook unticked and Keep as draft ticked. Its own sound and AI label. Scheduled when the planned date is 30 minutes to 29 days ahead, else a
   Draft to publish in Meta Business Suite. Refuses a video that is not 3 to 90 seconds and 9:16, and more than 30 Reels in 24 hours
-  (counted per computer). It sends a copy with 48 kHz stereo sound; Silent has a silent track.
+  (counted per computer). Silent sends a copy with a silent track.
+- **Studio sound:** both cards send `<slug>_studio.mp4`, a copy next to the export with the same picture and its music and effects at
+  -14 LUFS (`[audio] loudness_lufs`), 48 kHz stereo. Made at the first upload that needs it, and again when the export or its sound
+  changes. An export without sound gets the mix of `scene.json` (music presets, sound effects). The export itself never changes, and
+  TikTok gets that one. Not for a short that needs a song: a dance, or a `post.md` that says the export is silent.
+- **Status without the page:** the `upload_status` MCP tool and `kpstudio upload-status` read the note's upload fields. Neither can upload.
 - **Status:** Not sent, Uploading, Processing, Sent, Draft, Scheduled, or Failed with the reason. The app cannot see whether YouTube is
   done; for Facebook it waits up to 2 minutes for the answer, and clears the note when Facebook could not use the video.
 - **TikTok card:** Share to TikTok copies the caption and opens Android's share sheet with the MP4. It needs the https address;
@@ -95,7 +100,7 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **Sign-in end:** a Google app in Testing ends it 7 days after Connect. Connections shows the day; the short's page warns in the last day.
 - **Token store:** `tokens.json` (encrypted) and `secrets.env` (client ID and secret) in the `[secrets]` folder, outside both repos.
   `kpstudio connections` makes the folder and says what is missing.
-- **Files:** `connections.html`, `upload.html`, `upload.js`, `upload/panel.py` (cards, answers), `post.py` (saving the text),
+- **Files:** `connections.html`, `upload.html`, `upload.js`, `upload/panel.py` (cards, answers, status), `upload/sound.py` (studio-sound copy), `post.py` (saving the text),
   `upload/youtube.py`, `upload/facebook.py` and `upload/tiktok.py` (sign-in, upload), `upload/secrets.py` (token store),
   `deploy/azure/kp-setup.sh` (the key on the VM)
 
@@ -108,6 +113,7 @@ Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. Al
 | --- | --- | --- | --- |
 | `list_shorts` | shorts by status or series | `shorts` | Shorts |
 | `get_short` | one short: note, shots, exports | `show` | One short |
+| `upload_status` | what the note says about the YouTube and Facebook uploads; read-only | `upload-status` | the Upload panel's cards |
 | `new_short` | writes `scene.json` from the note's timed scenes | `new` | Create the scene |
 | `check_hook` | Haiku judges the hook line | `hook` | Check hook |
 | `list_sprites` | sprite and animation names | `sprites` | Assets |

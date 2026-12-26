@@ -12,8 +12,9 @@
     <label class="field"><span>Sound</span>
       <select name="{{ name }}" id="{{ id }}">
         <option value="silent"{% if given == "silent" %} selected{% endif %}>Silent</option>
-        <option value="studio"{% if given == "studio" %} selected{% endif %}>Studio sound</option>
+        <option value="studio"{% if given == "studio" %} selected{% endif %}{% if panel.needs_song %} disabled{% endif %}>Studio sound</option>
       </select></label>
+    <p class="small muted">{% if panel.needs_song %}Studio sound is off: this short needs a song.{% else %}Studio sound sends a copy at {{ panel.target }} LUFS.{% endif %}</p>
 {% endmacro %}
 {% macro fb_asks() %}
   <div class="asks" data-keep>

@@ -7,7 +7,8 @@
 Web: starts the app on a free port and saves look/web/<laptop|tablet>-<page>.png in the installed Edge or Chrome.
 It only looks: anything but a GET is refused. Fails on a page error, a failed request or a page wider than the screen.
 Video: compares the exported MP4 with scene.json and kpstudio.toml (size, frames, seconds, loudness), then saves
-look/<short>/preview.gif and frames.png, the same moments side by side. It never renders; run make first."""
+look/<short>/preview.gif and frames.png, the same moments side by side. It never renders; run make first.
+A studio-sound copy next to it is checked too: the same picture, 48 kHz stereo and the loudness; its GIF is preview_studio.gif."""
 
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ from tools import ROOT
 from kpstudio import series, shorts
 from kpstudio.config import Project, ProjectError, find_project, load_project
 from kpstudio.schema import SceneError, load_scene
+from kpstudio.upload import sound
 
 OUT = ROOT / "look"
 SIBLING = ROOT.parent / "kwentong-pixel"
@@ -150,6 +152,24 @@ def loudness(movie: Path) -> tuple[float, float]:
     return float(data["input_i"]), float(data["input_tp"])
 
 
+def picture(movie: Path) -> str:
+    return command("ffmpeg", "-v", "error", "-i", str(movie), "-map", "0:v", "-c", "copy", "-f", "md5", "-").strip()
+
+
+def preview(movie: Path, out: Path) -> None:
+    command("ffmpeg", "-y", "-v", "error", "-i", str(movie), "-vf", f"fps={GIF_FPS},scale={GIF_WIDTH}:-2:flags=neighbor,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none",
+            "-loop", "0", str(out))
+
+
+def check_studio(project: Project, movie: Path, copy: Path) -> list[tuple[bool, str]]:
+    voice = command("ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=sample_rate,channels", "-of", "csv=p=0", str(copy)).strip()
+    level, peak = loudness(copy)
+    target = sound.target_of(project)
+    return [(picture(movie) == picture(copy), "studio copy: the same picture as the export"),
+            (voice == "48000,2", f"studio copy: sound {voice}, want 48000,2"),
+            (abs(level - target) <= sound.SLACK and peak < 0, f"studio copy: loudness {level:.1f} LUFS, want {target:g} within {sound.SLACK:g} (peak {peak:.1f} dB)")]
+
+
 def check_short(project: Project, ref: str) -> tuple[bool, str]:
     short = shorts.resolve(project, ref)
     scene = load_scene(short.scene)
@@ -177,8 +197,11 @@ def check_short(project: Project, ref: str) -> tuple[bool, str]:
     folder = OUT / short.slug
     folder.mkdir(parents=True, exist_ok=True)
     small = f"scale={GIF_WIDTH}:-2:flags=neighbor"
-    command("ffmpeg", "-y", "-v", "error", "-i", str(movie), "-vf", f"fps={GIF_FPS},{small},split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none",
-            "-loop", "0", str(folder / "preview.gif"))
+    preview(movie, folder / "preview.gif")
+    copy = movie.with_name(f"{short.slug}_studio.mp4")
+    if copy.is_file():
+        rows += check_studio(project, movie, copy)
+        preview(copy, folder / "preview_studio.gif")
     command("ffmpeg", "-y", "-v", "error", "-i", str(movie), "-vf", f"fps={SHEET / seconds:.6f},{small},tile={SHEET // 2}x2:padding=4", "-frames:v", "1",
             str(folder / "frames.png"))
     lines = [f"{'PASS' if ok else 'FAIL'}  {short.slug} {text}" for ok, text in rows]

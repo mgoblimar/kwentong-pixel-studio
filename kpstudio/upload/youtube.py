@@ -39,7 +39,7 @@ from PIL import Image
 from kpstudio import encode, gitops, post, shorts, vault
 from kpstudio.config import Project
 from kpstudio.make import Report, rel
-from kpstudio.upload import UploadError, secrets
+from kpstudio.upload import UploadError, secrets, sound
 
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
@@ -251,7 +251,7 @@ def access_token(project: Project) -> str:
 
 # ---- what is sent
 
-SOUNDS = ("silent", "studio")                    # no audio track, or the MP4 as it is
+SOUNDS = ("silent", "studio")                    # no audio track, or the levelled copy of sound.py
 
 
 @dataclass(frozen=True)
@@ -481,8 +481,10 @@ def upload(project: Project, ref: str, stage: Callable[[str], object] = lambda t
     if p.problem:
         return Report().fail(f"error: {p.problem}")
     access_token(project)
-    movie = d.files["mp4"]
-    if answers and answers.sound == "silent":
+    movie, about = d.files["mp4"], ""
+    if answers and answers.sound == "studio":
+        movie, about = sound.studio_copy(project, d)
+    elif answers:
         movie = encode.without_sound(movie, short.folder / "render" / f"{short.slug}_silent.mp4")
     stat = movie.stat()
     print_ = hashlib.sha256(json.dumps([p.body, stat.st_size, stat.st_mtime_ns], sort_keys=True).encode()).hexdigest()
@@ -506,7 +508,7 @@ def upload(project: Project, ref: str, stage: Callable[[str], object] = lambda t
     status = "scheduled" if p.when else str(video.get("status", {}).get("privacyStatus", "private"))
     report = Report(lines=[f"uploaded to YouTube: {p.title}",
                            f"it goes public on {p.when:%a %d %b %Y, %H:%M}" if p.when else f"it is {status}",
-                           f"https://studio.youtube.com/video/{found}/edit"])
+                           f"https://studio.youtube.com/video/{found}/edit"] + ([about] if about else []))
     at = now().astimezone(zone(settings(project)))
     try:
         vault.set_fields(short.note, {"youtube_id": vault.scalar(found), "youtube_status": vault.scalar(status),

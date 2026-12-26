@@ -11,10 +11,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from kpstudio import dance, encode, post, shorts, vault
+from kpstudio import encode, post, shorts, vault
 from kpstudio.config import Project
 from kpstudio.make import Report, rel
-from kpstudio.upload import UploadError, facebook, secrets, tiktok, youtube
+from kpstudio.upload import UploadError, facebook, secrets, sound, tiktok, youtube
 
 PLATFORMS = {"facebook": "Facebook", "youtube": "YouTube"}      # in upload order: YouTube ends with a wait for the thumbnail
 PROCESSING = timedelta(hours=1)        # how long the card still says YouTube may be busy with the video
@@ -33,6 +33,8 @@ class Panel:
     version: str                       # of post.md, "" without one
     credit: str                        # what follows the caption on TikTok: source and dance credit
     sound_note: str                    # post.md's "Sound to use"
+    needs_song: bool                   # no Studio sound to choose
+    target: str                        # LUFS of the studio-sound copy
     edited: bool
     planned: str
     answers: youtube.Answers
@@ -49,14 +51,9 @@ def defaults(d: shorts.Details, note: dict[str, str], cfg: dict) -> youtube.Answ
                            ai=note.get("ai_content", "").lower() in ("true", "yes"), sound=first_sound(d, note.get("upload_sound", "")))
 
 
-def needs_song(d: shorts.Details) -> bool:
-    """A dance, or a short whose post.md says that the export is silent."""
-    text = d.files["post"].read_text(encoding="utf-8", errors="replace") if "post" in d.files else ""
-    return bool(dance.files(d.short.folder)) or "the export is silent" in post.parts(text).get("Audio", "")
-
-
 def first_sound(d: shorts.Details, last: str) -> str:
-    return last if last in youtube.SOUNDS else "silent" if needs_song(d) else "studio"
+    """The last answer, else Studio sound. A short that needs a song can only go out silent."""
+    return "silent" if sound.needs_song(d) else last if last in youtube.SOUNDS else "studio"
 
 
 def facebook_answers(form: dict[str, str]) -> facebook.Answers:
@@ -131,10 +128,10 @@ def view(project: Project, d: shorts.Details, stages: dict[str, str] | None = No
     extra = ["" if source.lower().startswith("not needed") else source and f"Source: {source}", credit and credit[0].upper() + credit[1:]]
     return Panel(text={"title": parts.get("Title", ""), "caption": parts.get("Description", ""), "hashtags": parts.get("Hashtags", "")},
                  version=post.version(text) if text else "", credit="\n\n".join(x for x in extra if x), sound_note=parts.get("Sound to use", ""),
-                 edited=post.MARK in text, planned=" ".join(x for x in (day(note.get("planned_date", "")), note.get("planned_date") and note.get("planned_time")) if x), answers=given,
+                 needs_song=sound.needs_song(d), target=f"{sound.target_of(project):g}", edited=post.MARK in text, planned=" ".join(x for x in (day(note.get("planned_date", "")), note.get("planned_date") and note.get("planned_time")) if x), answers=given,
                  plan=youtube.plan(project, d, given, note.get("youtube_id", "")), youtube=youtube_card(project, note, stages.get("youtube"), failed.get("youtube", "")),
                  facebook_answers=facebook.Answers(ai=note.get("facebook_ai", "").lower() in ("true", "yes"), sound=first_sound(d, note.get("facebook_sound", "")),
-                                                   draft=needs_song(d)),       # its card is not ticked either
+                                                   draft=sound.needs_song(d)),       # its card is not ticked either
                  facebook_plan=facebook.plan(project, d, note.get("facebook_id", "")),
                  facebook=facebook_card(note, stages.get("facebook"), failed.get("facebook", "")))
 
@@ -185,6 +182,21 @@ def upload(project: Project, ref: str, form: dict[str, str], stage: Callable[[st
         whole.ok = whole.ok and report.ok
         whole.lines += ([f"{PLATFORMS[name]}:"] if len(platforms) > 1 else []) + report.lines
     return whole
+
+
+def status(project: Project, ref: str) -> Report:
+    """The upload fields of the short's note. It reads only that file: nothing is sent, asked or changed."""
+    short = shorts.resolve(project, ref)
+    note = vault.fields(vault.read(short.note))
+    report = Report(lines=[f"{short.ref}: planned {' '.join(x for x in (note.get('planned_date'), note.get('planned_time')) if x) or 'no date'}"])
+    for name, sent, answered in (("YouTube", vault.UPLOAD_FIELDS, ("upload_sound", "made_for_kids", "ai_content")),
+                                 ("Facebook", vault.FACEBOOK_FIELDS, ("facebook_sound", "facebook_ai"))):
+        found = note.get(sent[0], "")
+        report.add(f"{name}: " + (f"{note.get(sent[1]) or 'sent'}, id {found}, uploaded {note.get(sent[2]) or 'at an unknown time'}" if found else "not sent"))
+        if last := [f"{k} {note[k]}" for k in answered if note.get(k)]:
+            report.add(f"  last answers: {', '.join(last)}")
+    report.add("from the note; a change made on YouTube or Facebook does not show here, and TikTok uploads are not recorded")
+    return report
 
 
 def setup(project: Project) -> Report:

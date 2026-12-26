@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -57,6 +58,24 @@ def with_stereo(movie: Path, out: Path, silent: bool) -> Path:
     quiet = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"] if silent else []
     return copy_of(movie, out, "-i", str(movie), *quiet, "-map", "0:v", "-map", "1:a" if silent else "0:a", "-c:v", "copy",
                    "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-shortest")
+
+
+def probe(movie: Path) -> tuple[float, bool]:
+    """(seconds of picture, whether there is a sound track)."""
+    done = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "json", str(movie)],
+                          capture_output=True, text=True, errors="replace")
+    try:
+        streams = json.loads(done.stdout)["streams"]
+        return float(next(s for s in streams if s["codec_type"] == "video")["duration"]), any(s["codec_type"] == "audio" for s in streams)
+    except (ValueError, KeyError, StopIteration):
+        raise EncodeError(f"{movie.name} cannot be measured; make the video again") from None
+
+
+def with_track(movie: Path, track: Path, out: Path) -> Path:
+    """The MP4's picture, copied as it is, with another sound track. Both must be equally long: -shortest could drop frames."""
+    ffmpeg("-i", str(movie), "-i", str(track), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-profile:a", "aac_low",
+           "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(out))
+    return out
 
 
 def copy_of(movie: Path, out: Path, *args: str) -> Path:
