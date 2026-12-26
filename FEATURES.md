@@ -1,0 +1,97 @@
+# Features
+
+Where to look when something is reported broken: each web tab and MCP tool, how to reach it, what to click, and the main files.
+Files are in `kpstudio/`; page templates in `kpstudio/web/templates/`, scripts in `kpstudio/web/static/`. All routes are in `web/app.py`.
+
+Start the page with `kpstudio web --open` inside the content repo (http://127.0.0.1:8765).
+`scripts/look.py` saves pictures of the pages marked * in `look/web/`.
+
+Every button runs the same function as the CLI and shows its text in a box at the bottom right. One action runs at a time; the
+header says which. Filters and the open image are in the address, so a page can be linked.
+
+## Web tabs
+
+### Shorts * `/`
+- **Does:** the board: every short from the vault in a column by status, with its next step.
+- **Reach:** the first tab, or the name at the top left.
+- **Click:** a card to open the short; the series buttons; search by title or hook. A card plays its GIF under the pointer.
+- **Files:** `index.html`, `board.js`, `shorts.py`, `workflow.py` (the next step)
+
+### One short * `/short/<series>/<NN-slug>`
+- **Does:** the video, the steps from Idea to Posted, the note, and every action for that short.
+- **Reach:** a card on Shorts, or Open short on Write and To check.
+- **Click:** the gold button does the next step: Check hook, Set to scripted, Create the scene, Open drafts or New art, Render frames,
+  Make video, Approve this render, Write post, Mark as posted. Also Edit note, and Copy post text.
+- **All actions:** the same buttons in any order, plus Set status. Make has two boxes: commit, and skip hook.
+- **Folded below:** Post text, Contact sheet, Scene details.
+- **Files:** `short.html`, `workflow.py`, `make.py` (render, encode, approve), `hook.py`, `post.py`
+
+### Write * `/write`
+- **Does:** new idea notes, and a list of the ideas and scripts to edit.
+- **Click:** fill in New idea and press Save idea (an empty number takes the next free one), or a draft's title to edit it.
+- **Files:** `write.html`, `write.js`, `drafts.py`
+
+### Edit a note * `/write/<series>/<NN-slug>`
+- **Reach:** a title on Write, or Edit note on a short.
+- **Click:** Save note. It is refused if the note changed after the page was opened; Restore unsaved text brings back what was typed.
+- **Shows:** what the studio reads from the note, and the frontmatter (read-only).
+- **Files:** `edit.html`, `write.js`, `drafts.py`
+
+### To check * `/review`
+- **Does:** everything that waits on the owner, worked out from the files. Posted shorts are left out.
+- **Click, by section** (a section shows only when it has something):
+  - Previews to watch: Watch the video
+  - Add a dance video: pick the short and the file, then Add video
+  - Dances to check: Read the video, Person N, Make the dance, the beat 1 buttons, Save and update the preview, Approve dance.
+    Approved dances > Change it reopens one
+  - Scripts to approve: Approve script
+  - Hook warnings, and Open checklist items: to read
+  - Art batches not run yet: Dry run (free), Run on Modal (costs credits)
+  - Art to pick from: an image opens it on the Art tab
+- **Files:** `review.html`, `review.py`, `dance_check.py`, `dance.py`
+
+### Series * `/series`, and `/series/<name>` for one *
+- **Does:** parts, posted count and warnings; for one series also its trailer and a row per part. View only.
+- **Click:** a series title, then a part to open its short. Fields are changed with `kpstudio set`.
+- **Files:** `series.html`, `series.py`
+
+### Art * `/art`, and `/art?form=new` for the form *
+- **Does:** the drafts made on Modal, by run.
+- **Click:** Keep, Fix later or Reject under an image; the image for the large view (Raw or Cleaned, zoom, Reuse settings,
+  Copy to art/). New art > Generate costs Modal credits. Run a batch file is folded inside the form.
+- **Keys in the large view:** ← → move, K keep, F fix later, R reject, T raw or cleaned, + − zoom, 0 fit, Esc close.
+- **Files:** `art.html`, `art.js`, `gallery.py`, `art.py`, `art_modal.py` (runs on Modal)
+
+### Assets * `/assets`
+- **Does:** what is in the content repo's `assets/` and which shorts use it. View only.
+- **Click:** a type, Used by, search, or an image to see it large. "No use found" does not prove a file is unused.
+- **Files:** `assets.html`, `assets.js`, `assets.py`
+
+## MCP tools
+
+Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. All are in `mcp_server.py`. `short` is `NN-slug` or `series/NN-slug`.
+"Commits" means a git commit of just those files in the content repo.
+
+| Tool | Does | CLI | On the page |
+| --- | --- | --- | --- |
+| `list_shorts` | shorts by status or series | `shorts` | Shorts |
+| `get_short` | one short: note, shots, exports | `show` | One short |
+| `new_short` | writes `scene.json` from the note's timed scenes | `new` | Create the scene |
+| `check_hook` | Haiku judges the hook line | `hook` | Check hook |
+| `list_sprites` | sprite and animation names | `sprites` | Assets |
+| `list_sounds` | music, moods and sound effects | `sounds` | Assets (files only) |
+| `validate_scene` | checks `scene.json`, renders nothing | `validate` | Validate |
+| `render_frames` | frames and the contact sheet | `frames` | Render frames |
+| `make_short` | the whole video; commits unless `commit=false` | `make` | Make video |
+| `write_post` | rewrites `post.md` with Haiku | `post` | Write post |
+| `set_status` | sets the note's status; commits | `status` | Set status |
+| `set_fields` | sets episode fields in the note; commits | `set` | none |
+| `list_series`, `get_series` | parts and warnings | `series [name]` | Series |
+| `add_teaser` | adds or redoes the last shot, the next creature as a silhouette | `teaser` | none |
+| `write_trailer` | writes the series trailer's note and scene, once | `trailer` | none |
+| `save_golden` | stores the approved output | `golden` | Approve this render |
+| `gen_art`, `gen_art_batch` | drafts on a Modal GPU; costs credits (`dry_run` is free) | `art`, `art-batch` | New art |
+| `copy_art` | puts a cleaned draft in the short's `art/` | `art-copy` | Copy to art/ |
+| `extract_dance` | a dance from the video in the short's `ref/` | `dance` | To check > Dances |
+
+Only in the CLI: `pixelize` (redo the cleanup of a raw image, free), `web`, `mcp`.
