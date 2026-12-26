@@ -45,6 +45,7 @@ class Panel:
     facebook_plan: facebook.Plan
     facebook: Card
     tiktok: Card
+    extra: dict[str, Card]             # the platforms of [posting.extra]: marked by hand, never uploaded to
     posting: dict[str, posting.State]
     today: str                         # where the date of Mark posted starts
 
@@ -120,6 +121,12 @@ def tiktok_card(at: posting.State, status: str) -> Card:
     return Card("Shared" if status == "shared" else "In your inbox", "Finish it in the TikTok app, then mark it as posted here.", "good")
 
 
+def extra_card(at: posting.State) -> Card:
+    if at.name == posting.NOT_MEANT:
+        return Card("Not needed", at.text)
+    return with_posting(Card("Not posted", "Post it there yourself, then mark it here."), at)
+
+
 def with_posting(card: Card, at: posting.State) -> Card:
     """Posted or skipped wins over how the upload went, but not over a running or failed one."""
     if card.tone in ("busy", "bad"):
@@ -139,7 +146,7 @@ def view(project: Project, d: shorts.Details, stages: dict[str, str] | None = No
     stages, failed = stages or {}, failed or {}
     note = vault.fields(vault.read(d.short.note))
     text = d.files["post"].read_text(encoding="utf-8", errors="replace") if "post" in d.files else ""
-    states = {p: posting.state(project, note, p) for p in posting.PLATFORMS}
+    states = {p: posting.state(project, note, p) for p in posting.names(project)}
     try:
         today = f"{posting.clock(project)[1]:%Y-%m-%d}"
     except UploadError:                          # a wrong utc_offset; the cards say so
@@ -156,7 +163,7 @@ def view(project: Project, d: shorts.Details, stages: dict[str, str] | None = No
                                                    draft=sound.needs_song(d)),       # its card is not ticked either
                  facebook_plan=facebook.plan(project, d, note.get("facebook_id", "")),
                  facebook=with_posting(facebook_card(note, stages.get("facebook"), failed.get("facebook", "")), states["facebook"]),
-                 tiktok=with_posting(tiktok_card(states["tiktok"], note.get("tiktok_status", "")), states["tiktok"]), posting=states, today=today)
+                 tiktok=with_posting(tiktok_card(states["tiktok"], note.get("tiktok_status", "")), states["tiktok"]), extra={p: extra_card(states[p]) for p in posting.extras(project)}, posting=states, today=today)
 
 
 def save_text(project: Project, ref: str, form: dict[str, str]) -> Report:
@@ -229,6 +236,9 @@ def status(project: Project, ref: str) -> Report:
     how = {"shared": "shared from a phone or tablet", "inbox": "sent to the inbox"}.get(note.get("tiktok_status", ""))
     report.add("TikTok: " + (f"{how}, {note.get('tiktok_at') or 'at an unknown time'}" if how else "not sent"))
     report.add(posted_line(project, note, "tiktok"))
+    for key, extra in posting.extras(project).items():
+        report.add(f"{extra.name}: marked by hand, no upload")
+        report.add(posted_line(project, note, key))
     report.add("from the note; a change made on a platform does not show here until it is marked, or read with Check Facebook")
     return report
 

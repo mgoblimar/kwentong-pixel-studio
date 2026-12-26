@@ -43,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("value", choices=make.vault.STATUSES)
     cmd = sub.add_parser("posted", help="mark a short as posted on one platform, take that back, or skip the platform")
     cmd.add_argument("short")
-    cmd.add_argument("platform", choices=list(posting.PLATFORMS))
+    cmd.add_argument("platform", help=f"{', '.join(posting.PLATFORMS)}, or a key of [posting.extra]")
     cmd.add_argument("--date", default="", help="YYYY-MM-DD (default: today)")
     cmd.add_argument("--time", default="", help="HH:MM")
     cmd.add_argument("--url", default="", help="link to the post")
@@ -56,7 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     cmd = sub.add_parser("set", help="set episode fields in the short's vault note: key=value ...")
     cmd.add_argument("short")
     cmd.add_argument("pairs", nargs="+", metavar="key=value",
-                     help=f"keys: {', '.join(make.vault.EPISODE_FIELDS)}; creature takes 'a, b'; an empty value clears")
+                     help=f"keys: {', '.join(make.vault.EPISODE_FIELDS)}; creature and format take 'a, b'; an empty value clears")
     sub.add_parser("series", help="series notes, or one series part by part with warnings").add_argument("name", nargs="?", default="")
     cmd = sub.add_parser("teaser", help="add the next creature's silhouette and the follow line as the last shot")
     cmd.add_argument("short")

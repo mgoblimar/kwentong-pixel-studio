@@ -105,7 +105,7 @@ The MP4 and GIF are in `exports/demo/01-hello/`.
 
 | Path | Holds |
 | --- | --- |
-| `kpstudio.toml` | Settings: `[canvas]`, `[gif]`, `[audio]`, `[watermark]`, `[safe_zone]`, `[sprites]`, `[vault]`, `[git]`, `[post]`, `[hook]`, `[art]`, `[web]`, `[secrets]`, `[youtube]`, `[facebook]`. All are optional. |
+| `kpstudio.toml` | Settings: `[canvas]`, `[gif]`, `[audio]`, `[watermark]`, `[safe_zone]`, `[sprites]`, `[vault]`, `[git]`, `[post]`, `[hook]`, `[art]`, `[web]`, `[secrets]`, `[youtube]`, `[facebook]`, `[posting]`, `[board]`. All are optional. |
 | `vault/<Series>/Shorts/NN Title.md` | One Markdown note per short. Works as an Obsidian vault, but Obsidian is not needed. |
 | `assets/` | Sprites, `backgrounds/`, and `audio/` |
 | `shorts/<series>/<NN-slug>/` | `scene.json`, plus an optional `effects.py` for custom drawing |

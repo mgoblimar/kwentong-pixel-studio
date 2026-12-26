@@ -49,7 +49,7 @@
         <button data-action="posted" data-send="platform={{ p }}" data-label="Mark {{ name }}" data-keep-on-fail>Mark posted on {{ name }}</button>
       </div>
     </details>
-    {% if not at.public %}<div class="actions"><button data-action="skip" data-send="platform={{ p }}" data-label="Skip {{ name }}">Not posting here</button></div>{% endif %}
+    {% if not at.public and at.name != "not_meant" %}<div class="actions"><button data-action="skip" data-send="platform={{ p }}" data-label="Skip {{ name }}">Not posting here</button></div>{% endif %}
     {% endif %}
   </div>
 {% endmacro %}
@@ -150,6 +150,14 @@
       {% endif %}
       {{ marks("tiktok") }}
     </article>
+
+    {% for p, extra in panel.extra.items() %}
+    <article class="panel platform" id="card-{{ p }}">
+      <div class="platform-head"><b>{{ names[p] }}</b><span class="state {{ look(p, extra.tone) }}">{{ extra.state }}</span></div>
+      {% if extra.text %}<p class="small muted">{{ extra.text }}</p>{% endif %}
+      {{ marks(p) }}
+    </article>
+    {% endfor %}
   </div>
 
   {% if yt_ready or fb_ready %}

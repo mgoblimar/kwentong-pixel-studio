@@ -1,44 +1,113 @@
 {% extends "base.html" %}
 {% block title %}Shorts · Kwentong Pixel Studio{% endblock %}
+{% macro next(r) %}{% if r.flow.now and r.flow.now != "posted" %}Next: {{ r.flow.todo[0]|lower }}{{ r.flow.todo[1:] }}{% else %}{{ r.flow.todo }}{% endif %}{% endmacro %}
+{% macro mark(pip) %}{% if pip.letters %}<span class="letters" aria-hidden="true">{{ pip.letters }}</span>{% else %}<span class="icon {{ pip.platform }}" aria-hidden="true"></span>{% endif %}<span class="hide">{{ pip.text }}</span>{% endmacro %}
+{% macro day(r) %}{% set text, late = planned(r) %}{% if text %}<span class="chip{% if late %} late{% endif %}" title="Planned date{{ ', overdue' if late }}"><span class="hide">{{ "Overdue, planned for " if late else "Planned for " }}</span>{{ text }}</span>{% endif %}{% endmacro %}
+{% macro tags(r) %}{% for name in r.formats %}<span class="chip mini">{{ name|capitalize }}</span>{% endfor %}{% endmacro %}
+{% macro head(key, text) %}{% set now = f.sort == key or (key == "planned" and not f.sort and f.view == "list") %}<th scope="col"{% if now %} aria-sort="ascending"{% endif %}><a data-soft data-key="sort-{{ key }}" href="{{ sort_links[key] }}">{{ text }}</a></th>{% endmacro %}
+{% macro line(r) %}
+    <tr><th scope="row"><a href="/short/{{ r.short.ref }}">{{ r.title }}</a></th>
+      <td>{{ r.series|capitalize }}{% if r.part is not none %} {{ r.part }}{% endif %}</td>
+      <td>{{ day(r) or "-" }}</td><td>{{ labels[r.stage] }}</td>
+      <td><span class="tags">{{ tags(r) or "-" }}</span></td>
+      <td><span class="tags">{% for pip in pips(r) %}<a class="pip {{ pip.look }}" href="/short/{{ r.short.ref }}#upload" title="{{ pip.text }}">{{ mark(pip) }}</a>{% endfor %}</span></td>
+      <td>{{ r.out_on or "-" if f.view == "archive" else next(r) }}</td></tr>
+{% endmacro %}
 {% block main %}
-{% macro link(se) %}/{{ {"q": q, "series": se, "status": status}|querystring }}{% endmacro %}
-<form class="bar" method="get" action="/" data-soft>
-  <h1>Shorts</h1>
-  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Search title or hook" aria-label="Search shorts">
-  {% if series %}<input type="hidden" name="series" value="{{ series }}">{% endif %}
-  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
-  <span class="seg" role="group" aria-label="Series">
-    <a data-soft data-key="series-" href="{{ link('') }}"{% if not series %} aria-current="true"{% endif %}>All series</a>
-    {% for se in all_series %}<a data-soft data-key="series-{{ se }}" href="{{ link(se) }}"{% if se == series %} aria-current="true"{% endif %}>{{ se|capitalize }}</a>{% endfor %}
-  </span>
-  {% if q or series or status %}<a data-soft href="/">Clear filters</a>{% endif %}
+<form class="finder" method="get" action="/" data-soft>
+  <div class="bar">
+    <h1>Shorts</h1>
+    <details class="menu" id="views">
+      <summary class="button" id="views-open">Views</summary>
+      <div class="panel">
+        <ul class="saved">{% for name, href in views %}<li><a data-soft href="{{ href }}">{{ name }}</a></li>{% endfor %}</ul>
+        <ul class="saved" data-saved-views></ul>
+        <div class="actions"><button type="button" data-save-view>Save view</button><button type="button" data-copy-link>Copy link</button></div>
+      </div>
+    </details>
+    <input id="q" type="search" name="q" value="{{ f.q }}" placeholder="Search" aria-label="Search title, hook, creature or format" aria-keyshortcuts="/">
+    {% if f.view != "board" %}<input type="hidden" name="view" value="{{ f.view }}">{% endif %}
+    <span class="seg" role="group" aria-label="Show as">
+      {% for key, text in (("board", "Board"), ("list", "List"), ("archive", "Archive")) %}<a data-soft data-key="view-{{ key }}" href="{{ tabs[key] }}"{% if f.view == key %} aria-current="true"{% endif %}>{{ text }}{% if key == "archive" %} <span class="count">{{ archived }}</span>{% endif %}</a>{% endfor %}
+    </span>
+  </div>
+  <div class="seg quick" role="group" aria-label="Quick filters">
+    {% for c in quick %}<a data-soft data-key="quick-{{ c.name }}-{{ c.value }}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}>{{ c.label }} <span class="count">{{ c.count }}</span></a>{% endfor %}
+  </div>
+  <details id="filters">
+    <summary class="button" id="filters-open" aria-keyshortcuts="F">Filters{% if active %} <span class="count">{{ active|length }}</span>{% endif %}</summary>
+    <div class="panel drawer">
+      {% for title, boxes in groups %}
+      <fieldset><legend>{{ title }}</legend>
+        {% for c in boxes %}<label class="check"><input type="checkbox" id="f-{{ c.name }}-{{ c.value }}" name="{{ c.name }}" value="{{ c.value }}"{% if c.on %} checked{% endif %}> {{ c.label }}</label>{% endfor %}
+        {% if boxes[0].name == "date" %}
+        <label class="field">From<input type="date" id="f-from" name="from" value="{{ f.start }}"></label>
+        <label class="field">To<input type="date" id="f-to" name="to" value="{{ f.end }}"></label>
+        {% endif %}
+      </fieldset>
+      {% endfor %}
+      <fieldset><legend>Sort</legend>
+        <select id="f-sort" name="sort" aria-label="Sort by">
+          {% if f.view == "archive" %}<option value="">Newest posted</option>{% endif %}
+          {% for key, text in sorts.items() %}<option value="{{ "" if key == "planned" and f.view != "archive" else key }}"{% if f.sort == key %} selected{% endif %}>{{ text }}</option>{% endfor %}
+        </select>
+      </fieldset>
+      <div class="actions wide"><button type="button" data-close-filters>Show {{ shown }} short{{ "" if shown == 1 else "s" }}</button></div>
+    </div>
+  </details>
+  {% if active %}
+  <div class="seg active" role="group" aria-label="Filters that are on">
+    {% for c in active %}<a data-soft data-key="on-{{ c.name }}-{{ c.value }}" href="{{ c.href }}" aria-label="Remove filter {{ c.label }}">{{ c.label }}<span class="cross" aria-hidden="true"></span></a>{% endfor %}
+    <a class="plain-link" data-soft href="{{ clear }}">Clear all</a>
+  </div>
+  {% endif %}
 </form>
 {% if not total %}
   <div class="empty"><b>No shorts in the vault yet</b>Add a note such as vault/Tikbalang Series/Shorts/01 Title.md and it shows up here.</div>
+{% elif not shown and f.view == "archive" and not active %}
+  <div class="empty"><b>Nothing in the archive yet</b>A short moves here once it is posted everywhere it goes.</div>
 {% elif not shown %}
   <div class="empty"><b>No shorts match</b>Try another word, or clear the filters.</div>
-{% else %}
-<div class="board">
-  {% for st, cards in columns.items() if not status or st == status %}
-  <section class="col {{ st }}{% if not cards %} none{% endif %}" aria-labelledby="col-{{ loop.index }}">
-    <h2 id="col-{{ loop.index }}">{{ "No status" if st == "-" else st|capitalize }} <span class="count">{{ cards|length }}</span></h2>
-    {% for c in cards %}
-    <a class="card" href="/short/{{ c.s.series }}/{{ c.s.slug }}">
-      {% if c.gif %}<span class="strip"><img class="pixel" loading="lazy" width="270" height="480" alt=""
-        src="/still/{{ c.s.series }}/{{ c.s.slug }}?v={{ c.gif }}" data-gif="/media/{{ c.s.series }}/{{ c.s.slug }}/gif?v={{ c.gif }}"></span>{% endif %}
-      <span class="card-text"><b>{{ c.s.title }}</b><span class="small muted clamp">{{ c.hook or "No hook line in the note yet" }}</span></span>
+{% elif f.view == "board" %}
+<div class="seg jump" role="group" aria-label="Go to a column">
+  {% for stage, cards in columns.items() if cards %}<button type="button" data-jump="col-{{ stage }}">{{ labels[stage] }} <span class="count">{{ cards|length }}</span></button>{% endfor %}
+</div>
+<div class="board" id="board">
+  {% for stage, cards in columns.items() %}
+  <section class="col at-{{ stage }}{% if not cards %} none{% endif %}" id="col-{{ stage }}" aria-labelledby="head-{{ stage }}">
+    <h2 id="head-{{ stage }}">{{ labels[stage] }} <span class="count">{{ cards|length }}</span></h2>
+    {% for r in cards %}
+    <a class="card" href="/short/{{ r.short.ref }}">
+      {% if r.gif %}<span class="strip"><img class="pixel" loading="lazy" width="270" height="480" alt=""
+        src="/still/{{ r.short.ref }}?v={{ r.gif }}" data-gif="/media/{{ r.short.ref }}/gif?v={{ r.gif }}"></span>{% endif %}
+      <span class="card-text"><b>{{ r.title }}</b><span class="small muted clamp">{{ r.hook or "No hook line in the note yet" }}</span></span>
+      {% if r.formats %}<span class="tags card-tags">{{ tags(r) }}</span>{% endif %}
       <span class="card-post">
-        {% for pip in c.pips %}<span class="pip {{ pip.look }}" title="{{ pip.text }}"><span class="icon {{ pip.platform }}" aria-hidden="true"></span><span class="hide">{{ pip.text }}</span></span>{% endfor %}
-        {% if c.planned[0] %}<span class="chip{% if c.planned[1] %} late{% endif %}" title="Planned date{{ ', overdue' if c.planned[1] }}"><span class="hide">{{ "Overdue, planned for " if c.planned[1] else "Planned for " }}</span>{{ c.planned[0] }}</span>{% endif %}
+        {% for pip in pips(r) %}<span class="pip {{ pip.look }}" title="{{ pip.text }}">{{ mark(pip) }}</span>{% endfor %}
+        {{ day(r) }}
       </span>
-      <span class="next small{% if not c.flow.now %} over{% endif %}">{% if c.flow.now and c.flow.now != "posted" %}Next: {{ c.flow.todo[0]|lower }}{{ c.flow.todo[1:] }}{% else %}{{ c.flow.todo }}{% endif %}</span>
+      <span class="next small{% if not r.flow.now %} over{% endif %}">{{ next(r) }}</span>
     </a>
     {% else %}
-    <div class="empty small">{% if st == "scripted" %}<b>No scripts waiting</b>Check an idea's hook, then set it to scripted.{% else %}None here.{% endif %}</div>
+    <div class="empty small">{% if stage == "scripted" and not active %}<b>No scripts waiting</b>Check an idea's hook, then set it to scripted.{% else %}None here.{% endif %}</div>
     {% endfor %}
   </section>
   {% endfor %}
 </div>
+{% else %}
+<div class="scroll" tabindex="0" role="region" aria-label="{{ "Archived shorts" if f.view == "archive" else "List of shorts" }}">
+<table class="grid list">
+  <thead><tr>{{ head("title", "Title") }}{{ head("part", "Series, part") }}{{ head("planned", "Planned") }}<th scope="col">Stage</th><th scope="col">Formats</th><th scope="col">Platforms</th><th scope="col">{{ "Posted" if f.view == "archive" else "Next step" }}</th></tr></thead>
+  {% if f.view == "archive" and not f.sort %}
+  {% for month, some in months.items() %}
+  <tbody><tr class="month"><th colspan="7" scope="rowgroup">{{ month }} <span class="count">{{ some|length }}</span></th></tr>{% for r in some %}{{ line(r) }}{% endfor %}</tbody>
+  {% endfor %}
+  {% else %}
+  <tbody>{% for r in rows %}{{ line(r) }}{% endfor %}</tbody>
+  {% endif %}
+</table>
+</div>
 {% endif %}
 {% endblock %}
-{% block scripts %}<script src="/static/board.js?v={{ assets_version }}"></script>{% endblock %}
+{% block scripts %}<script src="/static/views.js?v={{ assets_version }}"></script>
+<script src="/static/board.js?v={{ assets_version }}"></script>{% endblock %}

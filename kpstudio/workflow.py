@@ -54,10 +54,10 @@ def sources(folder: Path) -> list[Path]:
     return [folder / "scene.json", folder / "effects.py", *dance.files(folder)]
 
 
-def open_text(left: dict[str, posting.State]) -> str:
+def open_text(left: dict[str, posting.State], names: dict[str, str]) -> str:
     """'Open: TikTok, Facebook. YouTube is scheduled for Sun 27 Dec 2026, 09:00.'"""
-    waiting = [posting.PLATFORMS[p] for p, s in left.items() if s.name != posting.SCHEDULED]
-    timed = [f"{posting.PLATFORMS[p]}: {s.text[0].lower()}{s.text[1:]}" for p, s in left.items() if s.name == posting.SCHEDULED]
+    waiting = [names[p] for p, s in left.items() if s.name != posting.SCHEDULED]
+    timed = [f"{names[p]}: {s.text[0].lower()}{s.text[1:]}" for p, s in left.items() if s.name == posting.SCHEDULED]
     return ". ".join([*([f"Open: {', '.join(waiting)}"] if waiting else []), *timed]) or "Every platform is skipped"
 
 
@@ -96,7 +96,7 @@ def flow(project: Project, details: Details, drafts: int = 0) -> Flow:
              Step("animate", "Animate", bool(video) and not changed and short.status in ("animated", "posted"), animate),
              Step("review", "Review", ok, review),
              Step("ready", "Ready to post", ok and "post" in files, "Post text written" if "post" in files else "No post text yet"),
-             Step("posted", "Posted", posted, "Posted" if posted else open_text(left))]
+             Step("posted", "Posted", posted, "Posted" if posted else open_text(left, posting.names(project)))]
     if posted:
         return Flow(steps, "", "Posted", "")
     now = "posted" if out else next(s.key for s in steps if not s.done)
@@ -128,6 +128,6 @@ def flow(project: Project, details: Details, drafts: int = 0) -> Flow:
         todo, action = "Write the post text", "post"
     else:
         first = next((p for p, s in left.items() if s.name != posting.SCHEDULED), "")
-        todo = "Ready to post" if first and not out else f"Post on {posting.PLATFORMS[first]}" if first else "Scheduled" if left else "Every platform is skipped"
+        todo = "Ready to post" if first and not out else f"Post on {posting.names(project)[first]}" if first else "Scheduled" if left else "Every platform is skipped"
         action = f"posted:{first}" if first else ""
     return Flow(steps, now, todo, action)

@@ -75,6 +75,9 @@ dir_windows = "~/.kpstudio/secrets"      # Windows
 [posting]
 platforms = ["youtube", "tiktok", "facebook"]   # where a short goes; skip_platforms in a note takes one off
 
+[posting.extra]            # marked by hand, never uploaded to
+instagram = { name = "Instagram", from = "2027-01-01" }   # from: only shorts planned on that day or later
+
 [youtube]
 enabled = true
 sign_in_days = 7           # 0 once the Google app is published

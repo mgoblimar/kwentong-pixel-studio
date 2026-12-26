@@ -3,6 +3,7 @@
   .venv/Scripts/python scripts/look.py                 the web tabs
   .venv/Scripts/python scripts/look.py 39-regift ...   the web tabs and the exported video of each short
   .venv/Scripts/python scripts/look.py --no-web 39-regift
+  .venv/Scripts/python scripts/look.py --only shorts   the web tabs whose picture name starts with that
   .venv/Scripts/python scripts/look.py --theme shark   the web tabs in that theme, in look/web-shark/
 
 Web: starts the app on a free port and saves look/web/<laptop|tablet|phone>-<page>.png in the installed Edge or Chrome.
@@ -101,7 +102,7 @@ def pages(project: Project, short: str) -> dict[str, str]:
     """Name and address of what is worth a picture. The short is the one asked for, else one with a video."""
     known = shorts.all_shorts(project)
     one = shorts.resolve(project, short) if short else next((s for s in known if (project.path("exports") / s.series / s.slug / f"{s.slug}.mp4").is_file()), None)
-    found = {"shorts": "/", "write": "/write", "to-check": "/review", "series": "/series", "art": "/art", "art-form": "/art?form=new", "assets": "/assets", "connections": "/connections", "settings": "/settings"}
+    found = {"shorts": "/", "shorts-filters": "/#filters", "shorts-list": "/?view=list", "shorts-archive": "/?view=archive", "write": "/write", "to-check": "/review", "series": "/series", "art": "/art", "art-form": "/art?form=new", "assets": "/assets", "connections": "/connections", "settings": "/settings"}
     if notes := series.series_notes(project):
         found["one-series"] = f"/series/{notes[0].key}"
     if one:
@@ -116,8 +117,8 @@ def look_at(page: Page, url: str, out: Path) -> list[str]:
     page.on("response", lambda r: problems.append(f"{r.status} {r.url}") if r.status >= 400 else None)
     page.route("**/*", lambda route: route.continue_() if route.request.method == "GET" else route.abort())
     page.goto(url, wait_until="load")
-    # a lazy image below the fold or in a closed tab never loads
-    page.wait_for_function("[...document.images].every(i => i.complete || !i.checkVisibility() || i.getBoundingClientRect().top > innerHeight)", timeout=10_000)
+    # a lazy image below the fold, in a column beside the screen or in a closed tab never loads
+    page.wait_for_function("[...document.images].every(i => i.complete || !i.checkVisibility() || i.getBoundingClientRect().top > innerHeight || i.getBoundingClientRect().left >= innerWidth)", timeout=10_000)
     wide = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     if wide > 0:
         problems.append(f"{wide} px wider than the screen")
@@ -146,12 +147,12 @@ def check_screen(screen: str, addresses: dict[str, str], folder: Path, theme: st
     return ok, "\n".join(lines)
 
 
-def check_web(project: Project, short: str, theme: str) -> bool:
+def check_web(project: Project, short: str, theme: str, only: str = "") -> bool:
     folder = OUT / (f"web-{theme}" if theme else "web")
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     with web_app(project) as url, ThreadPoolExecutor(BROWSERS) as pool:
-        addresses = {name: url + address for name, address in pages(project, short).items()}
+        addresses = {name: url + address for name, address in pages(project, short).items() if name.startswith(only)}
         results = list(pool.map(lambda screen: check_screen(screen, addresses, folder, theme), SCREENS))
     print("\n".join(text for _, text in results))
     return all(ok for ok, _ in results)
@@ -230,12 +231,13 @@ def main() -> int:
     parser.add_argument("shorts", nargs="*", help="NN-slug or series/NN-slug")
     parser.add_argument("--no-web", action="store_true", help="only check the videos")
     parser.add_argument("--theme", choices=list(themes.every()), default="", help="the web tabs in this theme, not the default one")
+    parser.add_argument("--only", default="", help="only the web tabs whose picture name starts with this")
     args = parser.parse_args()
     try:
         project = content()
         with ThreadPoolExecutor(2) as pool:
             videos = [pool.submit(check_short, project, ref) for ref in args.shorts]
-            ok = args.no_web or check_web(project, args.shorts[0] if args.shorts else "", args.theme)
+            ok = args.no_web or check_web(project, args.shorts[0] if args.shorts else "", args.theme, args.only)
             for job in videos:
                 passed, text = job.result()
                 print(text)

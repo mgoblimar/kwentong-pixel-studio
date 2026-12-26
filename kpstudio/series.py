@@ -2,13 +2,13 @@
 
 A part's position is its note's `part:` field, else `number:`, else the number in the
 note's file name. Episode fields (creature, teaser, planned_date, pinned_*, lore_check)
-are written only through set_fields, line by line, like set_status.
+and format are written only through set_fields, line by line, like set_status.
 The finale's teaser is the season 2 one: the series note's `finale_creature` with its
 `finale_line`. A note with `kind: trailer` is the series trailer, not a part; its date is the
 series note's `trailer:` field.
 Settings: [vault] series (glob for series notes, default "*/*.md"), [series] label_y,
 label_band (output pixels from the top of the frame the part label must sit in),
-trailer_lead_days (fewest days between the trailer and Part 1, default 2).
+trailer_lead_days (fewest days between the trailer and Part 1, default 2). [board] formats, the values format: may hold.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ LABEL_Y = 27                 # native px: with the 1 px outline, 208-280 px of t
 LABEL_BAND = (200, 300)
 TEASER = re.compile(r"^(?:auto|none|(?:[\w-]+/)?[\w-]+)$")
 TRAILER_LEAD_DAYS = 2
+FORMATS = ("comedy", "legend", "inspirational", "motivational", "lesson")
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
@@ -321,9 +322,18 @@ def list_series(project: Project) -> Report:
     return report
 
 
-def clean(key: str, value: str) -> str:
+def formats(project: Project) -> list[str]:
+    return [str(f) for f in project.settings.get("board", {}).get("formats", FORMATS)]
+
+
+def clean(project: Project, key: str, value: str) -> str:
     """The frontmatter text for an episode field, or VaultError."""
     value = value.strip()
+    if key == "format":
+        given, known = list(dict.fromkeys(vault.items(value))), formats(project)
+        if bad := [v for v in given if v not in known]:
+            raise vault.VaultError(f"format has no '{', '.join(bad)}'; choose from {', '.join(known)}")
+        return f"[{', '.join(vault.scalar(v) for v in given)}]" if given else ""
     if key == "creature":
         items = [v.strip().strip("'\"") for v in value.strip("[]").split(",")]
         return "[" + ", ".join(vault.scalar(v) for v in items if v) + "]"
@@ -350,7 +360,7 @@ def set_fields(project: Project, ref: str, values: dict[str, str], commit: bool 
         return Report().fail(f"not an episode field: {', '.join(bad)} (allowed: {', '.join(vault.EPISODE_FIELDS)})")
     short = resolve(project, ref)
     try:
-        changed = vault.set_fields(short.note, {k: clean(k, v) for k, v in values.items()})
+        changed = vault.set_fields(short.note, {k: clean(project, k, v) for k, v in values.items()})
     except vault.VaultError as exc:
         return Report().fail(f"vault: {exc}")
     report = Report(lines=[f"{rel(project, short.note)}: " + (f"set {', '.join(changed)}" if changed else "unchanged")])

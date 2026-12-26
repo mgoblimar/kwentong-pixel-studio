@@ -46,7 +46,7 @@ def test_board_filters_status_and_broken_scene(project, make_short):
     client = TestClient(create_app(project.root), base_url=LOCAL)
     assert "/short/demo/02-parol" in client.get("/?q=glows").text and "/short/demo/01-test" not in client.get("/?q=glows").text
     assert "<b>parol</b>" not in client.get("/").text                             # note text is escaped
-    assert "No shorts match" in client.get("/?series=nope").text and "No shorts match" in client.get("/?status=posted").text
+    assert "No shorts match" in client.get("/?series=nope").text and "No shorts match" in client.get("/?stage=archived").text
 
     assert client.get("/status").json() == {"running": "", "seconds": 0, "last": None}
     client.post("/action/demo/01-test/validate")
