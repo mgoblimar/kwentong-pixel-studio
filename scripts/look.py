@@ -3,6 +3,7 @@
   .venv/Scripts/python scripts/look.py                 the web tabs
   .venv/Scripts/python scripts/look.py 39-regift ...   the web tabs and the exported video of each short
   .venv/Scripts/python scripts/look.py --no-web 39-regift
+  .venv/Scripts/python scripts/look.py --theme shark   the web tabs in that theme, in look/web-shark/
 
 Web: starts the app on a free port and saves look/web/<laptop|tablet|phone>-<page>.png in the installed Edge or Chrome.
 It only looks: anything but a GET is refused. Fails on a page error, a failed request or a page wider than the screen.
@@ -34,6 +35,7 @@ from kpstudio import series, shorts
 from kpstudio.config import Project, ProjectError, find_project, load_project
 from kpstudio.schema import SceneError, load_scene
 from kpstudio.upload import sound
+from kpstudio.web import themes
 
 OUT = ROOT / "look"
 SIBLING = ROOT.parent / "kwentong-pixel"
@@ -99,7 +101,7 @@ def pages(project: Project, short: str) -> dict[str, str]:
     """Name and address of what is worth a picture. The short is the one asked for, else one with a video."""
     known = shorts.all_shorts(project)
     one = shorts.resolve(project, short) if short else next((s for s in known if (project.path("exports") / s.series / s.slug / f"{s.slug}.mp4").is_file()), None)
-    found = {"shorts": "/", "write": "/write", "to-check": "/review", "series": "/series", "art": "/art", "art-form": "/art?form=new", "assets": "/assets", "connections": "/connections"}
+    found = {"shorts": "/", "write": "/write", "to-check": "/review", "series": "/series", "art": "/art", "art-form": "/art?form=new", "assets": "/assets", "connections": "/connections", "settings": "/settings"}
     if notes := series.series_notes(project):
         found["one-series"] = f"/series/{notes[0].key}"
     if one:
@@ -123,12 +125,14 @@ def look_at(page: Page, url: str, out: Path) -> list[str]:
     return problems
 
 
-def check_screen(screen: str, addresses: dict[str, str], folder: Path) -> tuple[bool, str]:
+def check_screen(screen: str, addresses: dict[str, str], folder: Path, theme: str) -> tuple[bool, str]:
     """Every page at one size, in a browser of its own, so that sizes can run side by side."""
     ok, lines = True, []
     with sync_playwright() as play:
         browser = open_browser(play)
         context = browser.new_context(**SCREENS[screen])
+        if theme:
+            context.add_init_script(f'localStorage.setItem("kpstudio:theme", "{theme}")')
         for name, address in addresses.items():
             page = context.new_page()
             try:
@@ -142,13 +146,13 @@ def check_screen(screen: str, addresses: dict[str, str], folder: Path) -> tuple[
     return ok, "\n".join(lines)
 
 
-def check_web(project: Project, short: str) -> bool:
-    folder = OUT / "web"
+def check_web(project: Project, short: str, theme: str) -> bool:
+    folder = OUT / (f"web-{theme}" if theme else "web")
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     with web_app(project) as url, ThreadPoolExecutor(BROWSERS) as pool:
         addresses = {name: url + address for name, address in pages(project, short).items()}
-        results = list(pool.map(lambda screen: check_screen(screen, addresses, folder), SCREENS))
+        results = list(pool.map(lambda screen: check_screen(screen, addresses, folder, theme), SCREENS))
     print("\n".join(text for _, text in results))
     return all(ok for ok, _ in results)
 
@@ -225,12 +229,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Screenshots of the web tabs, and checks on exported videos.")
     parser.add_argument("shorts", nargs="*", help="NN-slug or series/NN-slug")
     parser.add_argument("--no-web", action="store_true", help="only check the videos")
+    parser.add_argument("--theme", choices=list(themes.every()), default="", help="the web tabs in this theme, not the default one")
     args = parser.parse_args()
     try:
         project = content()
         with ThreadPoolExecutor(2) as pool:
             videos = [pool.submit(check_short, project, ref) for ref in args.shorts]
-            ok = args.no_web or check_web(project, args.shorts[0] if args.shorts else "")
+            ok = args.no_web or check_web(project, args.shorts[0] if args.shorts else "", args.theme)
             for job in videos:
                 passed, text = job.result()
                 print(text)
