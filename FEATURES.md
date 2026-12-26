@@ -70,7 +70,7 @@ header says which. Filters and the open image are in the address, so a page can 
 ### Uploads: Connections * `/connections`, and YouTube on a short's page
 - **Does:** signs in to YouTube, and uploads a short's exported MP4 as a private or scheduled video. Setup: `docs/youtube.md`.
 - **Click:** Connections > Connect, Reconnect or Disconnect. On a short: Upload, which first says whether the video will go public by
-  itself. The button shows only with a video, a finished `post.md`, a live sign-in and no `youtube_id` in the note.
+  itself, the made for kids answer and the thumbnail. Send thumbnail again, once uploaded. The Upload button shows only with a video, a finished `post.md`, a live sign-in and no `youtube_id` in the note.
 - **Sign-in end:** a Google app in Testing ends it 7 days after Connect. Connections shows the day; the short's page warns in the last day.
 - **Token store:** `tokens.json` (encrypted) and `secrets.env` (client ID and secret) in the `[secrets]` folder, outside both repos.
   `kpstudio connections` makes the folder and says what is missing.

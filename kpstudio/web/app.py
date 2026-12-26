@@ -100,6 +100,7 @@ ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
     "dance-preview": lambda p, ref, form: dance_check.make_preview(p, ref, form.get("name", "")),
     "dance-approve": lambda p, ref, form: dance_check.approve(p, ref, form.get("name", ""), form.get("seen", "")),
     "upload": lambda p, ref, form: youtube.upload(p, ref),
+    "thumbnail": lambda p, ref, form: youtube.set_thumbnail(p, ref),
     "dance-reopen": lambda p, ref, form: dance_check.reopen(p, ref, form.get("name", "")),
 }
 
@@ -223,7 +224,8 @@ def create_app(root: Path) -> FastAPI:
         return pages.TemplateResponse(request, "short.html", {
             "d": d, "s": d.short, "mtime": mtime, "post": post, "statuses": STATUSES, "drafts": drafts,
             "youtube": youtube.connection(p), "upload": youtube.plan(p, d), "uploads": youtube.settings(p)["enabled"],
-            "approved": workflow.approved(d), "youtube_id": vault.fields(vault.read(d.short.note)).get("youtube_id", ""),
+            "approved": workflow.approved(d), "thumbnail": any((d.short.folder / n).is_file() for n in youtube.THUMBNAIL_FILES), "folder": make.rel(p, d.short.folder),
+            "youtube_id": vault.fields(vault.read(d.short.note)).get("youtube_id", ""),
             "flow": workflow.flow(d, drafts), "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
             "note": make.rel(p, d.short.note), "commit": p.settings.get("git", {}).get("commit", True)})
 

@@ -7,6 +7,11 @@ sign-in after 7 days ([youtube] sign_in_days), so the connect time is kept and a
 Upload: Google's resumable protocol. A broken connection continues from the last byte Google has, also when the owner
 presses Upload again later, so one short does not become two videos. A video is never sent as public. With a
 planned_date it is private plus publishAt, and YouTube makes it public at [youtube] publish_time.
+"Made for kids" is the owner's legal statement: [youtube] made_for_kids, or made_for_kids in the note. Never assumed.
+
+Thumbnail: thumbnail.png or .jpg in the short's folder. Google applies it to a Short only once the video is processed,
+and youtube.upload may not ask whether that is so; hence the wait, and a button to send it again.
+https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set
 https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
 """
 
@@ -27,6 +32,8 @@ from datetime import time as clock
 from pathlib import Path
 from typing import IO
 
+from PIL import Image
+
 from kpstudio import gitops, shorts, vault
 from kpstudio.config import Project
 from kpstudio.make import Report, rel
@@ -36,12 +43,15 @@ AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
 REVOKE = "https://oauth2.googleapis.com/revoke"
 VIDEOS = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
+THUMBNAILS = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set?uploadType=media&videoId="
 SCOPE = "https://www.googleapis.com/auth/youtube.upload"
-DEFAULTS = {"enabled": True, "sign_in_days": 7, "publish_time": "18:00", "utc_offset": "+08:00"}
+DEFAULTS = {"enabled": True, "sign_in_days": 7, "publish_time": "18:00", "utc_offset": "+08:00", "thumbnail_wait_s": 120}
 NAME = "youtube"                       # the entry in tokens.json
 STATE_S = 600
 TITLE_MAX, TEXT_MAX, TAGS_MAX = 100, 5000, 500
 LEAD = timedelta(minutes=30)           # YouTube publishes at once when publishAt has passed, so a near one is not sent
+THUMBNAIL_FILES = {"thumbnail.png": "image/png", "thumbnail.jpg": "image/jpeg"}
+THUMBNAIL_MB = 50
 TRIES = 6                              # failures in a row before the upload stops
 CONNECT = "Connect YouTube first, on the Connections page"
 RECONNECT = "Reconnect YouTube: the sign-in has ended. Use the Connections page"
@@ -244,6 +254,7 @@ class Plan:
     problem: str = ""                            # why this short cannot be uploaded now
     body: dict = field(default_factory=dict)     # the video resource
     when: datetime | None = None                 # goes public then; None stays private
+    thumbnail: Path | None = None                # None: YouTube picks a frame
 
     @property
     def title(self) -> str:
@@ -289,6 +300,33 @@ def publish_at(planned: str, cfg: dict) -> datetime | None:
     return when if when - now() > LEAD else None
 
 
+def made_for_kids(note: dict[str, str], cfg: dict) -> bool:
+    given = note.get("made_for_kids") or cfg.get("made_for_kids", "")
+    answer = {"true": True, "yes": True, "false": False, "no": False}.get(str(given).lower())
+    if answer is None:
+        raise UploadError("say whether the videos are made for kids: made_for_kids = true or false under [youtube] in kpstudio.toml")
+    return answer
+
+
+def thumbnail(folder: Path) -> Path | None:
+    """The owner's own picture, checked before anything is uploaded; None without one."""
+    path = next((folder / n for n in THUMBNAIL_FILES if (folder / n).is_file()), None)
+    if path is None:
+        return None
+    try:
+        with Image.open(path) as im:
+            (w, h), kind = im.size, Image.MIME.get(im.format or "")
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise UploadError(f"{path.name} cannot be opened as a picture") from None
+    if kind != THUMBNAIL_FILES[path.name]:
+        raise UploadError(f"{path.name} is not really a {path.suffix[1:]} file; export it again")
+    if h < 640 or abs(w * 16 - h * 9) > h * 0.2:
+        raise UploadError(f"{path.name} is {w}x{h}; it must be 9:16 and at least 640 high, for example 1080x1920")
+    if path.stat().st_size > THUMBNAIL_MB * 1024 * 1024:
+        raise UploadError(f"{path.name} is over {THUMBNAIL_MB} MB")
+    return path
+
+
 def plan(project: Project, d: shorts.Details) -> Plan:
     cfg = settings(project)
     note = vault.fields(vault.read(d.short.note))
@@ -304,10 +342,11 @@ def plan(project: Project, d: shorts.Details) -> Plan:
         snippet = video_text(d.files["post"].read_text(encoding="utf-8", errors="replace"))
         # a short marked as posted is public already, so a second copy must not go public by itself
         when = None if d.short.status == "posted" else publish_at(note.get("planned_date", ""), cfg)
+        kids, picture = made_for_kids(note, cfg), thumbnail(d.short.folder)
     except UploadError as exc:
         return Plan(str(exc))
-    status = {"privacyStatus": "private"} | ({"publishAt": when.isoformat()} if when else {})
-    return Plan("", {"snippet": snippet, "status": status}, when)
+    status = {"privacyStatus": "private", "selfDeclaredMadeForKids": kids} | ({"publishAt": when.isoformat()} if when else {})
+    return Plan("", {"snippet": snippet, "status": status}, when, picture)
 
 
 # ---- upload
@@ -380,8 +419,37 @@ def remember(project: Project, ref: str, pending: dict | None) -> None:
     secrets.save(project, NAME, {**data, "pending": {**others, ref: pending} if pending else others})
 
 
+def send_thumbnail(project: Project, video_id: str, path: Path) -> None:
+    try:
+        with path.open("rb") as f:
+            reply = send("POST", THUMBNAILS + urllib.parse.quote(video_id, safe=""),
+                         {"Authorization": f"Bearer {access_token(project)}", "Content-Type": THUMBNAIL_FILES[path.name],
+                          "Content-Length": str(path.stat().st_size)}, f, timeout=300)
+    except OSError:
+        raise UploadError("YouTube did not answer") from None
+    if reply.status == 401:
+        raise UploadError(RECONNECT)
+    if reply.status != 200:
+        raise UploadError(says(reply))
+
+
+def set_thumbnail(project: Project, ref: str) -> Report:
+    """Send the short's thumbnail to the video its note names."""
+    short = shorts.resolve(project, ref)
+    video_id, path = vault.fields(vault.read(short.note)).get("youtube_id", ""), thumbnail(short.folder)
+    if not video_id:
+        return Report().fail("error: not on YouTube yet; press Upload first")
+    if path is None:
+        return Report().fail(f"error: no {' or '.join(THUMBNAIL_FILES)} in {rel(project, short.folder)}")
+    try:
+        send_thumbnail(project, video_id, path)
+    except UploadError as exc:
+        return Report().fail(f"error: the thumbnail was not set: {exc}")
+    return Report(lines=[f"{path.name} sent to YouTube; it can take a few minutes to show"])
+
+
 def upload(project: Project, ref: str) -> Report:
-    """The short's exported MP4 to YouTube, then youtube_id, youtube_status and uploaded_at in its note."""
+    """The short's exported MP4 to YouTube, then youtube_id, youtube_status and uploaded_at in its note, then the thumbnail."""
     d = shorts.details(project, ref)
     p, short = plan(project, d), d.short
     if p.problem:
@@ -421,6 +489,13 @@ def upload(project: Project, ref: str) -> Report:
     report.add(f"note: {rel(project, short.note)}")
     if project.settings.get("git", {}).get("commit", True):
         report.add(gitops.commit_paths(project.root, [short.note], f"docs: {short.slug} uploaded to YouTube"))
+    if p.thumbnail:                              # last, so a stop during the wait loses nothing
+        time.sleep(float(settings(project)["thumbnail_wait_s"]))
+        done = set_thumbnail(project, short.ref)
+        report.ok = done.ok
+        report.lines += done.lines
+        if not done.ok:
+            report.add("the video itself is uploaded; press Send thumbnail again on the short's page")
     return report
 
 

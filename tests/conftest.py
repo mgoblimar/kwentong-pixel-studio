@@ -22,6 +22,9 @@ fps = 15
 width = 270
 [post]
 enabled = false
+[youtube]
+made_for_kids = false
+thumbnail_wait_s = 7
 """
 
 

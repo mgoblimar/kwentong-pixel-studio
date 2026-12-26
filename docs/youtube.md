@@ -57,9 +57,11 @@ In Testing, Google ends the sign-in 7 days after you connect. Press **Reconnect*
 - The note gets `youtube_id`, `youtube_status` (`private` or `scheduled`) and `uploaded_at`. With a `youtube_id` a short is not uploaded again; clear the field to allow it.
 - If the connection breaks for good, press Upload again. It continues the same video.
 
-YouTube may still ask in YouTube Studio whether the video is made for kids; the app does not answer that for you.
+- **Made for kids:** the answer in `made_for_kids`. It is your legal statement, so there is no default and nothing uploads without it. For one short, write `made_for_kids: true` (or `false`) in its note.
+- **Thumbnail:** your own `thumbnail.png` or `thumbnail.jpg` in the short's folder, `shorts/<series>/<NN-slug>/`. It must be 9:16, at least 640 high (1080x1920 is good) and at most 50 MB. Without one, YouTube picks a frame. YouTube needs to finish processing first, so the app waits `thumbnail_wait_s` and then sends it. If it does not show after a few minutes, press **Send thumbnail again** on the short's page. The channel must be verified (youtube.com/verify).
+- **Playlist:** set it yourself in YouTube Studio. Google allows it only with a permission that can also change and delete videos, which this app does not ask for.
 
-## Settings (kpstudio.toml, all optional)
+## Settings (kpstudio.toml, all optional except made_for_kids)
 
 ```toml
 [secrets]
@@ -71,6 +73,8 @@ enabled = true
 sign_in_days = 7           # 0 once the Google app is published
 publish_time = "18:00"
 utc_offset = "+08:00"
+made_for_kids = false      # required, no default: true or false
+thumbnail_wait_s = 120     # raise it if thumbnails often do not show
 ```
 
 ## How the sign-in is kept

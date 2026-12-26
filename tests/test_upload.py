@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from kpstudio import shorts, vault
 from kpstudio.config import load_project
@@ -44,6 +45,7 @@ class Google:
     def __init__(self):
         self.calls, self.got, self.size, self.video = [], b"", 0, {}
         self.faults = []                 # one per PUT with bytes: ("cut", n) keeps n bytes then breaks, or a status
+        self.pictures, self.picture_status = [], 200
         self.token_error, self.scope, self.dead = "", youtube.SCOPE, False
 
     def __call__(self, method, url, headers, body=None, timeout=60):
@@ -62,6 +64,9 @@ class Google:
         if url == youtube.REVOKE:
             return ok({})
         assert headers["Authorization"] == f"Bearer {ACCESS}"
+        if url.startswith(youtube.THUMBNAILS):
+            self.pictures.append((url.removeprefix(youtube.THUMBNAILS), headers["Content-Type"], body.read()))
+            return ok({"error": {"message": "no permission for thumbnails"}} if self.picture_status != 200 else {}, self.picture_status)
         if method == "POST":
             self.video, self.size, self.got = json.loads(body), int(headers["X-Upload-Content-Length"]), b""
             return ok({}, location=SESSION)
@@ -222,7 +227,8 @@ def test_upload_sends_a_scheduled_private_video_and_fills_the_note(ready, google
     assert snippet["description"] == "A walk  a run.\n\nDance by Ana (https://example.com/a)\n\n#pixelart #shorts #tikbalang"
     assert snippet["tags"] == ["pixelart", "shorts", "tikbalang"]
     planned = note_of(ready)["planned_date"]
-    assert status == {"privacyStatus": "private", "publishAt": f"{planned}T18:00:00+08:00"}
+    assert not google.pictures                                                   # no thumbnail.png: YouTube picks a frame
+    assert status == {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "publishAt": f"{planned}T18:00:00+08:00"}
     assert google.got == bytes(range(256)) * 40
     note = note_of(ready)
     assert note["youtube_id"] == "-vid_1" and note["youtube_status"] == "scheduled" and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d", note["uploaded_at"])
@@ -243,7 +249,7 @@ def test_these_stay_private_without_a_date(ready, google, monkeypatch, change):
         monkeypatch.setattr(youtube, "now", lambda: planned + timedelta(minutes=5 if change == "past" else -10))
     sign_in(ready)
     assert youtube.upload(ready, REF).ok
-    assert google.video["status"] == {"privacyStatus": "private"} and note_of(ready)["youtube_status"] == "private"
+    assert google.video["status"] == {"privacyStatus": "private", "selfDeclaredMadeForKids": False} and note_of(ready)["youtube_status"] == "private"
 
 
 def test_upload_goes_on_after_breaks(ready, google):
@@ -283,6 +289,49 @@ def test_unfinished_post_text_is_not_uploaded(ready, google, old, new, says):
     sign_in(ready)
     post = ready.root / "exports" / "demo" / "01-test" / "post.md"
     post.write_text(post.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    report = youtube.upload(ready, REF)
+    assert not report.ok and says in report.text() and not google.video
+
+
+def test_made_for_kids_is_never_assumed(ready, google):
+    sign_in(ready)
+    note = shorts.resolve(ready, REF).note
+    raw = note.read_bytes()
+    note.write_bytes(raw.replace(b"status: idea", b"status: idea\r\nmade_for_kids: true"))
+    assert youtube.plan(ready, shorts.details(ready, REF)).body["status"]["selfDeclaredMadeForKids"] is True     # the note wins
+    note.write_bytes(raw)
+    toml = ready.root / "kpstudio.toml"
+    toml.write_text(toml.read_text().replace("made_for_kids = false", ""))
+    report = youtube.upload(load_project(ready.root), REF)
+    assert not report.ok and "made for kids" in report.text() and not google.video
+
+
+def test_own_thumbnail_is_sent_after_the_wait_and_again(ready, google, monkeypatch):
+    sign_in(ready)
+    waits = []
+    monkeypatch.setattr(youtube.time, "sleep", lambda s: waits.append((s, note_of(ready).get("youtube_id"))))
+    picture = shorts.resolve(ready, REF).folder / "thumbnail.png"
+    Image.new("RGB", (1080, 1920), (9, 9, 9)).save(picture)
+    google.picture_status = 403
+    report = youtube.upload(ready, REF)
+    assert not report.ok and "no permission for thumbnails" in report.text() and "the video itself is uploaded" in report.text()
+    assert waits == [(7.0, "-vid_1")]                                            # the note is written before the wait
+    google.picture_status = 200
+    client = TestClient(create_app(ready.root), base_url=LOCAL)
+    assert "Send thumbnail again" in client.get(f"/short/{REF}").text
+    assert client.post(f"/action/{REF}/thumbnail").json()["ok"]
+    assert google.pictures[-1] == ("-vid_1", "image/png", picture.read_bytes()) and len(google.pictures) == 2
+
+
+@pytest.mark.parametrize("size, kind, says", [((1920, 1080), "PNG", "must be 9:16"), ((135, 240), "PNG", "at least 640"),
+                                              ((1080, 1920), "JPEG", "not really a png"), (None, "", "cannot be opened")])
+def test_a_wrong_thumbnail_stops_the_upload_first(ready, google, size, kind, says):
+    sign_in(ready)
+    picture = shorts.resolve(ready, REF).folder / "thumbnail.png"
+    if size:
+        Image.new("RGB", size).save(picture, format=kind)
+    else:
+        picture.write_bytes(b"not a picture")
     report = youtube.upload(ready, REF)
     assert not report.ok and says in report.text() and not google.video
 
