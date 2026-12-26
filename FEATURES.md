@@ -90,7 +90,7 @@ header says which. The label beside the name says which studio this is: Laptop, 
   a browser that cannot share files gets Download. "Shared" is remembered on that device only.
 - **TikTok inbox (a try, off by default):** with `[tiktok] enabled = true`, Send to TikTok inbox on the TikTok card sends the MP4 to
   the owner's own TikTok inbox, to finish and post there. It uses a TikTok sandbox, without app review. Result: it worked on 26 December
-  2026, from the laptop to the owner's own account. TikTok takes no caption, and at most 5 unposted videos in 24 hours. Setup: `docs/tiktok.md`.
+  2026, from the laptop to the owner's own account. The draft opens only in the TikTok app, where a song can be added. TikTok takes no caption, and at most 5 unposted videos in 24 hours. Setup: `docs/tiktok.md`.
 - **Privacy and terms pages:** `docs/privacy.html` and `docs/terms.html`, for the links that the Meta and TikTok apps ask for. GitHub Pages serves `docs/`.
 - **Sign-in end:** a Google app in Testing ends it 7 days after Connect. Connections shows the day; the short's page warns in the last day.
 - **Token store:** `tokens.json` (encrypted) and `secrets.env` (client ID and secret) in the `[secrets]` folder, outside both repos.

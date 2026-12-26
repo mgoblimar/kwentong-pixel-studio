@@ -2,7 +2,7 @@
 
 Sends a short's exported MP4 to your own TikTok inbox. You then open the notice in the TikTok app, add the caption and sound, and post it there. The studio never posts, and TikTok takes no caption with the video.
 
-**Result: it works.** On 26 December 2026 a video sent from the laptop, through a sandbox without app review, reached the inbox of the owner's own account ("Your content from KP Upload is ready"). Finishing and posting such a draft in the TikTok app, and signing in from the VM, are not tried yet. Share to TikTok stays on the card.
+**Result: it works.** On 26 December 2026 a video sent from the laptop, through a sandbox without app review, reached the inbox of the owner's own account ("Your content from KP Upload is ready"). The draft opens in the TikTok app on a phone, where a song can be added; on the website the notice cannot be opened. Signing in from the VM is not tried yet. Share to TikTok stays on the card.
 
 ## What TikTok's docs say (December 2026)
 
