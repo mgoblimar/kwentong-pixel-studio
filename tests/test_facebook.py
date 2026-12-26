@@ -169,6 +169,7 @@ def test_a_scheduled_reel_fills_the_note(ready, meta):
     planned = plan_in(ready, 10)
     assert send(ready).ok and meta.got == BYTES
     reel = meta.reels[0]
+    assert reel["description"].startswith("He bstruts/b xxx") and "\n\nA walk  a run.\n\nDance by Ana" in reel["description"]
     assert reel["video_state"] == "SCHEDULED" and "is_ai_generated" not in reel and reel["description"].endswith("#pixelart #shorts #tikbalang")
     assert int(reel["scheduled_publish_time"]) == int(datetime.fromisoformat(f"{planned}T18:00:00+08:00").timestamp())
     note = note_of(ready)

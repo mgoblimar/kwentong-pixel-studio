@@ -270,7 +270,8 @@ def plan(project: Project, d: shorts.Details, again: str = "") -> Plan:
             raise UploadError("no video yet; run Make video")
         if "post" not in d.files:
             raise UploadError("no post.md yet; run Write post")
-        text = youtube.video_text(d.files["post"].read_text(encoding="utf-8", errors="replace"))["description"]
+        parts = youtube.video_text(d.files["post"].read_text(encoding="utf-8", errors="replace"))
+        text = f"{parts['title']}\n\n{parts['description']}"       # a Reel shows no title of its own
         check_fit(measure(d.files["mp4"], d.files["mp4"].stat().st_mtime_ns))
         if data := secrets.load(project, NAME):
             check_limit(project, data["id"])
