@@ -30,7 +30,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image, ImageDraw
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, assets, dance, dance_check, drafts, gallery, hook, make, review, series, shorts, vault, workflow
+from kpstudio import art, assets, dance, dance_check, drafts, gallery, hook, make, posting, review, series, shorts, vault, workflow
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
@@ -51,6 +51,16 @@ def set_status(project: Project, ref: str, form: dict) -> make.Report:
     if status not in STATUSES:
         return make.Report().fail(f"error: status must be one of {', '.join(STATUSES)}")
     return make.set_status(project, ref, status)
+
+
+def set_planned(project: Project, ref: str, form: dict) -> make.Report:
+    """planned_date and planned_time, only those that changed: an empty box must not add an empty line to the note."""
+    short = shorts.resolve(project, ref)
+    note = vault.fields(vault.read(short.note))
+    values = {k: form[k].strip() for k in ("planned_date", "planned_time") if k in form and form[k].strip() != note.get(k, "")}
+    if not values:
+        return make.Report(lines=[f"{make.rel(project, short.note)}: unchanged"])
+    return series.set_fields(project, ref, values)
 
 
 def number(form: dict, key: str, default: int) -> int:
@@ -98,6 +108,13 @@ ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
     "post-text": panel.save_text,
     "golden": lambda p, ref, form: make.save_golden(p, ref),
     "status": set_status,
+    "planned": set_planned,
+    "posted": lambda p, ref, form: posting.mark(p, ref, form.get("platform", ""), form.get("date", ""), form.get("time", ""), form.get("url", "")),
+    "posted-undo": lambda p, ref, form: posting.mark(p, ref, form.get("platform", ""), undo=True),
+    "skip": lambda p, ref, form: posting.mark(p, ref, form.get("platform", ""), skip=True),
+    "unskip": lambda p, ref, form: posting.mark(p, ref, form.get("platform", ""), skip=False),
+    "check-facebook": lambda p, ref, form: facebook.check(p, ref),
+    "tiktok-shared": lambda p, ref, form: tiktok.shared(p, ref),
     "dance": set_dance,
     "dance-preview": lambda p, ref, form: dance_check.make_preview(p, ref, form.get("name", "")),
     "dance-approve": lambda p, ref, form: dance_check.approve(p, ref, form.get("name", ""), form.get("seen", "")),
@@ -227,7 +244,7 @@ def create_app(root: Path) -> FastAPI:
             if not all(w in f"{s.title} {s.slug} {d.brief['hook']}".lower() for w in words):
                 continue
             gif = d.files.get("gif")
-            columns.setdefault(s.status, []).append({"s": s, "hook": d.brief["hook"], "flow": workflow.flow(d, drafts.get(s.slug, 0)),
+            columns.setdefault(s.status, []).append({"s": s, "hook": d.brief["hook"], "flow": workflow.flow(p, d, drafts.get(s.slug, 0)),
                                                      "gif": int(gif.stat().st_mtime) if gif else 0})
         return pages.TemplateResponse(request, "index.html", {
             "columns": columns, "shown": sum(map(len, columns.values())), "total": len(every), "status": status, "series": series,
@@ -266,8 +283,8 @@ def create_app(root: Path) -> FastAPI:
             "d": d, "s": d.short, "mtime": mtime, "post": post, "statuses": STATUSES, "drafts": drafts,
             "youtube": youtube.connection(p), "facebook": facebook.connection(p), "tiktok": tiktok_connection(p), "panel": panel.view(p, d, stages, failed.get(d.short.ref)), "uploads": youtube.settings(p)["enabled"],
             "approved": workflow.approved(d), "thumbnail": any((d.short.folder / n).is_file() for n in youtube.THUMBNAIL_FILES), "folder": make.rel(p, d.short.folder),
-            "youtube_id": note.get("youtube_id", ""), "facebook_id": note.get("facebook_id", ""),
-            "flow": workflow.flow(d, drafts), "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
+            "youtube_id": note.get("youtube_id", ""), "facebook_id": note.get("facebook_id", ""), "planned": (note.get("planned_date", ""), note.get("planned_time", "")),
+            "flow": workflow.flow(p, d, drafts), "names": posting.PLATFORMS, "out": d.short.status == "posted" or posting.started(p, note), "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
             "note": make.rel(p, d.short.note), "commit": p.settings.get("git", {}).get("commit", True)})
 
     @app.get("/still/{series}/{slug}")

@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from kpstudio import gitops, vault, workflow
+from kpstudio import gitops, posting, vault, workflow
 from kpstudio.config import Project, ProjectError
 from kpstudio.make import Report, rel
 from kpstudio.schema import SceneError, load_scene
@@ -274,12 +274,12 @@ def row(project: Project, e: Episode) -> dict:
     """One part as the CLI, MCP and web table show it."""
     d = details_of(project, e.short, strict=False)
     m = e.meta
-    posted = " ".join(f"{k} {m[f'posted_{p}']}" for k, p in (("yt", "youtube"), ("tt", "tiktok")) if m.get(f"posted_{p}"))
+    states = posting.brief(project, m)
     pinned = "+".join(k for k, p in (("yt", "youtube"), ("tt", "tiktok")) if m.get(f"pinned_{p}"))
     return {"part": e.part, "slug": e.short.slug, "series": e.short.series, "title": e.short.title,
             "creature": ", ".join(e.creature), "status": e.short.status, "hook": workflow.hook_level(d),
             "lore": m.get("lore_check", ""), "teaser": m.get("teaser", ""), "planned": m.get("planned_date", ""),
-            "posted": posted, "pinned": pinned}
+            "states": states, "posted": ", ".join(f"{k} {v}" for k, v in states.items()), "pinned": pinned}
 
 
 def trailer_text(t: Trailer, s: Series) -> str:
@@ -336,8 +336,8 @@ def clean(key: str, value: str) -> str:
             date.fromisoformat(value)
         except ValueError:
             raise vault.VaultError(f"{key} '{value}' is not YYYY-MM-DD") from None
-    if key == "facebook_time" and value and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
-        raise vault.VaultError(f"facebook_time '{value}' must look like 18:00")
+    if key in ("planned_time", "facebook_time") and value and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+        raise vault.VaultError(f"{key} '{value}' must look like 18:00")
     return vault.scalar(value)
 
 

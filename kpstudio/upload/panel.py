@@ -3,6 +3,7 @@
 YouTube and Facebook are uploaded from here. A status comes from the note, the action in progress and the last failure.
 The YouTube permission is upload-only, so the app cannot see whether YouTube is done; no text here claims it.
 TikTok is shared by the owner from the tablet's share sheet (upload.js); with [tiktok] enabled its card can also send to the inbox.
+Whether a short is posted comes from posting.py.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from kpstudio import encode, post, shorts, vault
+from kpstudio import encode, post, posting, shorts, vault
 from kpstudio.config import Project
 from kpstudio.make import Report, rel
 from kpstudio.upload import UploadError, facebook, secrets, sound, tiktok, youtube
@@ -43,6 +44,9 @@ class Panel:
     facebook_answers: facebook.Answers
     facebook_plan: facebook.Plan
     facebook: Card
+    tiktok: Card
+    posting: dict[str, posting.State]
+    today: str                         # where the date of Mark posted starts
 
 
 def defaults(d: shorts.Details, note: dict[str, str], cfg: dict) -> youtube.Answers:
@@ -110,6 +114,19 @@ def facebook_card(note: dict[str, str], stage: str | None, failed: str) -> Card:
     return Card("Draft", "Nobody sees it yet. Publish it in Meta Business Suite.", "good")
 
 
+def tiktok_card(at: posting.State, status: str) -> Card:
+    if at.name != posting.UPLOADED:
+        return Card("Not sent")
+    return Card("Shared" if status == "shared" else "In your inbox", "Finish it in the TikTok app, then mark it as posted here.", "good")
+
+
+def with_posting(card: Card, at: posting.State) -> Card:
+    """Posted or skipped wins over how the upload went, but not over a running or failed one."""
+    if card.tone in ("busy", "bad"):
+        return card
+    return Card("Posted", "", "good") if at.public else Card("Not posting here") if at.name == posting.SKIPPED else card
+
+
 def day(planned: str) -> str:
     try:
         return f"{date.fromisoformat(planned):%a %d %b %Y}" if planned else "none"
@@ -122,6 +139,11 @@ def view(project: Project, d: shorts.Details, stages: dict[str, str] | None = No
     stages, failed = stages or {}, failed or {}
     note = vault.fields(vault.read(d.short.note))
     text = d.files["post"].read_text(encoding="utf-8", errors="replace") if "post" in d.files else ""
+    states = {p: posting.state(project, note, p) for p in posting.PLATFORMS}
+    try:
+        today = f"{posting.clock(project)[1]:%Y-%m-%d}"
+    except UploadError:                          # a wrong utc_offset; the cards say so
+        today = ""
     parts, given = post.parts(text), defaults(d, note, youtube.settings(project))
     source = parts.get("Source note", "")
     credit = parts.get("Dance credit", "")
@@ -129,11 +151,12 @@ def view(project: Project, d: shorts.Details, stages: dict[str, str] | None = No
     return Panel(text={"title": parts.get("Title", ""), "caption": parts.get("Description", ""), "hashtags": parts.get("Hashtags", "")},
                  version=post.version(text) if text else "", credit="\n\n".join(x for x in extra if x), sound_note=parts.get("Sound to use", ""),
                  needs_song=sound.needs_song(d), target=f"{sound.target_of(project):g}", edited=post.MARK in text, planned=" ".join(x for x in (day(note.get("planned_date", "")), note.get("planned_date") and note.get("planned_time")) if x), answers=given,
-                 plan=youtube.plan(project, d, given, note.get("youtube_id", "")), youtube=youtube_card(project, note, stages.get("youtube"), failed.get("youtube", "")),
+                 plan=youtube.plan(project, d, given, note.get("youtube_id", "")), youtube=with_posting(youtube_card(project, note, stages.get("youtube"), failed.get("youtube", "")), states["youtube"]),
                  facebook_answers=facebook.Answers(ai=note.get("facebook_ai", "").lower() in ("true", "yes"), sound=first_sound(d, note.get("facebook_sound", "")),
                                                    draft=sound.needs_song(d)),       # its card is not ticked either
                  facebook_plan=facebook.plan(project, d, note.get("facebook_id", "")),
-                 facebook=facebook_card(note, stages.get("facebook"), failed.get("facebook", "")))
+                 facebook=with_posting(facebook_card(note, stages.get("facebook"), failed.get("facebook", "")), states["facebook"]),
+                 tiktok=with_posting(tiktok_card(states["tiktok"], note.get("tiktok_status", "")), states["tiktok"]), posting=states, today=today)
 
 
 def save_text(project: Project, ref: str, form: dict[str, str]) -> Report:
@@ -184,8 +207,13 @@ def upload(project: Project, ref: str, form: dict[str, str], stage: Callable[[st
     return whole
 
 
+def posted_line(project: Project, note: dict[str, str], platform: str) -> str:
+    at = posting.state(project, note, platform)
+    return f"  Posted: {'yes' if at.public else 'no'}. {at.text}" + (f" {at.url}" if at.url else "")
+
+
 def status(project: Project, ref: str) -> Report:
-    """The upload fields of the short's note. It reads only that file: nothing is sent, asked or changed."""
+    """The upload and posting fields of the short's note. It reads only that file: nothing is sent, asked or changed."""
     short = shorts.resolve(project, ref)
     note = vault.fields(vault.read(short.note))
     report = Report(lines=[f"{short.ref}: planned {' '.join(x for x in (note.get('planned_date'), note.get('planned_time')) if x) or 'no date'}"])
@@ -197,7 +225,11 @@ def status(project: Project, ref: str) -> Report:
         report.add(f"{name}: " + (f"{note.get(sent[1]) or 'sent'}, id {found}, uploaded {note.get(sent[2]) or 'at an unknown time'}" if found else "not sent"))
         if last := [f"{k} {note[k]}" for k in answered if note.get(k)]:
             report.add(f"  last answers: {', '.join(last)}")
-    report.add("from the note; a change made on YouTube or Facebook does not show here, and TikTok uploads are not recorded")
+        report.add(posted_line(project, note, name.lower()))
+    how = {"shared": "shared from a phone or tablet", "inbox": "sent to the inbox"}.get(note.get("tiktok_status", ""))
+    report.add("TikTok: " + (f"{how}, {note.get('tiktok_at') or 'at an unknown time'}" if how else "not sent"))
+    report.add(posted_line(project, note, "tiktok"))
+    report.add("from the note; a change made on a platform does not show here until it is marked, or read with Check Facebook")
     return report
 
 

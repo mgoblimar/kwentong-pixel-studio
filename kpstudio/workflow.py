@@ -10,7 +10,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from kpstudio import dance, hook
+from kpstudio import dance, hook, posting
+from kpstudio.config import Project
 from kpstudio.golden import GOLDEN_FILE
 from kpstudio.shorts import Details
 
@@ -53,17 +54,25 @@ def sources(folder: Path) -> list[Path]:
     return [folder / "scene.json", folder / "effects.py", *dance.files(folder)]
 
 
+def open_text(left: dict[str, posting.State]) -> str:
+    """'Open: TikTok, Facebook. YouTube is scheduled for Sun 27 Dec 2026, 09:00.'"""
+    waiting = [posting.PLATFORMS[p] for p, s in left.items() if s.name != posting.SCHEDULED]
+    timed = [f"{posting.PLATFORMS[p]}: {s.text[0].lower()}{s.text[1:]}" for p, s in left.items() if s.name == posting.SCHEDULED]
+    return ". ".join([*([f"Open: {', '.join(waiting)}"] if waiting else []), *timed]) or "Every platform is skipped"
+
+
 def approved(details: Details) -> bool:
     """golden.json was saved from this video, or the last make matched it."""
     saved, video = details.short.folder / GOLDEN_FILE, details.files.get("mp4")
     return bool(video) and saved.is_file() and (not newer(video, saved) or details.last_render.endswith("golden match"))
 
 
-def flow(details: Details, drafts: int = 0) -> Flow:
+def flow(project: Project, details: Details, drafts: int = 0) -> Flow:
     short, scene, files = details.short, details.scene, details.files
-    posted, level = short.status == "posted", hook_level(details)
+    left, posted, level = posting.still_open(project, details.meta), posting.done(project, details.meta), hook_level(details)
+    out = short.status == "posted" or posting.started(project, details.meta)      # published somewhere, so only posting is left
     video = files.get("mp4")
-    changed = bool(video) and not posted and any(newer(p, video) for p in sources(short.folder))
+    changed = bool(video) and not out and any(newer(p, video) for p in sources(short.folder))
     empty = empty_shots(scene) if scene else []
     drawn = bool(scene) and not empty
     ok = approved(details)
@@ -87,10 +96,10 @@ def flow(details: Details, drafts: int = 0) -> Flow:
              Step("animate", "Animate", bool(video) and not changed and short.status in ("animated", "posted"), animate),
              Step("review", "Review", ok, review),
              Step("ready", "Ready to post", ok and "post" in files, "Post text written" if "post" in files else "No post text yet"),
-             Step("posted", "Posted", posted, "Posted" if posted else "Upload it yourself, then mark it here")]
+             Step("posted", "Posted", posted, "Posted" if posted else open_text(left))]
     if posted:
         return Flow(steps, "", "Posted", "")
-    now = next(s.key for s in steps if not s.done)
+    now = "posted" if out else next(s.key for s in steps if not s.done)
     if now == "idea":
         todo, action = "Write the hook line in the note", ""
     elif now == "script":
@@ -118,5 +127,7 @@ def flow(details: Details, drafts: int = 0) -> Flow:
     elif now == "ready":
         todo, action = "Write the post text", "post"
     else:
-        todo, action = "Ready to post", "status:posted"
+        first = next((p for p, s in left.items() if s.name != posting.SCHEDULED), "")
+        todo = "Ready to post" if first and not out else f"Post on {posting.PLATFORMS[first]}" if first else "Scheduled" if left else "Every platform is skipped"
+        action = f"posted:{first}" if first else ""
     return Flow(steps, now, todo, action)

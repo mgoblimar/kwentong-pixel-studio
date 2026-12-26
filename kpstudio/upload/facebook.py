@@ -7,7 +7,7 @@ token is stored; it has no end date, but Facebook can end it, which shows as err
 Upload: start, send the bytes, finish. An unfinished upload keeps its video id, so pressing Upload again goes on with
 the same Reel instead of making a second one. A Reel is never sent as published: with a planned_date 30 minutes to 29
 days ahead Facebook posts it at the note's planned_time, else [youtube] publish_time; otherwise it is a draft. The note's facebook_date and
-facebook_time, when set, replace the planned ones here, and let a short that is posted elsewhere be scheduled.
+facebook_time, when set, replace the planned ones here. Check Facebook reads a Reel back and changes nothing there.
 Facebook allows 30 Reels per Page in 24 hours; the count is kept per computer, beside the sign-in.
 Every Reel is a copy with 48 kHz stereo sound, silent or not: Facebook asks for that and does not say whether a video
 without an audio track is accepted. The exported MP4 is never changed.
@@ -26,11 +26,11 @@ import time
 import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
 from functools import lru_cache
 from pathlib import Path
 
-from kpstudio import encode, gitops, shorts, vault
+from kpstudio import encode, gitops, posting, shorts, vault
 from kpstudio.config import Project
 from kpstudio.make import Report, rel
 from kpstudio.upload import UploadError, secrets, sound, youtube
@@ -274,6 +274,9 @@ def plan(project: Project, d: shorts.Details, again: str = "") -> Plan:
             raise UploadError("Facebook uploads are off in kpstudio.toml")
         if note.get("facebook_id") and note["facebook_id"] != again:
             raise UploadError(f"already on Facebook as {note['facebook_id']}; press Upload again for a second copy, or I deleted it on Facebook if it is gone")
+        at = posting.state(project, note, NAME)
+        if at.name == posting.SKIPPED:
+            raise UploadError("you chose not to post this short on Facebook; press Post here after all first")
         if "mp4" not in d.files:
             raise UploadError("no video yet; run Make video")
         if "post" not in d.files:
@@ -286,8 +289,8 @@ def plan(project: Project, d: shorts.Details, again: str = "") -> Plan:
         when = publish_at(note, youtube.settings(project))
     except UploadError as exc:
         return Plan(str(exc))
-    if d.short.status == "posted" and (again or not note.get("facebook_date")):      # public already, so a second copy must not post itself
-        return Plan("", text, None, "this short is marked as posted")
+    if at.public:                                # so a second copy must not post itself
+        return Plan("", text, None, "this short is already posted on Facebook")
     if when is None:
         return Plan("", text, None, "the planned date is too close or has passed" if note.get("facebook_date") or note.get("planned_date") else "there is no planned date")
     if when - youtube.now() > FARTHEST:
@@ -449,12 +452,13 @@ def upload(project: Project, ref: str, stage: Callable[[str], object], answers: 
         if str(exc) == RECONNECT:
             raise end_sign_in(project) from None
         raise
-    cfg = youtube.settings(project)
+    cfg, note = youtube.settings(project), vault.fields(vault.read(short.note))
+    times = {"facebook_publish_at": vault.scalar(f"{p.when:{posting.STAMP}}")} if state == "scheduled" and p.when else posting.cleared(note, "facebook_publish_at")
     at = youtube.now().astimezone(youtube.zone(cfg))
     report = Report(lines=["uploaded to Facebook: " + page["name"],
                            f"Facebook posts it on {p.when:%a %d %b %Y, %H:%M}" if state == "scheduled" and p.when else "it is a draft; publish it in Meta Business Suite"] + ([about] if about else []))
     try:
-        vault.set_fields(short.note, {"facebook_id": vault.scalar(video_id), "facebook_status": state,
+        vault.set_fields(short.note, {"facebook_id": vault.scalar(video_id), "facebook_status": state, **times, **posting.kept(project, note, NAME),
                                       "facebook_at": vault.scalar(f"{at:%Y-%m-%d %H:%M}"), **answers.note()})
     except (vault.VaultError, OSError) as exc:
         return report.fail(f"error: the note was not updated ({exc}); add facebook_id: {video_id} yourself, or it can be uploaded twice")
@@ -466,7 +470,7 @@ def upload(project: Project, ref: str, stage: Callable[[str], object], answers: 
     stage("Sent. Facebook is working on the video")
     ready, problem = wait_for(page, video_id, float(settings(project)["check_s"]))
     if problem:                                  # the Reel will never show, so the note must not say it is there
-        vault.set_fields(short.note, dict.fromkeys(vault.FACEBOOK_FIELDS, ""))
+        vault.set_fields(short.note, posting.cleared(vault.fields(vault.read(short.note)), *vault.FACEBOOK_FIELDS, "facebook_publish_at"))
         if commit:
             report.add(gitops.commit_paths(project.root, [short.note], f"docs: {short.slug} Facebook upload cleared"))
         return report.fail(f"error: Facebook could not use the video: {problem}. The note is cleared; you can upload again")
@@ -477,15 +481,79 @@ def upload(project: Project, ref: str, stage: Callable[[str], object], answers: 
 def forget(project: Project, ref: str, video_id: str) -> Report:
     """The owner deleted the Reel on Facebook: empty the fields, so the short can be uploaded again. Nothing is sent."""
     short = shorts.resolve(project, ref)
-    found = vault.fields(vault.read(short.note)).get("facebook_id", "")
+    note = vault.fields(vault.read(short.note))
+    found = note.get("facebook_id", "")
     if not found or found != video_id:
         return Report().fail("error: the note has another upload now, or none; reload the page")
     try:
         remember(project, short.ref, None)
     except secrets.SecretsError:
         pass
-    vault.set_fields(short.note, dict.fromkeys(vault.FACEBOOK_FIELDS, ""))
+    vault.set_fields(short.note, posting.cleared(note, *vault.FACEBOOK_FIELDS, "facebook_publish_at", "posted_facebook", "facebook_url"))
     report = Report(lines=[f"{rel(project, short.note)}: Facebook upload {found} cleared; the short can be uploaded again"])
     if project.settings.get("git", {}).get("commit", True):
         report.add(gitops.commit_paths(project.root, [short.note], f"docs: {short.slug} Facebook upload cleared"))
+    return report
+
+
+# ---- reading a Reel back
+
+def read_back(page: dict, video_id: str) -> dict:
+    """What Facebook says about a Reel now. A GET: it changes nothing there."""
+    reply = ask("GET", urllib.parse.quote(video_id, safe=""),
+                {"fields": "published,scheduled_publish_time,created_time,permalink_url", "access_token": page["token"]})
+    if ended(reply):
+        raise UploadError(RECONNECT)
+    if reply.status != 200 or not isinstance(reply.json().get("published"), bool):
+        raise UploadError(f"Facebook did not show the Reel: {says(reply)}")
+    return reply.json()
+
+
+def local(value: object, tz: tzinfo) -> str:
+    """Facebook's time, seconds since 1970 or like 2026-12-27T04:00:00+0000, in the studio's time zone; "" when unreadable."""
+    try:
+        at = datetime.fromtimestamp(int(str(value)), tz) if re.fullmatch(r"\d+", str(value)) else datetime.fromisoformat(str(value)).astimezone(tz)
+    except (ValueError, OSError, OverflowError):
+        return ""
+    return f"{at:{posting.STAMP}}"
+
+
+def link_of(value: object) -> str:
+    """permalink_url comes without the host. An address elsewhere is dropped."""
+    url = urllib.parse.urlsplit(urllib.parse.urljoin("https://www.facebook.com/", str(value or "")))
+    return url.geturl() if value and url.scheme == "https" and url.hostname in ("www.facebook.com", "facebook.com") else ""
+
+
+def as_fields(data: dict, tz: tzinfo, now: datetime) -> dict[str, str]:
+    """Facebook's answer as note values. A Reel that is not published is scheduled only while its time is ahead."""
+    at, url = local(data.get("scheduled_publish_time"), tz), link_of(data.get("permalink_url"))
+    found = {**({"facebook_publish_at": at} if at else {}), **({"facebook_url": url} if url else {})}
+    if data["published"]:
+        return {**found, "posted_facebook": local(data.get("created_time"), tz) or "yes"}
+    ahead = bool(at) and datetime.fromisoformat(at).replace(tzinfo=tz) > now
+    return {**found, "facebook_status": "scheduled" if ahead else "draft"}
+
+
+def check(project: Project, ref: str) -> Report:
+    """Ask Facebook how the short's Reel is now, and write that in the note."""
+    short, page = shorts.resolve(project, ref), page_of(project)
+    note = vault.fields(vault.read(short.note))
+    if not note.get("facebook_id"):
+        return Report().fail("error: the note has no facebook_id, so there is no Reel to check")
+    try:
+        data = read_back(page, note["facebook_id"])
+    except UploadError as exc:
+        if str(exc) == RECONNECT:
+            raise end_sign_in(project) from None
+        raise
+    found = as_fields(data, *posting.clock(project))
+    if posted := found.get("posted_facebook"):
+        what = f"posted on {posting.said(posted)}" if posted != "yes" else "posted"
+    elif found["facebook_status"] == "scheduled":
+        what = f"scheduled for {posting.said(found['facebook_publish_at'])}"
+    else:
+        what = "not posted, and its time has passed; look in Meta Business Suite" if found.get("facebook_publish_at") else "a draft; nobody sees it yet"
+    report = Report(lines=[f"Facebook says: {what}"])
+    changed = posting.save(project, short, {k: vault.scalar(v) for k, v in found.items()}, f"docs: {short.slug} checked on Facebook", report)
+    report.add(f"{rel(project, short.note)}: " + (f"set {', '.join(changed)}" if changed else "unchanged"))
     return report

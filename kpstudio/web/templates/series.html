@@ -48,7 +48,7 @@
 {% else %}
 <div class="scroll">
 <table class="grid">
-  <thead><tr>{% for h in ("Part", "Short", "Creature", "Status", "Hook", "Lore", "Teaser", "Planned", "Posted", "Pinned") %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
+  <thead><tr>{% for h in ["Part", "Short", "Creature", "Status", "Hook", "Lore", "Teaser", "Planned"] + rows[0].states|list + ["Pinned"] %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
   <tbody>
   {% for r in rows %}
   <tr><td>{{ r.part or "-" }}</td>
@@ -56,7 +56,7 @@
     <td>{{ r.creature or "-" }}</td><td>{{ r.status }}</td>
     <td{% if r.hook == "fail" %} class="failed"{% endif %}>{{ r.hook or "-" }}</td>
     <td>{{ r.lore or "-" }}</td><td>{{ r.teaser or "-" }}</td><td>{{ r.planned or "-" }}</td>
-    <td>{{ r.posted or "-" }}</td><td>{{ r.pinned or "-" }}</td></tr>
+    {% for v in r.states.values() %}<td>{{ v }}</td>{% endfor %}<td>{{ r.pinned or "-" }}</td></tr>
   {% endfor %}
   </tbody>
 </table>

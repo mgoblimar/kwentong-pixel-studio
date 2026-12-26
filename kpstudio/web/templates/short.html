@@ -57,10 +57,13 @@
             <button class="primary" data-action="post" data-label="Write post">Write post</button>
           {% elif flow.action.startswith("status:") %}
             {% set to = flow.action.split(":")[1] %}
-            <button class="primary" data-action="status" data-send="status={{ to }}" data-label="Set to {{ to }}">{{ "Mark as posted" if to == "posted" else "Set to " ~ to }}</button>
-            {% if to == "posted" %}<button type="button" data-copy="post-text">Copy post text</button>{% endif %}
+            <button class="primary" data-action="status" data-send="status={{ to }}" data-label="Set to {{ to }}">Set to {{ to }}</button>
+          {% elif flow.action.startswith("posted:") %}
+            {% set to = flow.action.split(":")[1] %}
+            <button class="primary" data-action="posted" data-send="platform={{ to }}" data-label="Mark {{ names[to] }}">Mark posted on {{ names[to] }}</button>
+            {% if post %}<button type="button" data-copy="post-text">Copy post text</button>{% endif %}
           {% endif %}
-          {% if not flow.action %}<span class="small">{{ flow.todo }}: {{ note }}</span>{% endif %}
+          {% if not flow.action and step.key != "posted" %}<span class="small">{{ flow.todo }}: {{ note }}</span>{% endif %}
         </div>
         {% endif %}
       </li>
@@ -68,7 +71,13 @@
     </ol>
     {% if d.scene_error %}<p class="problem small">{{ d.scene_error }}</p>{% endif %}
 
-    {% if uploads and ("mp4" in d.files or youtube_id) %}{% include "upload.html" %}{% endif %}
+    <div class="fields planned" data-fields>
+      <label class="field">Planned date<input type="date" name="planned_date" value="{{ planned[0] }}"></label>
+      <label class="field">Planned time<input type="time" name="planned_time" value="{{ planned[1] }}"></label>
+      <button data-action="planned" data-label="Planned date" data-keep-on-fail>Save date</button>
+    </div>
+
+    {% if uploads and ("mp4" in d.files or youtube_id or facebook_id or out) %}{% include "upload.html" %}{% endif %}
 
     <div class="bar tight"><h2>Note</h2><a class="button" href="/write/{{ s.series }}/{{ s.slug }}">Edit note</a></div>
     <p class="gap"><b>Hook:</b> {{ d.brief.hook or "none yet" }}</p>

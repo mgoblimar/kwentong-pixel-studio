@@ -4,7 +4,7 @@
 {% macro links(w) %}<a href="/short/{{ w.short.series }}/{{ w.short.slug }}">Open short</a> · <a href="{{ w.note_url }}" title="{{ w.note }}">Open note in Obsidian</a>{% endmacro %}
 {% macro title(w) %}<h3>{{ w.short.title }} <span class="small muted">{{ w.short.series }}, {{ w.short.status }}</span></h3>{% endmacro %}
 {% block main %}
-{% set sections = (("previews", "Previews to watch", r.previews), ("dances", "Dances to check", r.dances), ("scripts", "Scripts to approve", r.scripts), ("hooks", "Hook warnings", r.hooks),
+{% set sections = (("previews", "Previews to watch", r.previews), ("to-post", "To post", r.to_post), ("dances", "Dances to check", r.dances), ("scripts", "Scripts to approve", r.scripts), ("hooks", "Hook warnings", r.hooks),
                    ("batches", "Art batches not run yet", r.batches), ("drafts", "Art to pick from", r.art), ("checklists", "Open checklist items", r.checklists)) %}
 <div class="bar">
   <h1>To check</h1>
@@ -25,6 +25,16 @@
     <p class="actions"><a class="button primary" href="/short/{{ w.short.series }}/{{ w.short.slug }}">Watch the video</a> {{ links(w) }}</p>
   </article>
   {% endfor %}
+</section>
+{% endif %}
+
+{% if r.to_post %}
+<section class="check-list" aria-labelledby="to-post"><h2 id="to-post">To post</h2>
+  <p class="small muted">A platform is open and the planned day has come, or there is no date and the short is ready. Not posting here, on the short's page, takes a platform off.</p>
+  <div class="scroll gap"><table class="grid wrap">
+    <thead><tr><th scope="col">Short</th><th scope="col">Planned</th>{% for k in r.to_post[0].states %}<th scope="col">{{ k }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for t in r.to_post %}<tr><th scope="row"><a href="/short/{{ t.short.series }}/{{ t.short.slug }}#upload">{{ t.short.title }}</a></th><td>{{ t.planned or "-" }}</td>{% for v in t.states.values() %}<td{% if v in ("open", "uploaded") %} class="open"{% endif %}>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
 </section>
 {% endif %}
 

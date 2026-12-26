@@ -8,16 +8,16 @@ from collections.abc import Callable
 
 from mcp.server.mcpserver import Image, MCPServer
 
-from kpstudio import art, audio, dance, dance_check, gallery, hook, make, series, shorts, sprites, teaser
+from kpstudio import art, audio, dance, dance_check, gallery, hook, make, posting, series, shorts, sprites, teaser
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError, load_scene
-from kpstudio.upload import panel
+from kpstudio.upload import UploadError, panel
 from kpstudio.vault import STATUSES, VaultError
 
-ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError)
+ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError, UploadError)
 
 server = MCPServer(
     "kpstudio",
@@ -55,7 +55,7 @@ def get_short(short: str) -> str:
 
 @server.tool(structured_output=False)
 def upload_status(short: str) -> str:
-    """Whether a short is on YouTube and Facebook, from its note: status, ID, upload time, last answers. Read-only; only the owner uploads, on the web page."""
+    """Whether a short is uploaded and posted on YouTube, Facebook and TikTok, from its note: status, ID, dates, links, last answers. Read-only; only the owner uploads, on the web page."""
     return run(panel.status, short)
 
 
@@ -117,13 +117,21 @@ def set_status(short: str, status: str) -> str:
 
 
 @server.tool(structured_output=False)
-def set_fields(short: str, creature: str | None = None, teaser: str | None = None, planned_date: str | None = None,
+def set_posted(short: str, platform: str, date: str = "", time: str = "", url: str = "", undo: bool = False, skip: bool | None = None) -> str:
+    """Record in the note that a short is posted on youtube, facebook or tiktok, and commit it; nothing is sent. Only when the user says so.
+    date: YYYY-MM-DD (default today); time: HH:MM; url: the post. undo=true takes it back. skip=true: this short does not go to
+    that platform; skip=false: it does after all. status becomes posted once no platform is open."""
+    return run(posting.mark, short, platform, date, time, url, undo, skip)
+
+
+@server.tool(structured_output=False)
+def set_fields(short: str, creature: str | None = None, teaser: str | None = None, planned_date: str | None = None, planned_time: str | None = None,
                facebook_date: str | None = None, facebook_time: str | None = None,
                pinned_youtube: str | None = None, pinned_tiktok: str | None = None, lore_check: str | None = None) -> str:
     """Set episode fields in the short's note and commit it; only the fields given change, "" clears one.
-    creature: "a, b"; teaser: auto, none, a shot id of the next part, or <NN-slug>/<shot>; planned_date: YYYY-MM-DD;
+    creature: "a, b"; teaser: auto, none, a shot id of the next part, or <NN-slug>/<shot>; planned_date: YYYY-MM-DD; planned_time: 18:00;
     facebook_date and facebook_time (18:00): only when Facebook differs from the planned date."""
-    values = {k: v for k, v in {"creature": creature, "teaser": teaser, "planned_date": planned_date,
+    values = {k: v for k, v in {"creature": creature, "teaser": teaser, "planned_date": planned_date, "planned_time": planned_time,
                                 "facebook_date": facebook_date, "facebook_time": facebook_time,
                                 "pinned_youtube": pinned_youtube, "pinned_tiktok": pinned_tiktok,
                                 "lore_check": lore_check}.items() if v is not None}

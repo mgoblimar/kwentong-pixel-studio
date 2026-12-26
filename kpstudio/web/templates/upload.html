@@ -30,6 +30,28 @@
     <label class="check"><input type="checkbox" name="ai_content" id="ask-ai"{% if panel.answers.ai %} checked{% endif %}> AI label: looks real, but made or changed with AI</label>
   </div>
 {% endmacro %}
+{% macro marks(p) %}
+  {% set at, name = panel.posting[p], names[p] %}
+  <div class="posting">
+    {% if at.date or at.public or at.name == "scheduled" %}<p class="small">{{ at.text }}{% if at.url %} · <a href="{{ at.url }}" target="_blank" rel="noopener">Open on {{ name }}</a>{% endif %}</p>{% endif %}
+    {% if at.name == "skipped" %}
+    <div class="actions"><button data-action="unskip" data-send="platform={{ p }}" data-label="Post on {{ name }}">Post here after all</button></div>
+    {% elif at.name == "posted" %}
+    <div class="actions"><button data-action="posted-undo" data-send="platform={{ p }}" data-label="Undo {{ name }}">Undo</button></div>
+    {% else %}
+    <details id="mark-{{ p }}">
+      <summary>Mark posted</summary>
+      <div class="fields" data-fields>
+        <label class="field">Date<input type="date" name="date" value="{{ panel.today }}" max="{{ panel.today }}"></label>
+        <label class="field">Time, if known<input type="time" name="time"></label>
+        <label class="field grow">Link, if you have it<input type="url" name="url" placeholder="https://" autocomplete="off"></label>
+        <button data-action="posted" data-send="platform={{ p }}" data-label="Mark {{ name }}" data-keep-on-fail>Mark posted on {{ name }}</button>
+      </div>
+    </details>
+    {% if not at.public %}<div class="actions"><button data-action="skip" data-send="platform={{ p }}" data-label="Skip {{ name }}">Not posting here</button></div>{% endif %}
+    {% endif %}
+  </div>
+{% endmacro %}
 <section class="upload" id="upload" aria-label="Upload" data-fields data-ref="{{ s.ref }}">
   <div class="bar tight"><h2>Upload</h2><span class="small muted">Planned date: {{ panel.planned }}</span></div>
   <input type="hidden" name="seen" value="{{ panel.version }}">
@@ -48,7 +70,7 @@
   <div class="platforms">
     <article class="panel platform" id="card-youtube" data-goes="{{ goes }}">
       <div class="platform-head">
-        {% if yt_ready %}<label class="check"><input type="checkbox" name="youtube" checked> YouTube</label>{% else %}<b>YouTube</b>{% endif %}
+        {% if yt_ready %}<label class="check"><input type="checkbox" name="youtube"{% if not panel.posting.youtube.public %} checked{% endif %}> YouTube</label>{% else %}<b>YouTube</b>{% endif %}
         <span class="state {{ card.tone }}" id="youtube-state" role="status">{{ card.state }}</span>
       </div>
       <p class="small {{ 'problem' if card.tone == 'bad' else 'muted' }}" id="youtube-text"{% if not card.text %} hidden{% endif %}>{{ card.text }}</p>
@@ -75,11 +97,12 @@
         {{ asks() }}
         <p class="small muted">Thumbnail: {% if panel.plan.thumbnail %}{{ panel.plan.thumbnail.name }}, sent about two minutes after the video{% else %}YouTube picks a frame; to use your own, put a 1080x1920 thumbnail.png in {{ folder }}{% endif %}.</p>
       {% endif %}
+      {{ marks("youtube") }}
     </article>
 
     <article class="panel platform" id="card-facebook" data-goes="{{ fb_goes }}" data-draft="It becomes a draft. You publish it in Meta Business Suite.">
       <div class="platform-head">
-        {% if fb_ready %}<label class="check"><input type="checkbox" name="facebook"{% if not panel.facebook_answers.draft %} checked{% endif %}> Facebook</label>{% else %}<b>Facebook</b>{% endif %}
+        {% if fb_ready %}<label class="check"><input type="checkbox" name="facebook"{% if not panel.facebook_answers.draft and not panel.posting.facebook.public %} checked{% endif %}> Facebook</label>{% else %}<b>Facebook</b>{% endif %}
         <span class="state {{ fb.tone }}" id="facebook-state" role="status">{{ fb.state }}</span>
       </div>
       <p class="small {{ 'problem' if fb.tone == 'bad' else 'muted' }}" id="facebook-text"{% if not fb.text %} hidden{% endif %}>{{ fb.text }}</p>
@@ -88,6 +111,7 @@
       {% if facebook_id %}
         <p class="gap small">Reel {{ facebook_id }}: <a href="https://business.facebook.com/latest/posts" target="_blank" rel="noopener">Meta Business Suite</a></p>
         <div class="actions gap">
+          {% if fb_live %}<button data-action="check-facebook" data-label="Check Facebook" title="Reads the Reel's date and link from Facebook. Nothing changes there.">Check Facebook</button>{% endif %}
           <button data-action="forget-facebook" data-send="video={{ facebook_id|urlencode }}" data-label="Clear upload" data-confirm="Did you already delete this Reel on Facebook? This only clears it from the note, so the short can be uploaded again. If the Reel is still there, you could end up with two.">I deleted it on Facebook</button>
         </div>
         {% if fb_live and not panel.facebook_plan.problem %}
@@ -105,12 +129,15 @@
         {% if panel.facebook_answers.draft %}<p class="small muted">Not ticked at first, because this short needs a song and Facebook cannot add one to an uploaded draft. Post it by hand with its song, or tick it to send it as it is.</p>{% endif %}
         {{ fb_asks() }}
       {% endif %}
+      {{ marks("facebook") }}
     </article>
 
-    {% if "mp4" in d.files %}
-    <article class="panel platform" id="card-tiktok" data-video="{{ media }}/mp4?v={{ mtime.mp4 }}" data-name="{{ s.slug }}.mp4" data-credit="{{ panel.credit }}">
-      <div class="platform-head"><b>TikTok</b><span class="state" id="tiktok-state" role="status">Not sent</span></div>
-      <p class="small muted" id="tiktok-text">Copies the caption and opens the share sheet. Paste the caption in TikTok, and set its AI label there if you need it.</p>
+    {% set tt = panel.tiktok %}
+    <article class="panel platform" id="card-tiktok"{% if "mp4" in d.files %} data-video="{{ media }}/mp4?v={{ mtime.mp4 }}"{% endif %} data-name="{{ s.slug }}.mp4" data-credit="{{ panel.credit }}">
+      <div class="platform-head"><b>TikTok</b><span class="state {{ tt.tone }}" id="tiktok-state" role="status">{{ tt.state }}</span></div>
+      <p class="small muted" id="tiktok-text"{% if not tt.text %} hidden{% endif %}>{{ tt.text }}</p>
+      {% if "mp4" in d.files and panel.posting.tiktok.name != "skipped" %}
+      <p class="small muted">Share to TikTok copies the caption and opens the share sheet. Paste the caption in TikTok, and set its AI label there if you need it.</p>
       {% if panel.sound_note %}<p class="small">Sound to use: {{ panel.sound_note }}</p>{% endif %}
       <div class="actions gap">
         <button type="button" id="share-tiktok" hidden disabled>Loading the video…</button>
@@ -119,8 +146,9 @@
         {% if tiktok and tiktok.state == "on" %}<button data-action="tiktok-inbox" data-send="background=on" data-label="Send to TikTok inbox" data-confirm="Send this video to your TikTok inbox?{{ unapproved }} Nothing is posted: you finish it in the TikTok app. The caption is not sent, so copy it first.">Send to TikTok inbox</button>{% endif %}
       </div>
       {% if tiktok and tiktok.state != "on" %}<p class="small muted gap">TikTok inbox: {{ tiktok.text }} <a href="/connections">Connections</a></p>{% endif %}
+      {% endif %}
+      {{ marks("tiktok") }}
     </article>
-    {% endif %}
   </div>
 
   {% if yt_ready or fb_ready %}

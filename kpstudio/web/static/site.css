@@ -176,6 +176,11 @@ summary { cursor: pointer; font-weight: 600; }
 .upload .asks .field { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; margin: 0 0 4px; }
 .upload .asks .field select { width: auto; justify-self: start; }
 .platform details { margin-top: 10px; padding-bottom: 0; }
+.posting { display: grid; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--soft); }
+.posting details { margin: 0; padding: 0; border: 0; }
+.posting .field { margin: 0; }
+.planned { margin: 0 0 22px; }
+.open { color: var(--next); font-weight: 600; }
 section.panel + section.panel { margin-top: 14px; }
 .pages { display: grid; gap: 2px; margin: 8px 0 0; padding: 0; border: 0; }
 

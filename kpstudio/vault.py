@@ -14,11 +14,13 @@ from pathlib import Path
 from kpstudio.config import Project
 from kpstudio.schema import Scene
 
-EPISODE_FIELDS = ("creature", "teaser", "planned_date", "facebook_date", "facebook_time", "pinned_youtube", "pinned_tiktok", "lore_check")
+EPISODE_FIELDS = ("creature", "teaser", "planned_date", "planned_time", "facebook_date", "facebook_time", "pinned_youtube", "pinned_tiktok", "lore_check")
 UPLOAD_FIELDS = ("youtube_id", "youtube_status", "uploaded_at")      # written by an upload
 FACEBOOK_FIELDS = ("facebook_id", "facebook_status", "facebook_at")
+POSTING_FIELDS = ("posted_youtube", "posted_facebook", "posted_tiktok", "youtube_url", "facebook_url", "tiktok_url", "youtube_publish_at", "facebook_publish_at",
+                  "tiktok_status", "tiktok_at", "skip_platforms")      # read by posting.py
 ANSWER_FIELDS = ("made_for_kids", "ai_content", "upload_sound", "facebook_ai", "facebook_sound")      # what the owner answered at the last upload
-FIELDS = ("status", "series", "number", "slug", "posted_youtube", "posted_tiktok", *UPLOAD_FIELDS, *FACEBOOK_FIELDS, *ANSWER_FIELDS, *EPISODE_FIELDS)
+FIELDS = ("status", "series", "number", "slug", *POSTING_FIELDS, *UPLOAD_FIELDS, *FACEBOOK_FIELDS, *ANSWER_FIELDS, *EPISODE_FIELDS)
 STATUSES = ("idea", "scripted", "animated", "posted")
 LOG_HEADING = "## Render log"
 LOG_KEEP = 12
@@ -58,13 +60,20 @@ def unquote(value: str) -> str:
 
 
 def fields(text: str) -> dict[str, str]:
+    """Every field as one line. Obsidian writes a list as a block of '- a' lines, which reads here as '[a, b]'."""
     front, _, _ = split_frontmatter(text)
     out = {}
-    for line in front:
+    for i, line in enumerate(front):
         m = KEY.match(line)
         if m:
-            out[m.group(1)] = unquote(m.group(2))
+            block = [] if m.group(2).strip() else block_items(front, i)
+            out[m.group(1)] = f"[{', '.join(block)}]" if block else unquote(m.group(2))
     return out
+
+
+def items(value: str) -> list[str]:
+    """'[a, b]' or 'a, b' as a list."""
+    return [v for v in (unquote(x) for x in value.strip().strip("[]").split(",")) if v]
 
 
 def list_field(text: str, key: str) -> list[str]:
@@ -75,12 +84,12 @@ def list_field(text: str, key: str) -> list[str]:
         if not m or m.group(1) != key:
             continue
         value = m.group(2).strip()
-        if value:
-            items = value.strip("[]").split(",")
-        else:
-            items = [l.strip()[1:] for l in front[i + 1:i + 1 + len(continuation(front, i))] if l.strip().startswith("-")]
-        return [v for v in (unquote(x) for x in items) if v]
+        return items(value) if value else block_items(front, i)
     return []
+
+
+def block_items(front: list[str], i: int) -> list[str]:
+    return [v for v in (unquote(x.strip()[1:]) for x in continuation(front, i) if x.strip().startswith("-")) if v]
 
 
 def continuation(front: list[str], i: int) -> list[str]:
