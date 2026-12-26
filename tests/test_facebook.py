@@ -179,14 +179,17 @@ def test_a_scheduled_reel_fills_the_note(ready, meta):
     assert send(ready, again="77").ok and len(meta.reels) == 2
 
 
-def test_keep_as_draft_starts_ticked_only_for_a_dance(ready, meta):
+def test_a_dance_starts_unticked_and_as_a_draft(ready, meta, google):
     sign_in(ready)
+    test_upload.sign_in(ready)
     client = TestClient(create_app(ready.root), base_url=LOCAL)
     box = 'name="fb_draft" id="fb-draft"'
-    assert f"{box}>" in client.get(f"/short/{REF}").text
+    page = client.get(f"/short/{REF}").text
+    assert f"{box}>" in page and 'name="facebook" checked>' in page
     dance = shorts.resolve(ready, REF).folder / "dance.json"
     dance.write_text("{}")
-    assert f"{box} checked>" in client.get(f"/short/{REF}").text
+    page = client.get(f"/short/{REF}").text
+    assert f"{box} checked>" in page and 'name="facebook">' in page and 'name="youtube" checked>' in page
     dance.unlink()
     assert client.post(f"/action/{REF}/upload", data=ASKED | {"fb_draft": "on"}).json()["ok"]
     assert meta.reels[0]["video_state"] == "DRAFT" and "scheduled_publish_time" not in meta.reels[0] and note_of(ready)["facebook_status"] == "draft"

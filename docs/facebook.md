@@ -45,8 +45,8 @@ If Facebook asks for a login configuration, make one under **Facebook Login for 
 - **Scheduled or draft:** scheduled at the note's `planned_time`, or `[youtube] publish_time` without one, when `planned_date` is 30 minutes to 29 days ahead. Otherwise, or when the short is already marked as posted, it is a draft that you publish in Meta Business Suite.
 - **Checks:** 3 to 90 seconds, 9:16, at least 540x960, 24 to 60 frames a second.
 - **Sound:** Facebook asks for 48 kHz stereo AAC, and its docs do not say whether a video without an audio track is accepted. So the studio sends a copy, made in the short's `render/` folder: Studio sound has the MP4's own sound converted, Silent has a silent track. The exported MP4 is never changed.
-- **Keep as draft:** shown when the Reel would be scheduled. It starts ticked for a short with a `dance*.json`, so it does not go out without its song.
-- **Songs:** Facebook's upload cannot attach a song from its music library. Add it in Facebook's own editor before you publish. Which songs a Page may use is up to Facebook, and it can mute or block a Reel over its music.
+- **Keep as draft:** shown when the Reel would be scheduled. It starts ticked for a short with a `dance*.json`, and Facebook itself starts unticked there, so a dance does not go out without its song.
+- **Songs:** Facebook's upload cannot attach a song from its music library. Meta Business Suite's editor for an uploaded draft has only Trim and Crop (seen December 2026), so a Reel that needs a song is made by hand on Facebook. Which songs a Page may use is up to Facebook, and it can mute or block a Reel over its music.
 - **AI label:** Facebook's "created or edited using AI". It is off unless you tick it.
 - **Limit:** at most 30 Reels in 24 hours, as Facebook allows per Page. The laptop and the VM count separately.
 - The note gets `facebook_id`, `facebook_status` (`draft` or `scheduled`), `facebook_at`, `facebook_sound` and `facebook_ai`. With a `facebook_id` a short is not uploaded again, except with **Upload again**. After deleting a Reel, press **I deleted it on Facebook**.
