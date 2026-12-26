@@ -76,6 +76,7 @@ label.check { display: inline-flex; align-items: center; gap: 6px; min-height: 3
 main { padding: 20px 24px 96px; max-width: 1520px; margin: 0 auto; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 16px; }
 .bar input[type="search"] { flex: 1 1 220px; max-width: 380px; }
+.bar select { max-width: 260px; }
 .push { margin-left: auto; }
 .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--panel); }
 .seg a, .seg button { border: 0; border-radius: 0; padding: 5px 12px; min-height: 34px; color: var(--text); text-decoration: none; background: none; display: inline-flex; align-items: center; gap: 6px; }
