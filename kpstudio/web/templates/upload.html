@@ -30,6 +30,7 @@
     <label class="check"><input type="checkbox" name="ai_content" id="ask-ai"{% if panel.answers.ai %} checked{% endif %}> AI label: looks real, but made or changed with AI</label>
   </div>
 {% endmacro %}
+{% macro look(p, tone) %}{{ tone if tone in ("bad", "busy") else "posted" if panel.posting[p].public else panel.posting[p].name }}{% endmacro %}
 {% macro marks(p) %}
   {% set at, name = panel.posting[p], names[p] %}
   <div class="posting">
@@ -52,7 +53,7 @@
     {% endif %}
   </div>
 {% endmacro %}
-<section class="upload" id="upload" aria-label="Upload" data-fields data-ref="{{ s.ref }}">
+<section class="upload" id="upload-panel" aria-label="Upload" data-fields data-ref="{{ s.ref }}">
   <div class="bar tight"><h2>Upload</h2><span class="small muted">Planned date: {{ panel.planned }}</span></div>
   <input type="hidden" name="seen" value="{{ panel.version }}">
   <input type="hidden" name="asked" value="on">
@@ -71,7 +72,7 @@
     <article class="panel platform" id="card-youtube" data-goes="{{ goes }}">
       <div class="platform-head">
         {% if yt_ready %}<label class="check"><input type="checkbox" name="youtube"{% if not panel.posting.youtube.public %} checked{% endif %}> YouTube</label>{% else %}<b>YouTube</b>{% endif %}
-        <span class="state {{ card.tone }}" id="youtube-state" role="status">{{ card.state }}</span>
+        <span class="state {{ look("youtube", card.tone) }}" id="youtube-state" role="status">{{ card.state }}</span>
       </div>
       <p class="small {{ 'problem' if card.tone == 'bad' else 'muted' }}" id="youtube-text"{% if not card.text %} hidden{% endif %}>{{ card.text }}</p>
       {% if youtube.state in ("soon", "ended", "error") %}<p class="problem small">{{ youtube.text }} <a href="/connections">Connections</a></p>
@@ -103,7 +104,7 @@
     <article class="panel platform" id="card-facebook" data-goes="{{ fb_goes }}" data-draft="It becomes a draft. You publish it in Meta Business Suite.">
       <div class="platform-head">
         {% if fb_ready %}<label class="check"><input type="checkbox" name="facebook"{% if not panel.facebook_answers.draft and not panel.posting.facebook.public %} checked{% endif %}> Facebook</label>{% else %}<b>Facebook</b>{% endif %}
-        <span class="state {{ fb.tone }}" id="facebook-state" role="status">{{ fb.state }}</span>
+        <span class="state {{ look("facebook", fb.tone) }}" id="facebook-state" role="status">{{ fb.state }}</span>
       </div>
       <p class="small {{ 'problem' if fb.tone == 'bad' else 'muted' }}" id="facebook-text"{% if not fb.text %} hidden{% endif %}>{{ fb.text }}</p>
       {% if facebook.state in ("ended", "error") %}<p class="problem small">{{ facebook.text }} <a href="/connections">Connections</a></p>
@@ -134,7 +135,7 @@
 
     {% set tt = panel.tiktok %}
     <article class="panel platform" id="card-tiktok"{% if "mp4" in d.files %} data-video="{{ media }}/mp4?v={{ mtime.mp4 }}"{% endif %} data-name="{{ s.slug }}.mp4" data-credit="{{ panel.credit }}">
-      <div class="platform-head"><b>TikTok</b><span class="state {{ tt.tone }}" id="tiktok-state" role="status">{{ tt.state }}</span></div>
+      <div class="platform-head"><b>TikTok</b><span class="state {{ look("tiktok", tt.tone) }}" id="tiktok-state" role="status">{{ tt.state }}</span></div>
       <p class="small muted" id="tiktok-text"{% if not tt.text %} hidden{% endif %}>{{ tt.text }}</p>
       {% if "mp4" in d.files and panel.posting.tiktok.name != "skipped" %}
       <p class="small muted">Share to TikTok copies the caption and opens the share sheet. Paste the caption in TikTok, and set its AI label there if you need it.</p>

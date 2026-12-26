@@ -6,8 +6,11 @@ Files are in `kpstudio/`; page templates in `kpstudio/web/templates/`, scripts i
 Start the page with `kpstudio web --open` inside the content repo (http://127.0.0.1:8765).
 `scripts/look.py` saves pictures of the pages marked * in `look/web/`.
 
-Every button runs the same function as the CLI and shows its text in a box at the bottom right. One action runs at a time; the
-header says which. The label beside the name says which studio this is: Laptop, or VM (when `KP_WEB_HOST` is set). Filters and the open image are in the address, so a page can be linked.
+Every button runs the same function as the CLI. The status bar along the bottom shows the running action on the left (one runs at a
+time) and the last result's title on the right; click the title for the full text, Undo and Close. The label beside the name says which studio this is: Laptop, or VM (when `KP_WEB_HOST` is set). Filters and the open image are in the address, so a page can be linked.
+
+**Look:** `static/site.css`; the colours are the tokens under `[data-theme="mochi"]`, the only theme for now, so the Theme button does nothing yet.
+Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/icons.py`. Fonts and their licences are in `static/fonts/`.
 
 **On the tablet's home screen:** in Chrome, ⋮ menu > Add to Home screen. It opens without the address bar. The icon is `[web] icon` in
 `kpstudio.toml`, a square picture, else the `[watermark]` logo.
@@ -18,17 +21,23 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **Does:** the board: every short from the vault in a column by status, with its next step.
 - **Reach:** the first tab, or the name at the top left.
 - **Click:** a card to open the short; the series buttons; search by title or hook. A card plays its GIF under the pointer.
-- **Files:** `index.html`, `board.js`, `shorts.py`, `workflow.py` (the next step)
+- **On a card:** YT, FB and TT in the colour of their posting state (white open, yellow uploaded, blue scheduled, green posted, grey skipped), and the
+  planned date, red when that day is over and a platform is neither posted, scheduled nor skipped.
+- **Files:** `index.html`, `board.js`, `posting.py` (the marks and the date), `shorts.py`, `workflow.py` (the next step)
 
 ### One short * `/short/<series>/<NN-slug>`
 - **Does:** the video, the steps from Idea to Posted, the note, and every action for that short.
 - **Reach:** a card on Shorts, or Open short on Write and To check.
-- **Click:** the gold button does the next step: Check hook, Set to scripted, Create the scene, Open drafts or New art, Render frames,
+- **Click:** the pink button in the Next box, above the tabs, does the next step: Check hook, Set to scripted, Create the scene, Open drafts or New art, Render frames,
   Make video, Approve this render, Write post, then Mark posted on the first platform that is still open and not scheduled.
-  The Posted step lists the open platforms and is done when none is. Also Save date (planned date and time), Edit note, and Copy post text.
-- **All actions:** the same buttons in any order, plus Set status. Make has two boxes: commit, and skip hook.
-- **Folded below:** Post text, Contact sheet, Scene details.
-- **Files:** `short.html`, `workflow.py`, `posting.py` (posted or not, per platform), `make.py` (render, encode, approve), `hook.py`, `post.py`
+  Copy post text is beside that last one.
+- **Tabs** (each has a link, such as `#upload`):
+  - Steps `#steps`: a row of cels, green when done, pink for now, an outline for to do. Posted lists the open platforms and is done when none is
+  - Upload and posting `#upload`: Save date (planned date and time), and the Upload panel described under Uploads
+  - Note `#note`: hook, scenes and catch, with Edit note
+  - Details `#details`: All actions (the same buttons in any order, plus Set status; Make has two boxes: commit, and skip hook), and folded
+    below them Post text, Contact sheet and Scene details
+- **Files:** `short.html`, `tabs.js`, `workflow.py`, `posting.py` (posted or not, per platform), `make.py` (render, encode, approve), `hook.py`, `post.py`
 
 ### Write * `/write`
 - **Does:** new idea notes, and a list of the ideas and scripts to edit.
@@ -46,7 +55,7 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **Click, by section** (a section shows only when it has something):
   - Previews to watch: Watch the video
   - To post: shorts with a platform that is not posted (scheduled ones too) whose planned date is today or earlier, or without a date
-    but approved and with post text. A title opens its Upload panel
+    but approved and with post text. A title opens its Upload and posting tab
   - Add a dance video: pick the short and the file, then Add video
   - Dances to check: Read the video, Person N, Make the dance, the beat 1 buttons, Save and update the preview, Approve dance.
     Approved dances > Change it reopens one
@@ -73,7 +82,7 @@ header says which. The label beside the name says which studio this is: Laptop, 
 - **Click:** a type, Used by, search, or an image to see it large. "No use found" does not prove a file is unused.
 - **Files:** `assets.html`, `assets.js`, `assets.py`
 
-### Uploads: Connections * `/connections`, and the Upload panel on a short's page
+### Uploads: Connections * `/connections`, and the Upload panel on a short's Upload and posting tab
 - **Does:** signs in to YouTube and Facebook, uploads a short's exported MP4 as a private or scheduled video and as a draft or
   scheduled Reel, and shares it to TikTok from the tablet. The panel shows once a short has a video. Setup: `docs/youtube.md`,
   `docs/facebook.md`.

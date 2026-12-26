@@ -1,33 +1,51 @@
-// Shared behaviour: theme, soft page loads (only <main> is swapped, so the scroll stays),
+// Shared behaviour: the status bar, soft page loads (only <main> is swapped, so the scroll stays),
 // and action buttons. Pages listen to "kp:loaded" to set themselves up after a swap.
 const kp = (() => {
   const $ = (id) => document.getElementById(id);
   const main = $("main");
 
-  const themes = ["auto", "light", "dark"];
-  const paintTheme = () => ($("theme").textContent = "Theme: " + document.documentElement.dataset.theme);
-  $("theme").addEventListener("click", () => {
-    const next = themes[(themes.indexOf(document.documentElement.dataset.theme) + 1) % 3];
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("kpstudio:theme", next);
-    paintTheme();
-  });
-  paintTheme();
-
-  let hide = 0;
-  function toast(title, text = "", tone = "", { undo = null, brief = false } = {}) {
-    clearTimeout(hide);
-    $("toast").hidden = false;
-    $("toast").className = "toast " + tone;
-    $("toast-title").textContent = title;
-    $("toast-text").textContent = text;
-    $("toast-undo").hidden = !undo;
-    $("toast-undo").onclick = undo;
-    if (brief) hide = setTimeout(() => ($("toast").hidden = true), 6000);
+  // The last result: its title in the status bar, the full text above it on a click. A brief one gives way to the one before.
+  let shown = null, before = null, hide = 0;
+  function paintResult(r) {
+    shown = r;
+    $("last").textContent = r?.title || "No result yet";
+    $("last").className = "last " + (r?.tone || "");
+    $("last").disabled = !r;
+    $("result").className = "result " + (r?.tone || "");
+    $("result-title").textContent = r?.title || "";
+    $("result-text").textContent = r?.text || "";
+    $("result-undo").hidden = !r?.undo;
+    $("result-undo").onclick = r?.undo || null;
+    if (!r) openResult(false);
   }
-  $("toast-close").addEventListener("click", () => ($("toast").hidden = true));
+  function openResult(open) {
+    $("result").hidden = !open;
+    $("last").setAttribute("aria-expanded", open);
+  }
+  function result(title, text = "", tone = "", { undo = null, brief = false } = {}) {
+    clearTimeout(hide);
+    if (!brief) before = null;
+    else if (shown && !shown.brief) before = shown;
+    paintResult({ title, text, tone, undo, brief });
+    $("said").textContent = title;
+    if (brief) hide = setTimeout(closeBrief, 6000);
+  }
+  function closeBrief() {
+    if ($("result").hidden && shown?.brief) paintResult(before);     // while it is open, someone reads it
+  }
+  function closeResult() {
+    const inside = $("result").contains(document.activeElement);
+    openResult(false);
+    closeBrief();
+    if (inside) ($("last").disabled ? main : $("last")).focus({ preventScroll: true });
+  }
+  $("last").addEventListener("click", () => ($("result").hidden ? openResult(true) : closeResult()));
+  $("result-close").addEventListener("click", closeResult);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("result").hidden && !document.querySelector("dialog[open]")) closeResult();
+  });
 
-  let turn = 0;
+  let turn = 0, path = location.pathname;                  // path: whose content main holds
   const openParts = () => [...main.querySelectorAll("details[id][open]")].map((d) => d.id);
   const keepers = () => [...main.querySelectorAll("[data-keep] [name]")];
 
@@ -37,7 +55,7 @@ const kp = (() => {
     try {
       res = await fetch(url);
     } catch {
-      toast("The studio is not answering", "Is `kpstudio web` still running?", "bad");
+      result("The studio is not answering", "Is `kpstudio web` still running?", "bad");
       return false;
     }
     const doc = new DOMParser().parseFromString(await res.text(), "text/html");
@@ -49,6 +67,7 @@ const kp = (() => {
     const typed = keep ? keepers().map((el) => [el.name, el.type === "checkbox" ? el.checked : el.value]) : [];
     main.innerHTML = fresh.innerHTML;
     document.title = doc.title;
+    path = new URL(url, location.href).pathname;
     open.forEach((id) => $(id) && ($(id).open = true));
     typed.forEach(([name, value], i) => {
       const el = keepers()[i];
@@ -95,9 +114,9 @@ const kp = (() => {
     e.preventDefault();
     load(a.getAttribute("href"), { push: true });
   });
-  let path = location.pathname;
   addEventListener("popstate", () => {
     if (location.pathname !== path) return location.reload();
+    if (main.querySelector(".tabs")) return;               // only the #tab changed, and a load would drop typed text
     load(location.pathname + location.search);
   });
 
@@ -118,8 +137,10 @@ const kp = (() => {
   }
   const lock = () => document.querySelectorAll("button[data-action]").forEach((b) => (b.disabled = busy));
 
+  const resultOf = (label, data) => ({ title: label + (data.ok ? ": done" : ": needs attention"), text: data.text, tone: data.ok ? "good" : "bad" });
   function finish(label, data) {
-    toast(label + (data.ok ? ": done" : ": needs attention"), data.text, data.ok ? "good" : "bad");
+    const r = resultOf(label, data);
+    result(r.title, r.text, r.tone);
   }
   function collect(button) {
     const form = new FormData(), box = button.closest("[data-fields]");
@@ -138,20 +159,18 @@ const kp = (() => {
     if (ask && !(button.dataset.confirmUnless && form.get(button.dataset.confirmUnless)) && !confirm(ask)) return;
     const base = button.closest("[data-action-base]").dataset.actionBase;
     setBusy(label);
-    toast(label + " is running", "You can keep browsing. The result shows here.");
     let data, stage = "", over = false;
     const watch = setInterval(async () => {                 // a long action may say how far it is
       const state = await fetch("/status").then((r) => r.json()).catch(() => ({}));
       if (over || !state.stage || state.stage === stage) return;
       stage = state.stage;
       setBusy(stage, state.seconds);
-      toast(stage, "You can keep browsing. The result shows here.");
     }, 2000);
     try {
       const res = await fetch(base + "/" + button.dataset.action, { method: "POST", body: form });
       data = res.headers.get("content-type")?.includes("json") ? await res.json() : { ok: false, text: await res.text() };
       if (res.status === 409) {                             // something else runs, maybe from another window
-        toast("One action at a time", data.text, "bad");
+        result("One action at a time", data.text, "bad");
         return follow();
       }
       if (data.started) return follow();                    // it runs without this page
@@ -185,7 +204,7 @@ const kp = (() => {
         setBusy("");
         await refresh();
         if (state.last) finish(state.last.name, state.last);
-      }
+      } else if (state.last && !shown) paintResult(resultOf(state.last.name, state.last));     // from before this page opened
     } catch {
       setBusy("");
     }
@@ -196,12 +215,12 @@ const kp = (() => {
     const text = document.getElementById(button.dataset.copy)?.textContent ?? "";
     try {
       await navigator.clipboard.writeText(text.trim());
-      toast("Copied", "", "good", { brief: true });
+      result("Copied", "", "good", { brief: true });
     } catch {
-      toast("Could not copy", "The browser blocked the clipboard. Select the text and press Ctrl+C.", "bad");
+      result("Could not copy", "The browser blocked the clipboard. Select the text and press Ctrl+C.", "bad");
     }
   });
   document.addEventListener("kp:loaded", lock);
   follow();
-  return { load, refresh, toast, main, setBusy };
+  return { load, refresh, result, closeResult, main, setBusy };
 })();

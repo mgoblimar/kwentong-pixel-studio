@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from kpstudio.config import ProjectError
-from kpstudio.web.app import HERE, create_app, serve
+from kpstudio.web.app import BACKGROUND, FRAME, HERE, create_app, serve
 
 from test_phase3 import NOTE, add_note
 
@@ -25,6 +25,7 @@ def test_web_pages_actions_and_guards(project, make_short):
 
     page = client.get("/short/demo/01-test")
     assert page.status_code == 200 and "He struts through a mall." in page.text and 'data-action="make"' in page.text
+    assert all(f'<section class="tab" id="{tab}"' in page.text and f'href="#{tab}"' in page.text for tab in ("steps", "upload", "note", "details"))
 
     result = client.post("/action/demo/01-test/validate").json()
     assert result["ok"] and "01-test: valid" in result["text"]
@@ -104,6 +105,14 @@ def test_buttons_that_spend_modal_credits_ask_first():
 def test_the_header_says_laptop(project, make_short):
     make_short()
     assert ">Laptop</span>" in TestClient(create_app(project.root), base_url=LOCAL).get("/").text
+
+
+def test_colours_come_from_the_theme_only():
+    css = (HERE / "static" / "site.css").read_text(encoding="utf-8")
+    rest = css[:css.index('[data-theme="mochi"] {')] + css[css.index(":root {"):]
+    pages = [page.read_text(encoding="utf-8") for page in (HERE / "templates").glob("*.html")]
+    assert not [found for text in (rest, *pages) for found in re.findall(r"(?<!&)#[0-9a-fA-F]{6}\b|(?:color|background): ?#[0-9a-fA-F]{3}\b|\brgba?\(", text)]
+    assert all(f"{name}: {colour};" in css for name, colour in (("--bg", BACKGROUND), ("--frame", FRAME)))       # app.py repeats these two
 
 
 def test_home_screen_icon(project, make_short):

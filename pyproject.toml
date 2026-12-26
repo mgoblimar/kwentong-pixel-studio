@@ -31,7 +31,7 @@ kpstudio = "kpstudio.cli:main"
 include = ["kpstudio*"]
 
 [tool.setuptools.package-data]
-kpstudio = ["web/templates/*.html", "web/static/*"]
+kpstudio = ["web/templates/*.html", "web/static/*", "web/static/fonts/*", "web/static/ui/*"]
 
 [tool.ruff]
 line-length = 160

@@ -27,6 +27,10 @@
       {% if c.gif %}<span class="strip"><img class="pixel" loading="lazy" width="270" height="480" alt=""
         src="/still/{{ c.s.series }}/{{ c.s.slug }}?v={{ c.gif }}" data-gif="/media/{{ c.s.series }}/{{ c.s.slug }}/gif?v={{ c.gif }}"></span>{% endif %}
       <span class="card-text"><b>{{ c.s.title }}</b><span class="small muted clamp">{{ c.hook or "No hook line in the note yet" }}</span></span>
+      <span class="card-post">
+        {% for pip in c.pips %}<span class="pip {{ pip.look }}" title="{{ pip.text }}"><span class="icon {{ pip.platform }}" aria-hidden="true"></span><span class="hide">{{ pip.text }}</span></span>{% endfor %}
+        {% if c.planned[0] %}<span class="chip{% if c.planned[1] %} late{% endif %}" title="Planned date{{ ', overdue' if c.planned[1] }}"><span class="hide">{{ "Overdue, planned for " if c.planned[1] else "Planned for " }}</span>{{ c.planned[0] }}</span>{% endif %}
+      </span>
       <span class="next small{% if not c.flow.now %} over{% endif %}">{% if c.flow.now and c.flow.now != "posted" %}Next: {{ c.flow.todo[0]|lower }}{{ c.flow.todo[1:] }}{% else %}{{ c.flow.todo }}{% endif %}</span>
     </a>
     {% else %}
