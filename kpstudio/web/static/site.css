@@ -5,6 +5,8 @@
 @font-face { font-family: "Silkscreen"; src: url("fonts/Silkscreen-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Silkscreen"; src: url("fonts/Silkscreen-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "Departure Mono"; src: url("fonts/DepartureMono-Regular.woff2") format("woff2"); font-display: swap; }
+/* digits for headings: Pixelify draws 2, 5 and 8 almost alike, and shorts are told apart by number */
+@font-face { font-family: "Heading Digits"; src: url("fonts/DepartureMono-Regular.woff2") format("woff2"); font-display: swap; unicode-range: U+30-39; }
 
 [data-theme="mochi"] {
   color-scheme: light;
@@ -61,7 +63,7 @@
     var(--s2) calc(100% - var(--s1)), var(--s1) calc(100% - var(--s1)), var(--s1) calc(100% - var(--s2)), 0 calc(100% - var(--s2)));
 
   --ui: "Silkscreen", "Segoe UI", system-ui, sans-serif;
-  --head: "Pixelify Sans", "Segoe UI", system-ui, sans-serif;
+  --head: "Heading Digits", "Pixelify Sans", "Segoe UI", system-ui, sans-serif;
   --body: "Segoe UI", system-ui, sans-serif;
   --mono: "Departure Mono", ui-monospace, Consolas, monospace;
 }
