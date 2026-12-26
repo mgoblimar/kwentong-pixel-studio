@@ -30,7 +30,7 @@ A separate git repo, usually `../kwentong-pixel` (vault, assets, `shorts/<series
 - Upscale with nearest-neighbor only. Encode to a temp file, then swap: the MP4 may be open in a player.
 - The app edits only the vault frontmatter fields in `vault.FIELDS` and the `## Render log` section, line by line; never re-dump YAML. Only the Write tab changes a note's text, and only with the owner's own words.
 - Git in the content repo: commit only the paths the app wrote, never `add -A`.
-- An approval belongs to the exact output (`golden.json`, the fingerprint in `dance.json`). If the output changes, the owner approves again on the To check tab.
+- An approval belongs to the exact output (`golden.json`, the fingerprint in `dance.json`). If the output changes, the owner approves again on the short's page (Steps or Dance tab); the board's badges lead there.
 - Haiku runs lean through `claude -p` (no tools, MCP or settings). If it is missing, nothing is blocked.
 - Tools return short text, never images, except the contact sheet when asked.
 - The web page listens on 127.0.0.1 only. Plain JS, no build step; pixel art at whole-number zoom; 44 px targets on touch.

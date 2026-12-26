@@ -25,6 +25,13 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
   A click on a card opens the short; its GIF plays under the pointer. Below 1100 px one column shows at a time: swipe, or use the buttons above it.
 - **On a card:** its formats; YT, FB and TT (an extra platform by its first two letters) in the colour of their posting state (white open, yellow
   uploaded, blue scheduled, green posted, grey skipped); and the planned date, red when that day is over and a platform is neither posted, scheduled nor skipped.
+- **Badges:** along the bottom of a card, why the short waits on you. A click opens the place where that step is done:
+  - Watch: a video nobody approved (Steps). Approve script: an idea whose hook was checked (Steps). Hook: warn or fail (Steps)
+  - Pick art: an art run with no image kept and some not looked at, while there is no video (the Art tab, for that short)
+  - Dance: a dance, or a dance video, nobody approved (Dance). Post: the planned day is today or earlier and a platform is open, not just scheduled (Upload and posting)
+  - Checklist 2: open items under `## Checklist` in the note (Note). Not for an idea whose hook is not checked
+  - A posted short can only have Post. The number on the Shorts tab in the header is how many shorts have a badge.
+- **Old links:** `/review`, the To check tab that was, leads to Waiting on me, and its `#sections` to the matching badge.
 - **List** * `/?view=list`: the same shorts as a table. Title, Series and Planned sort it; a platform mark opens the short's Upload and posting tab.
 - **Archive** * `/?view=archive`: shorts posted everywhere they go, newest first, by month. A short whose note has no posting date (`yes`) goes by its planned
   date. A new platform in `[posting.extra]` brings them back to Posting, unless its `from` leaves them out.
@@ -32,26 +39,29 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
   a chip that would show nothing is left out. This week and Overdue take each other's place; the others narrow. A chip that is on is filled, and a click takes it off.
 - **Filters** * (`/#filters` opens it): boxes in one group widen, groups narrow. What is on shows once, beside the button: a click removes one, Clear all removes them all.
   Missing: not posted and not skipped, so a scheduled one is missing until its time. Overdue: the planned day is over and the short is not posted everywhere.
-  Waiting on me: the next step is art, review, post text or posting; not when only a schedule is left. Ready to post: approved, with post text, not posted everywhere.
+  Waiting on me * (`/?mine=yes`): the short has a badge; chips for each kind of badge then show too (`/?reason=hook`, or watch, script, art, dance, post, checklist). Ready to post: approved, with post text, not posted everywhere.
 - **Views:** six built-in ones, and your own: Save view keeps the filters under a name in this browser, Copy link copies the address.
 - **Keys:** `/` search, `F` filters, `Esc` close. Not while typing.
 - **Settings:** `[board] formats`, the values a note's `format` may have (default comedy, legend, inspirational, motivational, lesson).
-- **Files:** `index.html`, `board.js`, `views.js` (saved views), `board.py` (rows, filters, views), `posting.py` (the marks and the date), `workflow.py` (the next step)
+- **Files:** `index.html`, `board.js`, `views.js` (saved views), `board.py` (rows, filters, views), `review.py` (the reasons behind the badges), `posting.py` (the marks and the date), `workflow.py` (the next step)
 
 ### One short * `/short/<series>/<NN-slug>`
 - **Does:** the video, the steps from Idea to Posted, the note, and every action for that short.
-- **Reach:** a card on Shorts, or Open short on Write and To check.
+- **Reach:** a card or a badge on Shorts, or Open short on Write.
 - **Click:** the pink button in the Next box, above the tabs, does the next step: Check hook, Set to scripted, Create the scene, Open drafts or New art, Render frames,
   Make video, Approve this render, Write post, then Mark posted on the first platform that is still open and not scheduled.
   Copy post text is beside that last one.
 - **Format:** the buttons above the tabs turn a format on or off in the note's `format` list and commit the note. Same as `kpstudio set <short> format=comedy,lesson`.
 - **Tabs** (each has a link, such as `#upload`):
-  - Steps `#steps`: a row of cels, green when done, pink for now, an outline for to do. Posted lists the open platforms and is done when none is
+  - Steps `#steps`: a row of cels, green when done, pink for now, an outline for to do. Posted lists the open platforms and is done when none is.
+    Below it, when they wait on you: the preview to watch, the script with Approve script, and the hook's warnings. A short without a dance has Add a dance video here
+  - Dance * `#dance`, only with a dance or a dance video: Read the video, Person N, Make the dance, the beat 1 buttons, Save and update the preview, Approve dance.
+    Approved dances > Change it reopens one. Add a dance video adds another. Files of the older dance tool do not count
   - Upload and posting `#upload`: Save date (planned date and time), and the Upload panel described under Uploads
-  - Note `#note`: hook, scenes and catch, with Edit note
+  - Note `#note`: open checklist items, hook, scenes and catch, with Edit note and Open note in Obsidian
   - Details `#details`: All actions (the same buttons in any order, plus Set status; Make has two boxes: commit, and skip hook), and folded
     below them Post text, Contact sheet and Scene details
-- **Files:** `short.html`, `tabs.js`, `workflow.py`, `posting.py` (posted or not, per platform), `make.py` (render, encode, approve), `hook.py`, `post.py`
+- **Files:** `short.html`, `dance.html`, `tabs.js`, `workflow.py`, `review.py`, `dance_check.py`, `dance.py`, `posting.py` (posted or not, per platform), `make.py` (render, encode, approve), `hook.py`, `post.py`
 
 ### Write * `/write`
 - **Does:** new idea notes, and a list of the ideas and scripts to edit.
@@ -64,21 +74,6 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **Shows:** what the studio reads from the note, and the frontmatter (read-only).
 - **Files:** `edit.html`, `write.js`, `drafts.py`
 
-### To check * `/review`
-- **Does:** everything that waits on the owner, worked out from the files. Posted shorts are left out, except in To post.
-- **Click, by section** (a section shows only when it has something):
-  - Previews to watch: Watch the video
-  - To post: shorts with a platform that is not posted (scheduled ones too) whose planned date is today or earlier, or without a date
-    but approved and with post text. A title opens its Upload and posting tab
-  - Add a dance video: pick the short and the file, then Add video
-  - Dances to check: Read the video, Person N, Make the dance, the beat 1 buttons, Save and update the preview, Approve dance.
-    Approved dances > Change it reopens one
-  - Scripts to approve: Approve script
-  - Hook warnings, and Open checklist items: to read
-  - Art batches not run yet: Dry run (free), Run on Modal (costs credits)
-  - Art to pick from: an image opens it on the Art tab
-- **Files:** `review.html`, `review.py`, `dance_check.py`, `dance.py`
-
 ### Series * `/series`, and `/series/<name>` for one *
 - **Does:** parts, posted count and warnings; for one series also its trailer and a row per part, with YT, FB and TT: open, uploaded, scheduled, posted or skipped. View only.
 - **Click:** a series title, then a part to open its short. Fields are changed with `kpstudio set`.
@@ -88,8 +83,9 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **Does:** the drafts made on Modal, by run.
 - **Click:** Keep, Fix later or Reject under an image; the image for the large view (Raw or Cleaned, zoom, Reuse settings,
   Copy to art/). New art > Generate costs Modal credits. Run a batch file is folded inside the form.
+- **Batches** * `/art?view=batches`: the batch files of unposted shorts that have not been run. Dry run (free), Run on Modal (asks first, costs credits).
 - **Keys in the large view:** ← → move, K keep, F fix later, R reject, T raw or cleaned, + − zoom, 0 fit, Esc close.
-- **Files:** `art.html`, `art.js`, `gallery.py`, `art.py`, `art_modal.py` (runs on Modal)
+- **Files:** `art.html`, `art.js`, `gallery.py`, `review.py` (batches not run yet), `art.py`, `art_modal.py` (runs on Modal)
 
 ### Assets * `/assets`
 - **Does:** what is in the content repo's `assets/` and which shorts use it. View only.
@@ -177,6 +173,6 @@ Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. Al
 | `save_golden` | stores the approved output | `golden` | Approve this render |
 | `gen_art`, `gen_art_batch` | drafts on a Modal GPU; costs credits (`dry_run` is free) | `art`, `art-batch` | New art |
 | `copy_art` | puts a cleaned draft in the short's `art/` | `art-copy` | Copy to art/ |
-| `extract_dance` | a dance from the video in the short's `ref/` | `dance` | To check > Dances |
+| `extract_dance` | a dance from the video in the short's `ref/` | `dance` | One short > Dance |
 
 Only in the CLI: `pixelize` (redo the cleanup of a raw image, free), `migrate-posting`, `connections`, `web`, `mcp`. Only on the page: Upload, Check Facebook, Connect and Disconnect.

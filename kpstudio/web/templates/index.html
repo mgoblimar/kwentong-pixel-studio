@@ -56,7 +56,7 @@
   </details>
   <div class="pills" role="group" aria-label="Quick filters">
     {% for c in quick %}
-    {% set kind = "when" if c.name == "date" else "me" if c.name == "mine" else "where" if c.name in platforms else "what" %}
+    {% set kind = "when" if c.name == "date" else "me" if c.name in ("mine", "reason") else "where" if c.name in platforms else "what" %}
     {% if not loop.first and kind != last.kind %}<span class="split" aria-hidden="true"></span>{% endif %}{% set last.kind = kind %}
     <a class="pill" data-soft data-key="quick-{{ c.name }}-{{ c.value }}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}>{{ c.label }} {% if c.on %}<span class="cross" aria-hidden="true"></span>{% else %}<span class="muted">{{ c.count }}</span>{% endif %}</a>
     {% endfor %}
@@ -83,7 +83,7 @@
   <section class="col at-{{ stage }}{% if not cards %} none{% endif %}" id="col-{{ stage }}" aria-labelledby="head-{{ stage }}">
     <h2 id="head-{{ stage }}">{{ labels[stage] }} <span class="count">{{ cards|length }}</span></h2>
     {% for r in cards %}
-    <a class="card" href="/short/{{ r.short.ref }}">
+    <div class="card"><a class="card-main" href="/short/{{ r.short.ref }}">
       {% if r.gif %}<span class="strip"><img class="pixel" loading="lazy" width="270" height="480" alt=""
         src="/still/{{ r.short.ref }}?v={{ r.gif }}" data-gif="/media/{{ r.short.ref }}/gif?v={{ r.gif }}"></span>{% endif %}
       <span class="card-text"><b>{{ r.title }}</b><span class="small muted clamp">{{ r.hook or "No hook line in the note yet" }}</span></span>
@@ -92,8 +92,9 @@
         {% for pip in pips(r) %}<span class="pip {{ pip.look }}" title="{{ pip.text }}">{{ mark(pip) }}</span>{% endfor %}
         {{ day(r) }}
       </span>
-      <span class="next small{% if not r.flow.now %} over{% endif %}">{{ next(r) }}</span>
-    </a>
+      <span class="next small{% if not r.flow.now %} over{% endif %}">{{ next(r) }}</span></a>
+      {% if r.reasons %}<span class="tags badges" role="group" aria-label="Waiting on you: {{ r.title }}">{% for reason in r.reasons %}<a class="badge {{ reason.key }}" href="{{ badge_link(r.short, reason) }}">{{ reason.label }}</a>{% endfor %}</span>{% endif %}
+    </div>
     {% else %}
     <div class="empty small">{% if stage == "scripted" and not active %}<b>No scripts waiting</b>Check an idea's hook, then set it to scripted.{% else %}None here.{% endif %}</div>
     {% endfor %}

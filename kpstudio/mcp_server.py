@@ -206,7 +206,7 @@ def extract_dance(short: str, video: str = "", person: int = 0, counts: int = 0,
     It stops and asks when several people dance (person: number in ref/people.png) or no tempo is known (counts: beats in
     one round of a looping clip, else bpm). start: second of beat 1. post_bpm: tempo of the posted sound. rig: "tikbalang,kuya".
     Credit fields only as the user gave them; never guess a dancer. What is left out is kept from the last run.
-    preview_only=true makes the preview again after an edit of dance.json. The owner approves on the To check tab.
+    preview_only=true makes the preview again after an edit of dance.json. The owner approves on the short's Dance tab.
     pose="dwpose" tracks a hard clip on Modal and first says what would leave the computer; send_to_modal=true only after the
     owner said yes to sending this very clip. pose="local" goes back."""
     if preview_only:

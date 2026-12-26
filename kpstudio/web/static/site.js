@@ -67,6 +67,7 @@ const kp = (() => {
     const typed = keep ? keepers().map((el) => [el.name, el.type === "checkbox" ? el.checked : el.value]) : [];
     main.innerHTML = fresh.innerHTML;
     document.title = doc.title;
+    if (doc.getElementById("waiting")) $("waiting").replaceWith(doc.getElementById("waiting"));     // the header's count
     path = new URL(url, location.href).pathname;
     open.forEach((id) => $(id) && ($(id).open = true));
     typed.forEach(([name, value], i) => {

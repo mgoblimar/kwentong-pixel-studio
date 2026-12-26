@@ -1,3 +1,10 @@
+// The To check tab that was: its links went to a #section, which a browser keeps through the redirect but never sends to the server.
+(() => {
+  const OLD = { previews: "watch", "to-post": "post", dances: "dance", "add-video": "dance", danced: "dance", scripts: "script", hooks: "hook", drafts: "art", checklists: "checklist" };
+  const section = location.hash.slice(1);
+  if (Object.hasOwn(OLD, section)) location.replace("/?reason=" + OLD[section]);
+  else if (section === "batches") location.replace("/art?view=batches");
+})();
 // A card plays its GIF while the pointer or focus is on it; otherwise it is one still frame.
 (() => {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;

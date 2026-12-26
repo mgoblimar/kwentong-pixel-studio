@@ -71,7 +71,7 @@ def test_stages_and_kinds(filled):
     ("date=overdue", "04"), ("date=none", ""), ("from=2026-12-31&to=2027-01-03", "02 03"), ("from=soon", "04 01 02 03 00"),
     ("yt=posted", "04"), ("tt=skipped", "04"), ("fb=missing&stage=posting", "04"), ("tt=missing", "01 02 03 00"), ("fb=behind", "04"),
     ("yt=not_uploaded&kind=dance", "03"), ("video=idea", "04 01 00"), ("video=script", "02"), ("video=approved", "03"), ("video=ready", "03"),
-    ("mine=yes&stage=posting", "04"), ("creature=aswang", "01"), ("hook=none&stage=scripted", "02"), ("hook=pass", ""),
+    ("mine=yes&stage=posting", "04"), ("reason=post&stage=posting", "04"), ("reason=hook", ""), ("creature=aswang", "01"), ("hook=none&stage=scripted", "02"), ("hook=pass", ""),
     ("view=archive", "05"), ("sort=title", "00 01 02 03 04"), ("sort=part", "00 01 02 03 04")])
 def test_each_filter(filled, query, want):
     assert found(filled, query) == want

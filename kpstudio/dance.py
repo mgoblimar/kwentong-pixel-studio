@@ -131,7 +131,7 @@ def upload(project: Project, ref: str, filename: str, source):
     finally:
         part.unlink(missing_ok=True)
     return Report(lines=[f"saved {rel(project, dest)}: {seconds:.1f} s, {view['width']}x{view['height']}, {size / 1e6:.1f} MB",
-                         "next: Read the video, under Dances to check"])
+                         "next: Read the video, on the short's Dance tab"])
 
 
 def steady(video: Path, ref: Path) -> Path:

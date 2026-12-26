@@ -31,7 +31,7 @@ SENT_AT = {"youtube": "uploaded_at", "facebook": "facebook_at", "tiktok": "tikto
 STAMP = "%Y-%m-%d %H:%M"
 KEY = re.compile(r"[a-z][a-z0-9_]*")
 # already a name in the board's address (board.py), so not free for a platform
-TAKEN = ("yt", "fb", "tt", "q", "series", "stage", "format", "kind", "date", "from", "to", "video", "mine", "creature", "hook", "sort", "view")
+TAKEN = ("yt", "fb", "tt", "q", "series", "stage", "format", "kind", "date", "from", "to", "video", "mine", "reason", "creature", "hook", "sort", "view")
 
 
 @dataclass(frozen=True)
@@ -313,14 +313,11 @@ def planned_chip(project: Project, note: dict[str, str]) -> tuple[str, bool]:
     return f"{on.day} {on:%b}" + (f" {on.year}" if on.year != today.year else ""), on < today and waiting
 
 
-def due(project: Project, note: dict[str, str], ready: bool) -> bool:
-    """Belongs in To post: something is open, and its day has come, or it has no day but is ready."""
-    if not still_open(project, note):
+def due(project: Project, note: dict[str, str]) -> bool:
+    """The planned day has come and a platform is open. One with a schedule goes out by itself, so it does not count."""
+    if all(s.name == SCHEDULED for s in still_open(project, note).values()):
         return False
-    planned = note.get("planned_date", "")
-    if not planned:
-        return ready
     try:
-        return day.fromisoformat(planned) <= clock(project)[1].date()
+        return day.fromisoformat(note.get("planned_date", "")) <= clock(project)[1].date()
     except (ValueError, UploadError):
         return False

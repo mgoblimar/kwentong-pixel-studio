@@ -36,6 +36,7 @@ from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.encode import EncodeError
+from kpstudio.review import batches as unrun
 from kpstudio.schema import SceneError
 from kpstudio.series import formats as series_formats
 from kpstudio.upload import UploadError, facebook, panel, tiktok, youtube
@@ -196,7 +197,7 @@ def create_app(root: Path) -> FastAPI:
     web_host, allowed_login = access()
     app = FastAPI(title="Kwentong Pixel Studio", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
-    pages = Jinja2Templates(directory=HERE / "templates", context_processors=[lambda request: {"look": themes.look(project())}])
+    pages = Jinja2Templates(directory=HERE / "templates", context_processors=[lambda request: {"look": themes.look(project()), "waiting": waiting_count()}])
     pages.env.filters.update(querystring=querystring, viewer_items=viewer_items,
                              options=lambda values, names={}: [(v, names.get(v, v)) for v in values])
     pages.env.globals["assets_version"] = int(max(f.stat().st_mtime for f in (HERE / "static").rglob("*")))
@@ -208,6 +209,14 @@ def create_app(root: Path) -> FastAPI:
 
     def project() -> Project:
         return load_project(root)
+
+    def waiting_count() -> int:
+        """For the header of every page. A note that cannot be read is the board's to report, so the other pages still open."""
+        try:
+            return board.waiting(project())
+        except (OSError, ValueError, *ERRORS):
+            log.warning("the waiting count could not be made", exc_info=True)
+            return 0
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
@@ -256,7 +265,7 @@ def create_app(root: Path) -> FastAPI:
             "groups": board.groups(p, every, f, platforms), "views": board.views(platforms), "clear": board.address(f.cleared()),
             "tabs": {"board": board.address(replace(f, view="board")), "list": board.address(replace(f, view="list")), "archive": board.address(archive)},
             "archived": len(board.apply(every, archive, today)), "sort_links": {s: board.address(replace(f, sort=s)) for s in board.SORTS},
-            "pips": lambda r: posting.pips(p, r.meta), "planned": lambda r: posting.planned_chip(p, r.meta)})
+            "pips": lambda r: posting.pips(p, r.meta), "badge_link": review.link, "planned": lambda r: posting.planned_chip(p, r.meta)})
 
     @app.get("/icon-{size}.png")
     def icon(size: int):
@@ -287,9 +296,9 @@ def create_app(root: Path) -> FastAPI:
         return Response(sprite[0], media_type="image/png", headers={"Cache-Control": "no-cache"})
 
     @app.get("/review")
-    def review_page(request: Request):
-        p = project()
-        return pages.TemplateResponse(request, "review.html", {"r": review.waiting(p), "limits": dance.settings(p)})
+    def old_review_page():
+        """The To check tab that was. board.js sends its old #sections on to the board with their reason."""
+        return RedirectResponse("/?mine=1")
 
     @app.get("/short/{series}/{slug}")
     def short_page(request: Request, series: str, slug: str):
@@ -301,8 +310,10 @@ def create_app(root: Path) -> FastAPI:
         stages = {job["platform"]: job.get("stage", "")} if job.get("platform") and job.get("running") == f"upload {d.short.ref}" else {}
         note = vault.fields(vault.read(d.short.note))
         given = vault.items(note.get("format", ""))
+        dances = dance_check.items(p, d.short)
         return pages.TemplateResponse(request, "short.html", {
-            "d": d, "s": d.short, "mtime": mtime, "post": post, "statuses": STATUSES, "drafts": drafts,
+            "d": d, "s": d.short, "w": review.look(p, d), "dances": dances, "takes_video": dance_check.takes_video(d.short), "limits": dance.settings(p),
+            "note_url": "obsidian://open?path=" + quote(str(d.short.note.resolve()), safe=""), "mtime": mtime, "post": post, "statuses": STATUSES, "drafts": drafts,
             "youtube": youtube.connection(p), "facebook": facebook.connection(p), "tiktok": tiktok_connection(p), "panel": panel.view(p, d, stages, failed.get(d.short.ref)), "uploads": youtube.settings(p)["enabled"],
             "approved": workflow.approved(d), "thumbnail": any((d.short.folder / n).is_file() for n in youtube.THUMBNAIL_FILES), "folder": make.rel(p, d.short.folder),
             "youtube_id": note.get("youtube_id", ""), "facebook_id": note.get("facebook_id", ""), "planned": (note.get("planned_date", ""), note.get("planned_time", "")),
@@ -358,7 +369,7 @@ def create_app(root: Path) -> FastAPI:
             return {"ok": True, "text": "started", "started": True}
         return await run_in_threadpool(work)
 
-    @app.post("/dance/upload")
+    @app.post("/dance/add")
     async def dance_upload(request: Request):
         """A reference video for a short. The size is checked before the body is read."""
         size, most = request.headers.get("content-length", ""), dance.settings(project())["upload_mb"]
@@ -425,9 +436,10 @@ def create_app(root: Path) -> FastAPI:
 
     @app.get("/art")
     def art_page(request: Request, q: str = "", style: str = "", kind: str = "", short: str = "", day: str = "",
-                 review: str = "", form: str = "", open: str = ""):
+                 review: str = "", form: str = "", open: str = "", view: str = ""):
         p = project()
         known = shorts.all_shorts(p)
+        batches = unrun(p, {s.slug for s in known if s.status != "posted"})
         every = gallery.runs(p, [s.slug for s in known])
         found = [run for run in every if gallery.matches(run, style, kind, short, day, q)]
         items = [item for run in found for item in run.items]
@@ -442,6 +454,7 @@ def create_app(root: Path) -> FastAPI:
         if form in by_id:
             values = gallery.reuse(by_id[form][0], by_id[form][1].seed)
         return pages.TemplateResponse(request, "art.html", {
+            "view": "batches" if view == "batches" else "", "batches": batches,
             "known": [(s.ref, s.slug, s.title) for s in known], "groups": groups, "listed": listed, "total": len(by_id), "found": len(items), "cfg": cfg, "models": list(art.MODELS),
             "counts": {r: sum(gallery.shown(i, r) for i in items) for r in ("", "none", *gallery.MARKS)},
             "f": {"q": q, "style": style, "kind": kind, "short": short, "day": day, "review": review}, "form": form, "values": values,
