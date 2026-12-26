@@ -14,6 +14,7 @@
       <td>{{ r.out_on or "-" if f.view == "archive" else next(r) }}</td></tr>
 {% endmacro %}
 {% block main %}
+{% set last = namespace(kind="") %}
 <form class="finder" method="get" action="/" data-soft>
   <div class="bar">
     <h1>Shorts</h1>
@@ -31,9 +32,7 @@
       {% for key, text in (("board", "Board"), ("list", "List"), ("archive", "Archive")) %}<a data-soft data-key="view-{{ key }}" href="{{ tabs[key] }}"{% if f.view == key %} aria-current="true"{% endif %}>{{ text }}{% if key == "archive" %} <span class="count">{{ archived }}</span>{% endif %}</a>{% endfor %}
     </span>
   </div>
-  <div class="seg quick" role="group" aria-label="Quick filters">
-    {% for c in quick %}<a data-soft data-key="quick-{{ c.name }}-{{ c.value }}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}>{{ c.label }} <span class="count">{{ c.count }}</span></a>{% endfor %}
-  </div>
+  <div class="narrow">
   <details id="filters">
     <summary class="button" id="filters-open" aria-keyshortcuts="F">Filters{% if active %} <span class="count">{{ active|length }}</span>{% endif %}</summary>
     <div class="panel drawer">
@@ -55,12 +54,19 @@
       <div class="actions wide"><button type="button" data-close-filters>Show {{ shown }} short{{ "" if shown == 1 else "s" }}</button></div>
     </div>
   </details>
-  {% if active %}
-  <div class="seg active" role="group" aria-label="Filters that are on">
-    {% for c in active %}<a data-soft data-key="on-{{ c.name }}-{{ c.value }}" href="{{ c.href }}" aria-label="Remove filter {{ c.label }}">{{ c.label }}<span class="cross" aria-hidden="true"></span></a>{% endfor %}
-    <a class="plain-link" data-soft href="{{ clear }}">Clear all</a>
+  <div class="pills" role="group" aria-label="Quick filters">
+    {% for c in quick %}
+    {% set kind = "when" if c.name == "date" else "me" if c.name == "mine" else "where" if c.name in platforms else "what" %}
+    {% if not loop.first and kind != last.kind %}<span class="split" aria-hidden="true"></span>{% endif %}{% set last.kind = kind %}
+    <a class="pill" data-soft data-key="quick-{{ c.name }}-{{ c.value }}" href="{{ c.href }}"{% if c.on %} aria-current="true"{% endif %}>{{ c.label }} {% if c.on %}<span class="cross" aria-hidden="true"></span>{% else %}<span class="muted">{{ c.count }}</span>{% endif %}</a>
+    {% endfor %}
+    {% for c in active if (c.name, c.value) not in shown_quick %}
+    {% if loop.first and quick %}<span class="split" aria-hidden="true"></span>{% endif %}
+    <a class="pill" data-soft data-key="on-{{ c.name }}-{{ c.value }}" href="{{ c.href }}" aria-current="true" aria-label="Remove filter {{ c.label }}">{{ c.label }} <span class="cross" aria-hidden="true"></span></a>
+    {% endfor %}
+    {% if active %}<a class="clear" data-soft href="{{ clear }}">Clear all</a>{% endif %}
   </div>
-  {% endif %}
+  </div>
 </form>
 {% if not total %}
   <div class="empty"><b>No shorts in the vault yet</b>Add a note such as vault/Tikbalang Series/Shorts/01 Title.md and it shows up here.</div>

@@ -28,8 +28,9 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **List** * `/?view=list`: the same shorts as a table. Title, Series and Planned sort it; a platform mark opens the short's Upload and posting tab.
 - **Archive** * `/?view=archive`: shorts posted everywhere they go, newest first, by month. A short whose note has no posting date (`yes`) goes by its planned
   date. A new platform in `[posting.extra]` brings them back to Posting, unless its `from` leaves them out.
-- **Quick chips:** This week, Overdue, Waiting on me, Missing on Facebook, TikTok or an extra platform, Script only, Dance, No format yet. The number is what a click would show.
-- **Filters** * (`/#filters` opens it): boxes in one group widen, groups narrow. The filters that are on show below it; a click removes one, Clear all removes them all.
+- **Quick chips:** This week, Overdue, Waiting on me, Missing on Facebook, TikTok or an extra platform, Script only, Dance, No format yet. The number is what a click would show;
+  a chip that would show nothing is left out. This week and Overdue take each other's place; the others narrow. A chip that is on is filled, and a click takes it off.
+- **Filters** * (`/#filters` opens it): boxes in one group widen, groups narrow. What is on shows once, beside the button: a click removes one, Clear all removes them all.
   Missing: not posted and not skipped, so a scheduled one is missing until its time. Overdue: the planned day is over and the short is not posted everywhere.
   Waiting on me: the next step is art, review, post text or posting; not when only a schedule is left. Ready to post: approved, with post text, not posted everywhere.
 - **Views:** six built-in ones, and your own: Save view keeps the filters under a name in this browser, Copy link copies the address.

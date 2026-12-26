@@ -248,10 +248,11 @@ def create_app(root: Path) -> FastAPI:
         platforms, every, today = board.address_keys(p), board.rows(p), board.today_of(p)
         f = board.Filters.from_query(request.url.query, platforms)
         found, archive = board.apply(every, f, today), replace(f, view="archive", stage=(), sort="")
+        quick = board.quick(every, f, today, platforms)
         return pages.TemplateResponse(request, "index.html", {
             "f": f, "total": len(every), "shown": len(found), "platforms": platforms, "labels": board.LABELS["stage"], "sorts": board.SORTS,
             "columns": board.columns(found, f) if f.view == "board" else {}, "rows": found, "months": board.by_month(found),
-            "quick": board.quick(every, f, today, platforms), "active": board.active(f, platforms),
+            "quick": quick, "shown_quick": {(c.name, c.value) for c in quick}, "active": board.active(f, platforms),
             "groups": board.groups(p, every, f, platforms), "views": board.views(platforms), "clear": board.address(f.cleared()),
             "tabs": {"board": board.address(replace(f, view="board")), "list": board.address(replace(f, view="list")), "archive": board.address(archive)},
             "archived": len(board.apply(every, archive, today)), "sort_links": {s: board.address(replace(f, sort=s)) for s in board.SORTS},

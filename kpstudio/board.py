@@ -350,13 +350,16 @@ def label(name: str, value: str, platforms: dict[str, str]) -> str:
 
 
 def quick(every: list[Row], f: Filters, today: date, platforms: dict[str, str]) -> list[Choice]:
+    """The chips above the board: those that are on, and those that would still find something. The two dates take each other's place."""
     wanted = [("date", "week"), ("date", "overdue"), ("mine", "yes"), *((k, "missing") for k in ("fb", "tt") if k in platforms),
               ("video", "script"), ("kind", "dance"), ("format", "none"), *((k, "missing") for k in platforms if k not in SHORT_KEYS)]
     out = []
     for name, value in wanted:
-        on, other = value in f.values(name), f.toggle(name, value)
+        on = value in f.values(name)
+        other = replace(f, date=(value,)) if name == "date" and not on else f.toggle(name, value)
         text = f"Missing on {platforms[name]}" if name in platforms else label(name, value, platforms)
-        out.append(Choice(name, value, text, on, address(other), len(apply(every, f if on else other, today))))
+        if (count := len(apply(every, f if on else other, today))) or on:
+            out.append(Choice(name, value, text, on, address(other), count))
     return out
 
 

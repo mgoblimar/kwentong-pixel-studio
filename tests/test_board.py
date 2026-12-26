@@ -193,7 +193,7 @@ def test_the_page_in_every_view(filled):
     assert '<span class="chip mini">Comedy</span>' in page and 'id="filters"' in page and "data-saved-views" in page
     page = client.get("/?stage=idea&stage=scripted&format=comedy&format=legend&series=demo&fb=missing&q=r").text
     assert "/short/demo/02-rice" in page and "/short/demo/03-dance" not in page and "Clear all" in page
-    assert 'id="f-stage-idea" name="stage" value="idea" checked' in page and 'aria-label="Remove filter Facebook: missing"' in page
+    assert 'id="f-stage-idea" name="stage" value="idea" checked' in page and 'aria-label="Remove filter Idea"' in page
     page = client.get("/?view=archive").text
     assert "/short/demo/05-done" in page and "December 2026" in page and "/short/demo/01-mall" not in page
     page = client.get("/?view=list&sort=title&stage=idea").text
@@ -206,4 +206,13 @@ def test_quick_counts_match_a_click(filled):
     every, f, names = board.rows(filled), Filters.from_query("stage=idea"), board.address_keys(filled)
     for chip in board.quick(every, f, TODAY, names):
         clicked = Filters.from_query(chip.href.partition("?")[2], names)
-        assert chip.count == len(board.apply(every, clicked, TODAY)) and not chip.on
+        assert chip.count == len(board.apply(every, clicked, TODAY)) > 0 and not chip.on
+
+
+def test_quick_chips_never_lead_to_nothing_and_show_once(filled):
+    every, names = board.rows(filled), board.address_keys(filled)
+    chips = {c.value: c for c in board.quick(every, Filters.from_query("date=week"), TODAY, names) if c.name == "date"}
+    assert chips["week"].on and Filters.from_query(chips["overdue"].href[2:]).date == ("overdue",)       # one date takes the other's place
+    assert [c.label for c in board.quick(every, Filters.from_query("format=none&q=zzz"), TODAY, names)] == ["No format yet"]
+    page = client_for(filled).get("/?format=none&stage=idea").text
+    assert page.count('data-key="quick-format-none"') == 1 and "on-format-none" not in page and "on-stage-idea" in page
