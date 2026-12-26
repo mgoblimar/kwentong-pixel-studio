@@ -19,12 +19,24 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 ## Web tabs
 
 ### Shorts * `/`
-- **Does:** the board: every short from the vault in a column by status, with its next step.
+- **Does:** every short from the vault, as a board, a list or the archive, with filters that are kept in the address.
 - **Reach:** the first tab, or the name at the top left.
-- **Click:** a card to open the short; the series buttons; search by title or hook. A card plays its GIF under the pointer.
-- **On a card:** YT, FB and TT in the colour of their posting state (white open, yellow uploaded, blue scheduled, green posted, grey skipped), and the
-  planned date, red when that day is over and a platform is neither posted, scheduled nor skipped.
-- **Files:** `index.html`, `board.js`, `posting.py` (the marks and the date), `shorts.py`, `workflow.py` (the next step)
+- **Board:** columns Idea, Scripted, Animated and Posting. Posting: posted or scheduled on a platform it goes to, but not posted on all of them.
+  A click on a card opens the short; its GIF plays under the pointer. Below 1100 px one column shows at a time: swipe, or use the buttons above it.
+- **On a card:** its formats; YT, FB and TT (an extra platform by its first two letters) in the colour of their posting state (white open, yellow
+  uploaded, blue scheduled, green posted, grey skipped); and the planned date, red when that day is over and a platform is neither posted, scheduled nor skipped.
+- **List** * `/?view=list`: the same shorts as a table. Title, Series and Planned sort it; a platform mark opens the short's Upload and posting tab.
+- **Archive** * `/?view=archive`: shorts posted everywhere they go, newest first, by month. A short whose note has no posting date (`yes`) goes by its planned
+  date. A new platform in `[posting.extra]` brings them back to Posting, unless its `from` leaves them out.
+- **Quick chips:** This week, Overdue, Waiting on me, Missing on Facebook, TikTok or an extra platform, Script only, Dance, No format yet. The number is what a click would show;
+  a chip that would show nothing is left out. This week and Overdue take each other's place; the others narrow. A chip that is on is filled, and a click takes it off.
+- **Filters** * (`/#filters` opens it): boxes in one group widen, groups narrow. What is on shows once, beside the button: a click removes one, Clear all removes them all.
+  Missing: not posted and not skipped, so a scheduled one is missing until its time. Overdue: the planned day is over and the short is not posted everywhere.
+  Waiting on me: the next step is art, review, post text or posting; not when only a schedule is left. Ready to post: approved, with post text, not posted everywhere.
+- **Views:** six built-in ones, and your own: Save view keeps the filters under a name in this browser, Copy link copies the address.
+- **Keys:** `/` search, `F` filters, `Esc` close. Not while typing.
+- **Settings:** `[board] formats`, the values a note's `format` may have (default comedy, legend, inspirational, motivational, lesson).
+- **Files:** `index.html`, `board.js`, `views.js` (saved views), `board.py` (rows, filters, views), `posting.py` (the marks and the date), `workflow.py` (the next step)
 
 ### One short * `/short/<series>/<NN-slug>`
 - **Does:** the video, the steps from Idea to Posted, the note, and every action for that short.
@@ -32,6 +44,7 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **Click:** the pink button in the Next box, above the tabs, does the next step: Check hook, Set to scripted, Create the scene, Open drafts or New art, Render frames,
   Make video, Approve this render, Write post, then Mark posted on the first platform that is still open and not scheduled.
   Copy post text is beside that last one.
+- **Format:** the buttons above the tabs turn a format on or off in the note's `format` list and commit the note. Same as `kpstudio set <short> format=comedy,lesson`.
 - **Tabs** (each has a link, such as `#upload`):
   - Steps `#steps`: a row of cels, green when done, pink for now, an outline for to do. Posted lists the open platforms and is done when none is
   - Upload and posting `#upload`: Save date (planned date and time), and the Upload panel described under Uploads
@@ -105,6 +118,9 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
   Same as `kpstudio posted`. An upload with a schedule counts as posted once its time has passed (`<platform>_publish_at` in the note).
   The note's `status` becomes posted when no platform is open, and goes back to animated when an undo opens one; a schedule that passes
   changes `status` only at the next mark or check. `[posting] platforms` in `kpstudio.toml` lists the platforms (default: all three).
+- **Extra platforms:** a line under `[posting.extra]` in `kpstudio.toml`, such as `instagram = { name = "Instagram", from = "2027-01-01" }`, adds a card with
+  Mark posted, Undo and Not posting here, in the CLI and MCP too (`kpstudio posted <short> instagram`). Never an upload. With `from`, only shorts planned
+  on that day or later go there. The note gets `posted_<key>` and `<key>_url`. A wrong line is left out, and Settings says why.
 - **Check Facebook:** on the Facebook card, reads the Reel's date, link and state from Facebook into the note. Nothing changes there.
 - **Notes from before this:** `kpstudio migrate-posting` shows what it would fill in; `--write` does it, in one commit.
 - **Status without the page:** the `upload_status` MCP tool and `kpstudio upload-status` read the note's upload and posting fields. Neither can upload.
@@ -129,9 +145,10 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **Click:** Use on this device keeps a theme in this browser only. Follow the default goes back to `kpstudio.toml`.
 - **Default:** `[web] theme` (`"mochi"`), and `[web] dark_theme` (`"tikbalang"`) on a device that prefers dark. The browser's own bar and
   the home screen app always take the frame colour of `theme`. A wrong name counts as not set, and this page says so.
+- **Saved views of Shorts:** the views saved in this browser, to open or delete.
 - **Mascots:** `[web] mascots` maps a theme to an image in `assets/`, for example `mascots = { mochi = "assets/<path>.png" }`. It shows in the
   header and on the theme's card; a theme without one shows none.
-- **Files:** `settings.html`, `settings.js`, `web/themes.py`, `static/themes.css`, and the script in `base.html` that picks the theme
+- **Files:** `settings.html`, `settings.js`, `views.js`, `web/themes.py`, `static/themes.css`, and the script in `base.html` that picks the theme
 
 ## MCP tools
 

@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 
 from kpstudio.config import Project
 from kpstudio.schema import Scene
 
-EPISODE_FIELDS = ("creature", "teaser", "planned_date", "planned_time", "facebook_date", "facebook_time", "pinned_youtube", "pinned_tiktok", "lore_check")
+EPISODE_FIELDS = ("creature", "teaser", "planned_date", "planned_time", "facebook_date", "facebook_time", "pinned_youtube", "pinned_tiktok", "lore_check", "format")
 UPLOAD_FIELDS = ("youtube_id", "youtube_status", "uploaded_at")      # written by an upload
 FACEBOOK_FIELDS = ("facebook_id", "facebook_status", "facebook_at")
 POSTING_FIELDS = ("posted_youtube", "posted_facebook", "posted_tiktok", "youtube_url", "facebook_url", "tiktok_url", "youtube_publish_at", "facebook_publish_at",
@@ -133,11 +134,13 @@ def find_note(project: Project, scene: Scene) -> Path:
     raise VaultError(f"note for {scene.series}/{scene.id}: expected one, found {found}; set 'slug: {scene.id}' in its frontmatter")
 
 
-def set_fields(path: Path, values: dict[str, str]) -> list[str]:
-    """Set frontmatter fields in place; returns the keys that changed."""
-    bad = [k for k in values if k not in FIELDS]
+def set_fields(path: Path, values: dict[str, str], platforms: Iterable[str] = ()) -> list[str]:
+    """Set frontmatter fields in place; returns the keys that changed. platforms: the extra ones of [posting.extra],
+    which add posted_<key> and <key>_url to FIELDS."""
+    allowed = (*FIELDS, *(f for p in platforms for f in (f"posted_{p}", f"{p}_url")))
+    bad = [k for k in values if k not in allowed]
     if bad:
-        raise VaultError(f"not allowed to edit: {', '.join(bad)} (allowed: {', '.join(FIELDS)})")
+        raise VaultError(f"not allowed to edit: {', '.join(bad)} (allowed: {', '.join(allowed)})")
     if "status" in values and values["status"] not in STATUSES:
         raise VaultError(f"status must be one of {', '.join(STATUSES)}")
     text = read(path)

@@ -21,6 +21,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 from collections.abc import Callable
+from dataclasses import replace
 from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, HTTPException, Request
@@ -30,12 +31,13 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image, ImageDraw
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, assets, dance, dance_check, drafts, gallery, hook, make, posting, review, series, shorts, vault, workflow
+from kpstudio import art, assets, board, dance, dance_check, drafts, gallery, hook, make, posting, review, series, shorts, vault, workflow
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError
+from kpstudio.series import formats as series_formats
 from kpstudio.upload import UploadError, facebook, panel, tiktok, youtube
 from kpstudio.vault import STATUSES, VaultError
 from kpstudio.web import themes
@@ -62,6 +64,12 @@ def set_planned(project: Project, ref: str, form: dict) -> make.Report:
     if not values:
         return make.Report(lines=[f"{make.rel(project, short.note)}: unchanged"])
     return series.set_fields(project, ref, values)
+
+
+def set_format(project: Project, ref: str, form: dict) -> make.Report:
+    """Turns one format on or off. The rest of the note's list stays as it is."""
+    now, value = vault.items(vault.fields(vault.read(shorts.resolve(project, ref).note)).get("format", "")), form.get("format", "")
+    return series.set_fields(project, ref, {"format": ", ".join([*(v for v in now if v != value), *([value] if form.get("on") == "on" else [])])})
 
 
 def number(form: dict, key: str, default: int) -> int:
@@ -110,6 +118,7 @@ ACTIONS: dict[str, Callable[[Project, str, dict], make.Report]] = {
     "golden": lambda p, ref, form: make.save_golden(p, ref),
     "status": set_status,
     "planned": set_planned,
+    "format": set_format,
     "posted": lambda p, ref, form: posting.mark(p, ref, form.get("platform", ""), form.get("date", ""), form.get("time", ""), form.get("url", "")),
     "posted-undo": lambda p, ref, form: posting.mark(p, ref, form.get("platform", ""), undo=True),
     "skip": lambda p, ref, form: posting.mark(p, ref, form.get("platform", ""), skip=True),
@@ -234,23 +243,20 @@ def create_app(root: Path) -> FastAPI:
         return counts
 
     @app.get("/")
-    def index(request: Request, status: str = "", series: str = "", q: str = ""):
+    def index(request: Request):
         p = project()
-        every = shorts.all_shorts(p)
-        drafts, words, columns = draft_counts(p, every), q.lower().split(), {st: [] for st in STATUSES}
-        for s in every:
-            if (status and s.status != status) or (series and s.series != series):
-                continue
-            d = shorts.details_of(p, s, strict=False)
-            if not all(w in f"{s.title} {s.slug} {d.brief['hook']}".lower() for w in words):
-                continue
-            gif = d.files.get("gif")
-            columns.setdefault(s.status, []).append({"s": s, "hook": d.brief["hook"], "flow": workflow.flow(p, d, drafts.get(s.slug, 0)),
-                                                     "gif": int(gif.stat().st_mtime) if gif else 0,
-                                                     "pips": posting.pips(p, d.meta), "planned": posting.planned_chip(p, d.meta)})
+        platforms, every, today = board.address_keys(p), board.rows(p), board.today_of(p)
+        f = board.Filters.from_query(request.url.query, platforms)
+        found, archive = board.apply(every, f, today), replace(f, view="archive", stage=(), sort="")
+        quick = board.quick(every, f, today, platforms)
         return pages.TemplateResponse(request, "index.html", {
-            "columns": columns, "shown": sum(map(len, columns.values())), "total": len(every), "status": status, "series": series,
-            "q": q, "all_series": sorted({s.series for s in every})})
+            "f": f, "total": len(every), "shown": len(found), "platforms": platforms, "labels": board.LABELS["stage"], "sorts": board.SORTS,
+            "columns": board.columns(found, f) if f.view == "board" else {}, "rows": found, "months": board.by_month(found),
+            "quick": quick, "shown_quick": {(c.name, c.value) for c in quick}, "active": board.active(f, platforms),
+            "groups": board.groups(p, every, f, platforms), "views": board.views(platforms), "clear": board.address(f.cleared()),
+            "tabs": {"board": board.address(replace(f, view="board")), "list": board.address(replace(f, view="list")), "archive": board.address(archive)},
+            "archived": len(board.apply(every, archive, today)), "sort_links": {s: board.address(replace(f, sort=s)) for s in board.SORTS},
+            "pips": lambda r: posting.pips(p, r.meta), "planned": lambda r: posting.planned_chip(p, r.meta)})
 
     @app.get("/icon-{size}.png")
     def icon(size: int):
@@ -271,7 +277,7 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/settings")
     def settings_page(request: Request):
         return pages.TemplateResponse(request, "settings.html", {
-            "themes": list(themes.every().values()), "swatches": themes.SWATCHES, "problems": themes.problems(project())})
+            "themes": list(themes.every().values()), "swatches": themes.SWATCHES, "problems": themes.problems(project()) + posting.problems(project())})
 
     @app.get("/mascot/{theme}")
     def mascot(theme: str):
@@ -294,12 +300,13 @@ def create_app(root: Path) -> FastAPI:
         drafts = draft_counts(p, shorts.all_shorts(p)).get(d.short.slug, 0)
         stages = {job["platform"]: job.get("stage", "")} if job.get("platform") and job.get("running") == f"upload {d.short.ref}" else {}
         note = vault.fields(vault.read(d.short.note))
+        given = vault.items(note.get("format", ""))
         return pages.TemplateResponse(request, "short.html", {
             "d": d, "s": d.short, "mtime": mtime, "post": post, "statuses": STATUSES, "drafts": drafts,
             "youtube": youtube.connection(p), "facebook": facebook.connection(p), "tiktok": tiktok_connection(p), "panel": panel.view(p, d, stages, failed.get(d.short.ref)), "uploads": youtube.settings(p)["enabled"],
             "approved": workflow.approved(d), "thumbnail": any((d.short.folder / n).is_file() for n in youtube.THUMBNAIL_FILES), "folder": make.rel(p, d.short.folder),
             "youtube_id": note.get("youtube_id", ""), "facebook_id": note.get("facebook_id", ""), "planned": (note.get("planned_date", ""), note.get("planned_time", "")),
-            "flow": workflow.flow(p, d, drafts), "names": posting.PLATFORMS, "out": d.short.status == "posted" or posting.started(p, note), "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
+            "flow": workflow.flow(p, d, drafts), "names": posting.names(p), "formats": list(dict.fromkeys((*series_formats(p), *given))), "given": given, "out": d.short.status == "posted" or posting.started(p, note), "shots": [shorts.shot_line(shot) for shot in d.scene.shots] if d.scene else [],
             "note": make.rel(p, d.short.note), "commit": p.settings.get("git", {}).get("commit", True)})
 
     @app.get("/still/{series}/{slug}")

@@ -64,6 +64,11 @@
     </section>
     {% if d.scene_error %}<p class="problem small">{{ d.scene_error }}</p>{% endif %}
 
+    <div class="formats" role="group" aria-label="Formats">
+      <span class="small muted">Format</span>
+      {% for name in formats %}<button data-action="format" data-key="format-{{ name }}" data-send="{{ {"format": name, "on": "" if name in given else "on"}|querystring|replace("?", "", 1) }}" data-label="Format {{ name }}" aria-pressed="{{ "true" if name in given else "false" }}">{{ name|capitalize }}</button>{% endfor %}
+    </div>
+
     <nav class="tabs" aria-label="Parts of this short">
       {% for id, label in (("steps", "Steps"), ("upload", "Upload and posting"), ("note", "Note"), ("details", "Details")) %}<a href="#{{ id }}" data-key="tab-{{ id }}"{% if loop.first %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
     </nav>

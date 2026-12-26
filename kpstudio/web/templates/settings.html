@@ -24,6 +24,12 @@
     {% endfor %}
   </div>
 </section>
+<section class="panel" aria-labelledby="views-title">
+  <h2 id="views-title">Saved views of Shorts</h2>
+  <p class="gap">Kept in this browser only. Save one from the Views menu on <a href="/">Shorts</a>.</p>
+  <ul class="saved" data-saved-views></ul>
+  <p class="small muted" data-no-views hidden>None saved yet.</p>
+</section>
 <section class="panel" aria-labelledby="default-title">
   <h2 id="default-title">Default for every device</h2>
   <p class="gap">Now {{ look.theme.name }}, and {{ look.dark_theme.name }} on devices that prefer dark. To change it, edit these lines under <code>[web]</code> in <code>kpstudio.toml</code>, then reload:</p>
@@ -32,4 +38,5 @@ dark_theme = "{{ look.dark_theme.key }}"</pre>
   <p class="small muted gap">Themes: {% for t in themes %}<code>{{ t.key }}</code>{{ ", " if not loop.last }}{% endfor %}.</p>
 </section>
 {% endblock %}
-{% block scripts %}<script src="/static/settings.js?v={{ assets_version }}"></script>{% endblock %}
+{% block scripts %}<script src="/static/views.js?v={{ assets_version }}"></script>
+<script src="/static/settings.js?v={{ assets_version }}"></script>{% endblock %}

@@ -1,9 +1,11 @@
-"""Where a short stands on each platform: YouTube, Facebook and TikTok, one by one.
+"""Where a short stands on each platform: YouTube, Facebook, TikTok and those of [posting.extra], one by one.
 
 Worked out from the note each time. A date in posted_<platform> is the owner's word or Facebook's own answer. A scheduled
 upload counts as posted only once <platform>_publish_at has passed, in the [youtube] time zone; YouTube and TikTok cannot
 be asked, so that is the plan and not a proof.
-Settings: [posting] platforms, the ones a short goes to unless its note lists them in skip_platforms.
+Settings: [posting] platforms, the ones a short goes to unless its note lists them in skip_platforms. [posting.extra]
+adds platforms that are only marked by hand, never uploaded to: instagram = { name = "Instagram", from = "2027-01-01" }.
+With from, only shorts planned on that day or later go there.
 """
 
 from __future__ import annotations
@@ -22,10 +24,14 @@ PLATFORMS = {"youtube": "YouTube", "facebook": "Facebook", "tiktok": "TikTok"}
 SHORT = {"youtube": "YT", "facebook": "FB", "tiktok": "TT"}
 DEFAULT = ("youtube", "tiktok", "facebook")
 SKIPPED, POSTED, BY_SCHEDULE, SCHEDULED, UPLOADED, NOT_UPLOADED = "skipped", "posted", "posted_by_schedule", "scheduled", "uploaded", "not_uploaded"
+NOT_MEANT = "not_meant"          # an extra platform's from date leaves this short out
 PUBLIC = (POSTED, BY_SCHEDULE)
 ID_URL = {"youtube": "https://www.youtube.com/shorts/", "facebook": "https://www.facebook.com/reel/"}
 SENT_AT = {"youtube": "uploaded_at", "facebook": "facebook_at", "tiktok": "tiktok_at"}
 STAMP = "%Y-%m-%d %H:%M"
+KEY = re.compile(r"[a-z][a-z0-9_]*")
+# already a name in the board's address (board.py), so not free for a platform
+TAKEN = ("yt", "fb", "tt", "q", "series", "stage", "format", "kind", "date", "from", "to", "video", "mine", "creature", "hook", "sort", "view")
 
 
 @dataclass(frozen=True)
@@ -38,6 +44,46 @@ class State:
     @property
     def public(self) -> bool:
         return self.name in PUBLIC
+
+
+@dataclass(frozen=True)
+class Extra:
+    name: str
+    start: day | None = None     # its from setting
+
+
+def read_extras(project: Project) -> tuple[dict[str, Extra], list[str]]:
+    """The platforms of [posting.extra], and what is wrong with the lines that are left out."""
+    listed = project.settings.get("posting", {}).get("extra", {})
+    if not isinstance(listed, dict):
+        return {}, ["[posting.extra] must be a table of key = { name = \"...\" }."]
+    found, wrong = {}, []
+    for key, given in listed.items():
+        name, start = (given.get("name"), given.get("from")) if isinstance(given, dict) else (None, None)
+        if not KEY.fullmatch(key) or key in PLATFORMS or key in TAKEN:
+            wrong.append(f"[posting.extra] {key}: this key cannot be used. Use small letters, digits and _, and not a name the studio has already.")
+        elif not isinstance(name, str) or not name.strip():
+            wrong.append(f"[posting.extra] {key} needs a name, as in {key} = {{ name = \"{key.capitalize()}\" }}.")
+        else:
+            try:
+                found[key] = Extra(name.strip(), day.fromisoformat(str(start)) if start is not None else None)
+            except ValueError:
+                wrong.append(f"[posting.extra] {key}: from = \"{start}\" is not YYYY-MM-DD.")
+    return found, wrong
+
+
+def extras(project: Project) -> dict[str, Extra]:
+    return read_extras(project)[0]
+
+
+def problems(project: Project) -> list[str]:
+    """For the Settings page; everywhere else a wrong line counts as not there."""
+    return read_extras(project)[1]
+
+
+def names(project: Project) -> dict[str, str]:
+    """Every platform a short can be marked on, with its name."""
+    return PLATFORMS | {key: extra.name for key, extra in extras(project).items()}
 
 
 def clock(project: Project) -> tuple[tzinfo, datetime]:
@@ -94,6 +140,8 @@ def on_platform(project: Project, note: dict[str, str], platform: str, now: date
     if posted and valid(posted):
         date = "" if posted.lower() == "yes" else posted
         return State(POSTED, date, url, f"Posted on {said(date)}" if date else "Posted, date not known")
+    if platform not in PLATFORMS:
+        return State(NOT_UPLOADED, "", url, "Not posted")
     if status == "scheduled":
         at = note.get(f"{platform}_publish_at", "")
         if at and passed(project, at, now):
@@ -110,17 +158,35 @@ def on_platform(project: Project, note: dict[str, str], platform: str, now: date
 def state(project: Project, note: dict[str, str], platform: str, now: datetime | None = None) -> State:
     if platform in skipped(note):
         return State(SKIPPED, text="Not posting here")
-    return on_platform(project, note, platform, now)
+    found, start = on_platform(project, note, platform, now), starts(project, platform)
+    if start and not found.public and not meant(note, start):
+        return State(NOT_MEANT, text=f"Only for shorts planned from {said(start.isoformat())}")
+    return found
+
+
+def starts(project: Project, platform: str) -> day | None:
+    return extras(project)[platform].start if platform not in PLATFORMS else None
+
+
+def meant(note: dict[str, str], start: day) -> bool:
+    planned = when(note.get("planned_date", ""))
+    return planned is not None and planned.date() >= start
 
 
 def platforms(project: Project) -> list[str]:
+    """The ones a short goes to: [posting] platforms, then every extra one."""
     wanted = project.settings.get("posting", {}).get("platforms", DEFAULT)
-    return [p for p in wanted if p in PLATFORMS]
+    return [*(p for p in wanted if p in PLATFORMS), *extras(project)]
+
+
+def in_order(project: Project) -> list[str]:
+    """The same platforms, always in the order the pages show them."""
+    return [p for p in names(project) if p in platforms(project)]
 
 
 def targets(project: Project, note: dict[str, str]) -> list[str]:
     leave = skipped(note)
-    return [p for p in platforms(project) if p not in leave]
+    return [p for p in platforms(project) if p not in leave and (not (start := starts(project, p)) or meant(note, start))]
 
 
 def still_open(project: Project, note: dict[str, str]) -> dict[str, State]:
@@ -130,7 +196,7 @@ def still_open(project: Project, note: dict[str, str]) -> dict[str, State]:
 
 
 def started(project: Project, note: dict[str, str]) -> bool:
-    return any(on_platform(project, note, p).public for p in PLATFORMS)
+    return any(on_platform(project, note, p).public for p in names(project))
 
 
 def done(project: Project, note: dict[str, str]) -> bool:
@@ -140,11 +206,11 @@ def done(project: Project, note: dict[str, str]) -> bool:
 
 def brief(project: Project, note: dict[str, str]) -> dict[str, str]:
     """A few words per platform for a table: {'YT': 'posted 2026-12-25', 'FB': 'scheduled 2026-12-27 10:00', 'TT': 'open'}."""
-    words = {SKIPPED: "skipped", POSTED: "posted", BY_SCHEDULE: "posted", SCHEDULED: "scheduled", UPLOADED: "uploaded", NOT_UPLOADED: "open"}
+    words = {SKIPPED: "skipped", POSTED: "posted", BY_SCHEDULE: "posted", SCHEDULED: "scheduled", UPLOADED: "uploaded", NOT_UPLOADED: "open", NOT_MEANT: "-"}
     out = {}
-    for p in (p for p in PLATFORMS if p in platforms(project)):
+    for p in in_order(project):
         s = state(project, note, p)
-        out[SHORT[p]] = " ".join(x for x in (words[s.name], s.date if s.name in (*PUBLIC, SCHEDULED) else "") if x)
+        out[SHORT.get(p) or names(project)[p]] = " ".join(x for x in (words[s.name], s.date if s.name in (*PUBLIC, SCHEDULED) else "") if x)
     return out
 
 
@@ -164,7 +230,7 @@ def cleared(note: dict[str, str], *keys: str) -> dict[str, str]:
 def save(project: Project, short: shorts.Short, values: dict[str, str], message: str, report: Report) -> list[str]:
     """Write the fields, move status when that finishes or reopens the short, and commit the note. Returns the changed keys."""
     was = done(project, vault.fields(vault.read(short.note)))
-    changed = vault.set_fields(short.note, values)
+    changed = vault.set_fields(short.note, values, extras(project))
     now = done(project, vault.fields(vault.read(short.note)))
     status = "posted" if now and short.status != "posted" else "animated" if was and not now and short.status == "posted" else ""
     if status:
@@ -190,17 +256,18 @@ def moment(project: Project, date: str, time: str) -> str:
 def mark(project: Project, ref: str, platform: str, date: str = "", time: str = "", url: str = "",
          undo: bool = False, skip: bool | None = None) -> Report:
     """Say that a short is posted on a platform, take that back, or skip the platform for this short. Nothing is sent anywhere."""
-    if platform not in PLATFORMS:
-        return Report().fail(f"error: platform must be one of {', '.join(PLATFORMS)}")
+    known = names(project)
+    if platform not in known:
+        return Report().fail(f"error: platform must be one of {', '.join(known)}")
     if (undo or skip is not None) and (date or time or url or (undo and skip is not None)):
         return Report().fail("error: undo, skip and unskip each go alone, without a date, time or link")
     if url and not re.fullmatch(r"https://\S+", url.strip()):
         return Report().fail("error: the link must start with https://")
-    short, name = shorts.resolve(project, ref), PLATFORMS[platform]
+    short, name = shorts.resolve(project, ref), known[platform]
     note = vault.fields(vault.read(short.note))
     leave, before = skipped(note), on_platform(project, note, platform)
     if skip is not None:
-        some = [p for p in PLATFORMS if (skip if p == platform else p in leave)]
+        some = [p for p in dict.fromkeys((*known, *leave)) if (skip if p == platform else p in leave)]
         values = {"skip_platforms": f"[{', '.join(some)}]"} if some else cleared(note, "skip_platforms")
         what = f"not posting on {name}" if skip else f"posting on {name} after all"
     elif undo:
@@ -219,16 +286,19 @@ def mark(project: Project, ref: str, platform: str, date: str = "", time: str = 
     if not save(project, short, values, f"docs: {short.slug} {what}", report):
         report.lines[0] += " (unchanged)"
     left = still_open(project, vault.fields(vault.read(short.note)))
-    report.add(f"still open: {', '.join(PLATFORMS[p] + (' (scheduled)' if s.name == SCHEDULED else '') for p, s in left.items())}" if left else "nothing is open")
+    report.add(f"still open: {', '.join(known[p] + (' (scheduled)' if s.name == SCHEDULED else '') for p, s in left.items())}" if left else "nothing is open")
     return report
 
 
 def pips(project: Project, note: dict[str, str]) -> list[dict[str, str]]:
-    """One mark per platform for a card. The page has a colour for each of the five looks; a passed schedule looks posted."""
-    out = []
-    for p in (p for p in PLATFORMS if p in platforms(project)):
+    """One mark per platform for a card, none where the short is not meant to go. The page has a colour for each of the
+    five looks; a passed schedule looks posted. letters: what an extra platform shows, as it has no icon."""
+    out, known = [], names(project)
+    for p in in_order(project):
         s = state(project, note, p)
-        out.append({"platform": p, "look": POSTED if s.public else s.name, "text": f"{PLATFORMS[p]}: {s.text[0].lower()}{s.text[1:]}"})
+        if s.name != NOT_MEANT:
+            out.append({"platform": p, "look": POSTED if s.public else s.name, "text": f"{known[p]}: {s.text[0].lower()}{s.text[1:]}",
+                        "letters": "" if p in PLATFORMS else known[p][:2].upper()})
     return out
 
 
