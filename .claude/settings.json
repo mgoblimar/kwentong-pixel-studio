@@ -1,0 +1,19 @@
+{
+  "enabledPlugins": {
+    "claude-mem@thedotmack": false
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && PATH=\"$PWD/.venv/Scripts:$PWD/.venv/bin:$PATH\" python scripts/after_edit.py",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

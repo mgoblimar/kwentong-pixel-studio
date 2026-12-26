@@ -2,7 +2,10 @@
 __pycache__/
 *.egg-info/
 .pytest_cache/
-.claude/
+.claude/*
+!.claude/settings.json
+!.claude/commands/
+look/
 .env
 .env.*
 art-out/
