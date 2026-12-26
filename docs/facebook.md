@@ -43,6 +43,7 @@ If Facebook asks for a login configuration, make one under **Facebook Login for 
 
 - **Text:** a Reel shows no title of its own, so the title is the first line. Then the same as on YouTube: the description, source note, dance credit and hashtags from `post.md`. TODO in one of these is refused.
 - **Scheduled or draft:** scheduled at the note's `planned_time`, or `[youtube] publish_time` without one, when `planned_date` is 30 minutes to 29 days ahead. Otherwise, or when the short is already marked as posted, it is a draft that you publish in Meta Business Suite.
+- **Its own date:** `facebook_date` and `facebook_time` in the note replace the planned ones for Facebook only: `kpstudio set <short> facebook_date=2026-12-28 facebook_time=14:00`. With a `facebook_date`, a short that is posted elsewhere can be scheduled too.
 - **Checks:** 3 to 90 seconds, 9:16, at least 540x960, 24 to 60 frames a second.
 - **Sound:** Facebook asks for 48 kHz stereo AAC, and its docs do not say whether a video without an audio track is accepted. So the studio sends a copy: Studio sound is the same `<slug>_studio.mp4` as for YouTube (-14 LUFS), Silent has a silent track and is made in the short's `render/` folder. The exported MP4 is never changed.
 - **Keep as draft:** shown when the Reel would be scheduled. It starts ticked for a short that needs a song (it has a `dance*.json`, or `post.md` says "the export is silent"), and Facebook itself starts unticked there, so it does not go out without its song.

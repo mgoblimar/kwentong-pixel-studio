@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, parse_qsl, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
-from kpstudio import encode, shorts, vault
+from kpstudio import encode, series, shorts, vault
 from kpstudio.upload import UploadError, facebook, secrets, youtube
 from kpstudio.web.app import create_app
 
@@ -217,6 +217,23 @@ def test_both_platforms_use_the_planned_time(ready, meta, google):
     assert send(ready).ok and youtube.upload(ready, REF).ok
     assert google.video["status"]["publishAt"] == f"{planned}T19:30:00+08:00"
     assert int(meta.reels[0]["scheduled_publish_time"]) == int(datetime.fromisoformat(f"{planned}T19:30:00+08:00").timestamp())
+
+
+def test_facebook_can_have_its_own_date(ready, meta, google):
+    sign_in(ready)
+    test_upload.sign_in(ready)
+    planned = plan_in(ready, 10)
+    own = str((datetime.now(UTC) + timedelta(days=12)).date())
+    assert not series.set_fields(ready, REF, {"facebook_time": "2pm"}).ok
+    assert series.set_fields(ready, REF, {"facebook_date": own, "facebook_time": "14:00"}, commit=False).ok
+    assert send(ready).ok and youtube.upload(ready, REF).ok
+    assert google.video["status"]["publishAt"] == f"{planned}T18:00:00+08:00"
+    assert int(meta.reels[0]["scheduled_publish_time"]) == int(datetime.fromisoformat(f"{own}T14:00:00+08:00").timestamp())
+    vault.set_fields(shorts.resolve(ready, REF).note, {"status": "posted"})
+    d = shorts.details(ready, REF)
+    assert facebook.plan(ready, d, "77").when is None                            # a second copy never posts itself
+    vault.set_fields(d.short.note, {"facebook_id": ""})
+    assert facebook.plan(ready, d).when is not None
 
 
 def test_a_wrong_planned_time_is_not_guessed(ready):

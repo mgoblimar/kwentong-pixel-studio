@@ -118,10 +118,13 @@ def set_status(short: str, status: str) -> str:
 
 @server.tool(structured_output=False)
 def set_fields(short: str, creature: str | None = None, teaser: str | None = None, planned_date: str | None = None,
+               facebook_date: str | None = None, facebook_time: str | None = None,
                pinned_youtube: str | None = None, pinned_tiktok: str | None = None, lore_check: str | None = None) -> str:
     """Set episode fields in the short's note and commit it; only the fields given change, "" clears one.
-    creature: "a, b"; teaser: auto, none, a shot id of the next part, or <NN-slug>/<shot>; planned_date: YYYY-MM-DD."""
+    creature: "a, b"; teaser: auto, none, a shot id of the next part, or <NN-slug>/<shot>; planned_date: YYYY-MM-DD;
+    facebook_date and facebook_time (18:00): only when Facebook differs from the planned date."""
     values = {k: v for k, v in {"creature": creature, "teaser": teaser, "planned_date": planned_date,
+                                "facebook_date": facebook_date, "facebook_time": facebook_time,
                                 "pinned_youtube": pinned_youtube, "pinned_tiktok": pinned_tiktok,
                                 "lore_check": lore_check}.items() if v is not None}
     return run(series.set_fields, short, values)

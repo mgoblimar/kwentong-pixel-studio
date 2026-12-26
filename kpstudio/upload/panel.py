@@ -189,6 +189,8 @@ def status(project: Project, ref: str) -> Report:
     short = shorts.resolve(project, ref)
     note = vault.fields(vault.read(short.note))
     report = Report(lines=[f"{short.ref}: planned {' '.join(x for x in (note.get('planned_date'), note.get('planned_time')) if x) or 'no date'}"])
+    if own := [note[k] for k in ("facebook_date", "facebook_time") if note.get(k)]:
+        report.add(f"Facebook's own date: {' '.join(own)}")
     for name, sent, answered in (("YouTube", vault.UPLOAD_FIELDS, ("upload_sound", "made_for_kids", "ai_content")),
                                  ("Facebook", vault.FACEBOOK_FIELDS, ("facebook_sound", "facebook_ai"))):
         found = note.get(sent[0], "")

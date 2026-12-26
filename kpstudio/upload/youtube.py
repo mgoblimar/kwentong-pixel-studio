@@ -300,20 +300,20 @@ def video_text(text: str) -> dict:
     return {"title": clean(parts["Title"], TITLE_MAX), "description": clean("\n\n".join(x for x in lines if x), TEXT_MAX), "tags": tags}
 
 
-def publish_at(note: dict[str, str], cfg: dict) -> datetime | None:
+def publish_at(note: dict[str, str], cfg: dict, day_key: str = "planned_date", hour_key: str = "planned_time") -> datetime | None:
     """planned_date at planned_time, else at the usual time; None without a date or when it is not safely ahead."""
-    planned, hour = note.get("planned_date", ""), note.get("planned_time", "")
+    planned, hour = note.get(day_key, ""), note.get(hour_key, "")
     if not planned:
         return None
     try:
         day = date.fromisoformat(planned)
     except ValueError:
-        raise UploadError(f"planned_date '{planned}' is not YYYY-MM-DD") from None
+        raise UploadError(f"{day_key} '{planned}' is not YYYY-MM-DD") from None
     try:
         at = clock.fromisoformat(hour or str(cfg["publish_time"]))
     except ValueError:
         if hour:
-            raise UploadError(f"planned_time '{hour}' must look like 18:00") from None
+            raise UploadError(f"{hour_key} '{hour}' must look like 18:00") from None
         raise UploadError("[youtube] publish_time in kpstudio.toml must look like 18:00") from None
     when = datetime.combine(day, at, zone(cfg))
     return when if when - now() > LEAD else None

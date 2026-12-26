@@ -331,11 +331,13 @@ def clean(key: str, value: str) -> str:
         if not TEASER.match(value):
             raise vault.VaultError("teaser is auto, none, a shot id of the next part, or <NN-slug>/<shot>")
         return value
-    if key == "planned_date" and value:
+    if key in ("planned_date", "facebook_date") and value:
         try:
             date.fromisoformat(value)
         except ValueError:
-            raise vault.VaultError(f"planned_date '{value}' is not YYYY-MM-DD") from None
+            raise vault.VaultError(f"{key} '{value}' is not YYYY-MM-DD") from None
+    if key == "facebook_time" and value and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+        raise vault.VaultError(f"facebook_time '{value}' must look like 18:00")
     return vault.scalar(value)
 
 

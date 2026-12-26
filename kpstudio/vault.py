@@ -14,7 +14,7 @@ from pathlib import Path
 from kpstudio.config import Project
 from kpstudio.schema import Scene
 
-EPISODE_FIELDS = ("creature", "teaser", "planned_date", "pinned_youtube", "pinned_tiktok", "lore_check")
+EPISODE_FIELDS = ("creature", "teaser", "planned_date", "facebook_date", "facebook_time", "pinned_youtube", "pinned_tiktok", "lore_check")
 UPLOAD_FIELDS = ("youtube_id", "youtube_status", "uploaded_at")      # written by an upload
 FACEBOOK_FIELDS = ("facebook_id", "facebook_status", "facebook_at")
 ANSWER_FIELDS = ("made_for_kids", "ai_content", "upload_sound", "facebook_ai", "facebook_sound")      # what the owner answered at the last upload
