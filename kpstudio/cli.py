@@ -26,6 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--status", default="")
     cmd.add_argument("--series", default="")
     for name, help_text in (("show", "one short: note, scene.json, exports, last render"),
+                            ("upload-status", "what the short's note says about its uploads (reads only)"),
                             ("new", "scaffold scene.json from the vault note"),
                             ("hook", "check the note's hook line against the hook rules (Haiku)"),
                             ("post", "rewrite post.md with Haiku"),
@@ -153,6 +154,8 @@ def dispatch(project, args) -> make.Report:
         return dance.extract(project, args.short, args.name, args.video, args.person, args.bpm, args.start, args.counts, args.beats,
                              args.post_bpm, args.mirror, args.rig, args.bold, {k: getattr(args, k) for k in dance.CREDIT if getattr(args, k)},
                              pose=args.pose, send=args.send)
+    if args.command == "upload-status":
+        return panel.status(project, args.short)
     if args.command == "connections":
         return panel.setup(project)
     if args.command == "sprites":

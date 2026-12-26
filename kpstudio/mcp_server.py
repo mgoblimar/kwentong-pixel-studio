@@ -14,6 +14,7 @@ from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project
 from kpstudio.encode import EncodeError
 from kpstudio.schema import SceneError, load_scene
+from kpstudio.upload import panel
 from kpstudio.vault import STATUSES, VaultError
 
 ERRORS = (ProjectError, SceneError, AudioError, EncodeError, VaultError, ArtError)
@@ -50,6 +51,12 @@ def list_shorts(status: str = "", series: str = "") -> str:
 def get_short(short: str) -> str:
     """One short: note hook, scenes and catch, scene.json shots, exports, last render."""
     return run(shorts.get_short, short)
+
+
+@server.tool(structured_output=False)
+def upload_status(short: str) -> str:
+    """Whether a short is on YouTube and Facebook, from its note: status, ID, upload time, last answers. Read-only; only the owner uploads, on the web page."""
+    return run(panel.status, short)
 
 
 @server.tool(structured_output=False)

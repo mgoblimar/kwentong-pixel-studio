@@ -122,13 +122,17 @@ def test_card_states(ready, google, monkeypatch):
     assert ">Sent<" in client.get(f"/short/{REF}").text
 
 
-def test_sound_starts_silent_only_for_a_dance(ready):
+def test_sound_starts_silent_only_for_a_dance(ready, google):
     d = shorts.details(ready, REF)
     assert panel.view(ready, d).answers.sound == "studio"
-    (d.short.folder / "dance.json").write_text("{}")
+    vault.set_fields(d.short.note, {"upload_sound": "silent"})                   # the last answer wins
     assert panel.view(ready, d).answers.sound == "silent"
-    vault.set_fields(d.short.note, {"upload_sound": "studio"})                   # the last answer wins
-    assert panel.view(ready, d).answers.sound == "studio"
+    vault.set_fields(d.short.note, {"upload_sound": "studio"})
+    (d.short.folder / "dance.json").write_text("{}")                             # but a dance has no studio sound
+    assert panel.view(ready, d).answers.sound == "silent"
+    sign_in(ready)
+    page = web(ready).get(f"/short/{REF}").text
+    assert '<option value="studio" disabled>' in page and "this short needs a song" in page
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")

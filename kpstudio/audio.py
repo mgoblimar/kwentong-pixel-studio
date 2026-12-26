@@ -29,6 +29,9 @@ from kpstudio.schema import Scene
 
 SFX_DIR = "assets/audio/sfx"
 DEFAULT_FADE_S = 0.05
+SILENCE_LUFS = -70.0      # the gate of the loudness standard
+LIMIT_DB = -2.0           # AAC adds up to about 1 dB to the peaks
+LEVEL_TRIES = 5
 
 
 class AudioError(Exception):
@@ -160,6 +163,40 @@ def loudness(src: Path, dst: Path, target_lufs: float, true_peak: float = -1.5) 
     if run.returncode != 0 or not out:
         raise AudioError(f"loudness pass failed: {run.stderr.strip()[-400:]}")
     return float(m["input_i"]), float(json.loads(out.group(0))["output_i"])
+
+
+def level(path: Path) -> float | None:
+    """Integrated loudness in LUFS of a WAV or of a video's sound; None is silence."""
+    run = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af", "loudnorm=print_format=json",
+                          "-f", "null", "-"], capture_output=True, text=True, errors="replace")
+    found = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", run.stderr)
+    if run.returncode != 0 or not found:
+        raise AudioError(f"loudness measure failed: {run.stderr.strip()[-400:]}")
+    lufs = float(json.loads(found.group(0))["input_i"])
+    return lufs if lufs > SILENCE_LUFS else None
+
+
+def match_level(src: Path, dst: Path, target_lufs: float, seconds: float) -> None:
+    """src at target_lufs as a 48 kHz stereo WAV of exactly that many seconds. loudness() stops short of the target when the
+    peaks are in the way; this turns the sound up and limits the peaks, and measures until it fits."""
+    now = level(src)
+    if now is None:
+        raise AudioError(f"{src.name} is silent")
+    gain = 0.0
+    for _ in range(LEVEL_TRIES):
+        gain += target_lufs - now
+        # stereo first: turning mono into stereo lowers each side by 3 dB. 192 kHz: the limiter also sees the peaks between samples
+        chain = (f"aformat=channel_layouts=stereo,volume={gain:.3f}dB,aresample=192000,alimiter=limit={10 ** (LIMIT_DB / 20):.4f}:attack=5:release=60:level=false,"
+                 f"aresample=48000,apad,atrim=end={seconds:.6f}")
+        run = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-vn", "-af", chain, "-c:a", "pcm_s16le", str(dst)],
+                             capture_output=True, text=True, errors="replace")
+        if run.returncode != 0:
+            raise AudioError(f"level pass failed: {run.stderr.strip()[-400:]}")
+        now = level(dst)
+        if now is None:
+            raise AudioError(f"{src.name} came out silent")
+        if abs(now - target_lufs) <= 0.1:
+            return
 
 
 def library(root: Path, query: str = "") -> list[str]:

@@ -32,7 +32,7 @@ from pathlib import Path
 from kpstudio import encode, gitops, shorts, vault
 from kpstudio.config import Project
 from kpstudio.make import Report, rel
-from kpstudio.upload import UploadError, secrets, youtube
+from kpstudio.upload import UploadError, secrets, sound, youtube
 from kpstudio.upload.youtube import STATE_S, TRIES, Connection, Reply, send
 
 VERSION = "v27.0"
@@ -409,9 +409,10 @@ def upload(project: Project, ref: str, stage: Callable[[str], object], answers: 
         return Report().fail(f"error: {p.problem}")
     if answers.draft:
         p = replace(p, when=None)
-    source = d.files["mp4"]
-    silent = answers.sound == "silent" or not measure(source, source.stat().st_mtime_ns).sound
-    movie = encode.with_stereo(source, short.folder / "render" / f"{short.slug}_facebook_{'silent' if silent else 'studio'}.mp4", silent)
+    if answers.sound == "studio":
+        movie, about = sound.studio_copy(project, d)
+    else:
+        movie, about = encode.with_stereo(d.files["mp4"], short.folder / "render" / f"{short.slug}_facebook_silent.mp4", silent=True), ""
     stat = movie.stat()
     print_ = hashlib.sha256(json.dumps([page["id"], movie.name, stat.st_size, stat.st_mtime_ns]).encode()).hexdigest()
     waiting = (page.get("pending") or {}).get(short.ref) or {}
@@ -444,7 +445,7 @@ def upload(project: Project, ref: str, stage: Callable[[str], object], answers: 
     cfg = youtube.settings(project)
     at = youtube.now().astimezone(youtube.zone(cfg))
     report = Report(lines=["uploaded to Facebook: " + page["name"],
-                           f"Facebook posts it on {p.when:%a %d %b %Y, %H:%M}" if state == "scheduled" and p.when else "it is a draft; publish it in Meta Business Suite"])
+                           f"Facebook posts it on {p.when:%a %d %b %Y, %H:%M}" if state == "scheduled" and p.when else "it is a draft; publish it in Meta Business Suite"] + ([about] if about else []))
     try:
         vault.set_fields(short.note, {"facebook_id": vault.scalar(video_id), "facebook_status": state,
                                       "facebook_at": vault.scalar(f"{at:%Y-%m-%d %H:%M}"), **answers.note()})
