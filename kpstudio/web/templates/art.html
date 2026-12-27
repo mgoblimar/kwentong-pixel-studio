@@ -14,8 +14,9 @@
   <h1>Art</h1>
   <span class="seg" role="group" aria-label="Review">
     {% for value, label in (("", "Not rejected"), ("none", "Not reviewed"), ("keep", "Keep"), ("fix", "Fix later"), ("reject", "Rejected")) %}
-    <a data-soft data-key="review-{{ value }}" href="{{ link({'review': value}) }}"{% if f.review == value %} aria-current="true"{% endif %}>{{ label }} <span class="count" data-count="{{ value }}">{{ counts[value] }}</span></a>
+    <a data-soft data-key="review-{{ value }}" href="{{ link({'review': value}) }}"{% if f.review == value and not view %} aria-current="true"{% endif %}>{{ label }} <span class="count" data-count="{{ value }}">{{ counts[value] }}</span></a>
     {% endfor %}
+    <a data-soft data-key="view-batches" href="/art?view=batches"{% if view %} aria-current="true"{% endif %}>Batches <span class="count">{{ batches|length }}</span></a>
   </span>
   <a class="button push{% if not form %} primary{% endif %}" data-soft data-key="form" href="{{ link({'form': '' if form else 'new'}) }}">{{ "Close form" if form else "New art" }}</a>
 </div>
@@ -49,6 +50,22 @@
 </section>
 {% endif %}
 
+{% if view %}
+<section class="check-list" aria-labelledby="batches"><h2 id="batches">Art batches not run yet</h2>
+  {% for b in batches %}
+  <article class="panel" data-action-base="/art">
+    <h3>{{ b.file }}</h3>
+    <p class="gap">{{ b.rows|length }} prompts, {{ b.images }} images. Running it uses Modal credits.</p>
+    <details id="batch-{{ loop.index }}"><summary>Prompts</summary>
+      <ul class="plain small">{% for row in b.rows %}<li><b>{{ row.label }}</b> ×{{ row.count }}: {{ row.prompt }}</li>{% endfor %}</ul>
+    </details>
+    <p class="actions"><button data-action="batch" data-send="batch={{ b.file|urlencode }}&amp;dry_run=on" data-label="Dry run">Dry run</button>
+      <button class="primary" data-action="batch" data-send="batch={{ b.file|urlencode }}" data-label="Art batch" data-confirm="Generate {{ b.images }} images on Modal now?">Run on Modal</button></p>
+  </article>
+  {% else %}<div class="empty"><b>No batch is waiting</b>A batch file shows here until one of its prompts has been run.</div>
+  {% endfor %}
+</section>
+{% else %}
 <form class="bar" method="get" action="/art" data-soft>
   <input id="q" type="search" name="q" value="{{ f.q }}" placeholder="Search prompts" aria-label="Search prompts">
   {{ choose("style", "Style", styles|options(names)) }}
@@ -87,6 +104,7 @@
   {% else %}<b>No images match</b>Try another word, or clear the filters.{% endif %}
 </div>
 {% endfor %}
+{% endif %}
 <script type="application/json" id="items">{{ listed|viewer_items|tojson }}</script>
 {% endblock %}
 {% block scripts %}

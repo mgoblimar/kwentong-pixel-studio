@@ -32,7 +32,7 @@ from playwright.sync_api import Browser, Page, Playwright, sync_playwright
 from playwright.sync_api import Error as BrowserError
 from tools import ROOT
 
-from kpstudio import series, shorts
+from kpstudio import dance_check, series, shorts
 from kpstudio.config import Project, ProjectError, find_project, load_project
 from kpstudio.schema import SceneError, load_scene
 from kpstudio.upload import sound
@@ -102,11 +102,13 @@ def pages(project: Project, short: str) -> dict[str, str]:
     """Name and address of what is worth a picture. The short is the one asked for, else one with a video."""
     known = shorts.all_shorts(project)
     one = shorts.resolve(project, short) if short else next((s for s in known if (project.path("exports") / s.series / s.slug / f"{s.slug}.mp4").is_file()), None)
-    found = {"shorts": "/", "shorts-filters": "/#filters", "shorts-list": "/?view=list", "shorts-archive": "/?view=archive", "write": "/write", "to-check": "/review", "series": "/series", "art": "/art", "art-form": "/art?form=new", "assets": "/assets", "connections": "/connections", "settings": "/settings"}
+    found = {"shorts": "/", "shorts-filters": "/#filters", "shorts-waiting": "/?mine=yes", "shorts-list": "/?view=list", "shorts-archive": "/?view=archive", "write": "/write", "series": "/series", "art": "/art", "art-form": "/art?form=new", "art-batches": "/art?view=batches", "assets": "/assets", "connections": "/connections", "settings": "/settings"}
     if notes := series.series_notes(project):
         found["one-series"] = f"/series/{notes[0].key}"
     if one:
         found |= {"short": f"/short/{one.ref}", "upload": f"/short/{one.ref}#upload", "note": f"/short/{one.ref}#note", "details": f"/short/{one.ref}#details", "edit-note": f"/write/{one.ref}"}
+    if dancing := next((s for s in ([one] if one else []) + known if dance_check.items(project, s)), None):
+        found["dance"] = f"/short/{dancing.ref}#dance"
     return found
 
 

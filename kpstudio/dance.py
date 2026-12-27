@@ -131,7 +131,7 @@ def upload(project: Project, ref: str, filename: str, source):
     finally:
         part.unlink(missing_ok=True)
     return Report(lines=[f"saved {rel(project, dest)}: {seconds:.1f} s, {view['width']}x{view['height']}, {size / 1e6:.1f} MB",
-                         "next: Read the video, under Dances to check"])
+                         "next: Read the video, on the short's Dance tab"])
 
 
 def steady(video: Path, ref: Path) -> Path:
@@ -538,7 +538,7 @@ def extract(project: Project, ref: str, name: str = "", video: str = "", person:
     movie = dance_check.preview(project, short.folder, name)
     report.add(f"wrote {rel(project, dest)}; watch {rel(project, movie)} and check {rel(project, picture)}")
     if not dance_check.approved(result):
-        report.add("not approved yet: the To check tab, or --approve")
+        report.add("not approved yet: the short's Dance tab, or --approve")
     if not (source["dancer"] or source["handle"]):
         report.add("WARN no credit yet: add --dancer or --handle, and --link")
     return report

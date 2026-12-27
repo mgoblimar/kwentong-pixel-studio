@@ -6,6 +6,18 @@
   <label class="check small" title="Commit the short's sources and note after make"><input type="checkbox" name="commit"{% if commit %} checked{% endif %}> commit</label>
   <label class="check small" title="Render even if the hook check fails"><input type="checkbox" name="skip_hook"> skip hook</label>
 {% endmacro %}
+{% macro add_video() %}
+<details class="panel add-video" id="add-video"><summary>Add a dance video</summary>
+  <div data-action-base="/dance" data-fields>
+    <div class="fields">
+      <input type="hidden" name="short" value="{{ s.ref }}">
+      <label class="field grow">Video<input type="file" name="video" accept="video/*,.gif,.mkv"></label>
+    </div>
+    <p class="small muted">Up to {{ limits.upload_mb }} MB and {{ limits.upload_s }} seconds. It is saved in the short's ref/ folder and is never committed or posted.</p>
+    <p class="actions gap"><button class="primary" data-action="add" data-keep-on-fail data-label="Add video">Add video</button></p>
+  </div>
+</details>
+{% endmacro %}
 <div class="bar">
   <h1><a href="/">Shorts</a> <span class="muted">/</span> {{ s.title }}</h1>
   <span class="muted small">{{ s.series }}, {{ s.status }}</span>
@@ -70,7 +82,7 @@
     </div>
 
     <nav class="tabs" aria-label="Parts of this short">
-      {% for id, label in (("steps", "Steps"), ("upload", "Upload and posting"), ("note", "Note"), ("details", "Details")) %}<a href="#{{ id }}" data-key="tab-{{ id }}"{% if loop.first %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+      {% for id, label in (("steps", "Steps"), ("dance", "Dance" if dances else ""), ("upload", "Upload and posting"), ("note", "Note"), ("details", "Details")) if label %}<a href="#{{ id }}" data-key="tab-{{ id }}"{% if loop.first %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
     </nav>
 
     <section class="tab" id="steps" aria-label="Steps">
@@ -86,7 +98,46 @@
           {% endfor %}
         </ol>
       </div>
+      {% if w.reasons %}<div class="check-list waiting">
+      {% if "watch" in w.keys %}
+      <article class="panel"><h3>Preview to watch</h3>
+        {% if w.outdated %}<p class="gap failed">The scene changed after this video was made, so it may be out of date.</p>
+        {% else %}<p class="gap">Watch it with sound, then approve it.</p>
+        {% if flow.action != "golden" %}<p class="actions gap"><button data-action="golden" data-label="Approve" data-confirm="Approve this render? It stores the output as the short's golden.json.">Approve this render</button></p>{% endif %}{% endif %}
+      </article>
+      {% endif %}
+      {% if "script" in w.keys %}
+      <article class="panel"><h3>Script to approve</h3>
+    <p class="gap"><b>Hook:</b> {{ d.brief.hook }} <span class="small muted">(check: {{ w.hook_level }})</span></p>
+    <ul class="plain">{% for line in d.scenes %}<li>{{ line }}</li>{% endfor %}</ul>
+    <p class="gap"><b>Catch:</b> {{ d.brief.catch or "none yet" }}</p>
+    {% if w.shot_list %}
+    <details id="shots"><summary>Shot list</summary>
+      <div class="scroll gap"><table class="grid wrap">
+        <thead><tr>{% for c in w.shot_list[0] %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for row in w.shot_list[1:] %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+    {% endif %}
+    <p class="actions"><button class="primary" data-action="status" data-send="status=scripted" data-label="Approve {{ s.title }}">Approve script</button></p>
+      </article>
+      {% endif %}
+      {% if "hook" in w.keys %}
+      <article class="panel"><h3>Hook: {{ w.hook_level }}</h3>
+        <p class="gap">{{ d.brief.hook }}</p>
+        <ul class="plain small">{% for line in w.hook_lines %}<li>{{ line }}</li>{% endfor %}</ul>
+      </article>
+      {% endif %}
+      </div>{% endif %}
+      {% if takes_video and not dances %}{{ add_video() }}{% endif %}
     </section>
+
+    {% if dances %}
+    <section class="tab" id="dance" aria-label="Dance">
+      {% include "dance.html" %}
+      {% if takes_video %}{{ add_video() }}{% endif %}
+    </section>
+    {% endif %}
 
     <section class="tab" id="upload" aria-label="Upload and posting">
       <div class="fields planned" data-fields>
@@ -99,7 +150,8 @@
     </section>
 
     <section class="tab" id="note" aria-label="Note">
-      <div class="bar tight"><h2>Note</h2><a class="button" href="/write/{{ s.series }}/{{ s.slug }}">Edit note</a></div>
+      <div class="bar tight"><h2>Note</h2><a class="button" href="/write/{{ s.series }}/{{ s.slug }}">Edit note</a> <a href="{{ note_url }}" title="{{ note }}">Open note in Obsidian</a></div>
+      {% if "checklist" in w.keys %}<div class="panel gap"><h3>Open checklist items</h3><ul class="gap">{% for item in w.open_items %}<li>{{ item }}</li>{% endfor %}</ul><p class="small">Tick them in the note.</p></div>{% endif %}
       <p class="gap"><b>Hook:</b> {{ d.brief.hook or "none yet" }}</p>
       {% if d.scenes %}<ul class="plain">{% for line in d.scenes %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
       <p class="gap"><b>Catch:</b> {{ d.brief.catch or "none yet" }}</p>

@@ -91,7 +91,7 @@ button:disabled { opacity: 0.55; cursor: wait; }
 .primary, .primary:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 .primary:focus-visible { outline-color: var(--on-accent); }
 .primary:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
-:is(button, .button, .seg a, .card, .thumb):focus-visible { outline: var(--px) solid var(--focus); outline-offset: -6px; }
+:is(button, .button, .seg a, .card-main, .thumb):focus-visible { outline: var(--px) solid var(--focus); outline-offset: -6px; }
 
 select, input, textarea { font: 15px/1.4 var(--body); background: var(--panel); padding: 6px 10px; box-shadow: var(--sunken); }
 select { font: 16px/1.15 var(--ui); max-width: 100%; }
@@ -219,7 +219,8 @@ summary { cursor: pointer; font: 16px/1.3 var(--ui); }
 .col.at-scripted > h2 { background: var(--uploaded); color: var(--ink); }
 .col.at-animated > h2 { background: var(--blue); color: var(--ink); }
 .col.at-posting > h2 { background: var(--good); color: var(--ink); }
-.card { display: block; margin-bottom: 14px; text-decoration: none; }
+.card { display: block; margin-bottom: 14px; }
+.card-main { display: block; color: inherit; text-decoration: none; }
 .card:hover { background: var(--raise); }
 .strip { display: flex; justify-content: center; align-items: center; height: 150px; overflow: hidden; background: var(--ink); border-bottom: var(--line); }
 .strip img { flex: none; }
@@ -240,6 +241,10 @@ a.pip:focus-visible { outline-offset: -4px; }
 .chip.late { background: var(--bad); color: var(--panel); }
 .next { display: block; border-top: var(--line); padding: 8px 12px; background: var(--next); color: var(--on-accent); font: 16px/1.2 var(--ui); }
 .next.over { background: none; color: var(--text); }
+.badges { position: relative; z-index: 1; padding: 8px 12px 10px; border-top: var(--line); }      /* above the card's own frame */
+.badge { display: inline-flex; align-items: center; min-height: 28px; padding: 2px 8px; border: var(--line); clip-path: var(--notch); background: var(--raise); color: var(--text); font: 14px/1.2 var(--body); text-decoration: none; }
+.badge:hover { background: var(--panel); text-decoration: underline; }
+.badge:focus-visible { outline-offset: -5px; }
 
 /* ---------- one short ---------- */
 .short { display: grid; grid-template-columns: 405px minmax(0, 1fr); gap: 32px; align-items: start; }
@@ -373,12 +378,12 @@ section.panel + section.panel { margin-top: 18px; }
 .list .month th { background: var(--raise); font: 600 20px/1.2 var(--head); }
 .problem ul { margin: 6px 0 0; padding-left: 20px; }
 
-/* ---------- to check ---------- */
+/* ---------- what waits on the owner, on a short and on Art ---------- */
 .check-list { margin-bottom: 34px; }
 .check-list > h2 { padding-bottom: 7px; margin-bottom: 14px; border-bottom: var(--line); }
 .check-list .panel { margin-bottom: 18px; }
 .check-list .panel details { margin: 8px 0; }
-.check-list .sheet { max-height: 420px; }
+.check-list.waiting { margin: 20px 0 0; }
 .dance-video { display: block; width: 100%; max-width: 1056px; max-height: 70dvh; margin: 10px 0; background: var(--ink); }
 .add-video { padding: 0 16px; margin-bottom: 24px; }
 .add-video summary { padding: 12px 0; }
@@ -495,7 +500,7 @@ section.panel + section.panel { margin-top: 18px; }
   details { padding: 2px 0; }
   summary { min-height: 44px; padding: 10px 0; }
   .result-head button { min-width: 72px; }
-  .drawer .check, .saved a, .pill { min-height: 44px; }
+  .drawer .check, .saved a, .pill, .badge { min-height: 44px; }
   .clear { padding: 12px 8px; }
   .grid a.pip { padding: 4px; }
   a.draft-link, .grid a:not(.pip) { padding: 10px 0; display: inline-block; }

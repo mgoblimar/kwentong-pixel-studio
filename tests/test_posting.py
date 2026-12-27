@@ -206,20 +206,21 @@ def test_pages_and_actions_use_the_same_text(ready, capsys):
     assert "Posted: no" in panel.status(ready, REF).text()
 
 
-def test_to_post_and_the_series_row(ready):
+def test_due_and_the_series_row(ready):
     def listed():
-        return [t.short.slug for t in review.waiting(ready).to_post]
+        return [s.slug for s in shorts.all_shorts(ready) if "post" in {r.key for r in review.reasons(ready, s)}]
 
     assert listed() == []                                                        # planned in 10 days
     put(ready, planned_date="2026-12-20")
-    assert listed() == ["01-test"] and 'id="to-post"' in client_for(ready).get("/review").text
-    put(ready, planned_date="")
-    assert listed() == []                                                        # no date and not approved
-    (shorts.resolve(ready, REF).folder / "golden.json").write_text("{}")
     assert listed() == ["01-test"]
-    put(ready, posted_youtube="2026-12-20", posted_tiktok="yes", facebook_status="scheduled", facebook_publish_at="2099-01-01 10:00")
+    put(ready, planned_date="")
+    assert listed() == []                                                        # no day to post on
+    put(ready, planned_date="2026-12-20", posted_youtube="2026-12-20", posted_tiktok="yes", facebook_status="scheduled", facebook_publish_at="2099-01-01 10:00")
     short = shorts.resolve(ready, REF)
     text = series.row(ready, series.Episode(short, 1, note_of(ready), []))["posted"]
     assert text == "YT posted 2026-12-20, FB scheduled 2099-01-01 10:00, TT posted"
+    assert listed() == []                                                        # the schedule posts it
+    put(ready, facebook_status="", facebook_publish_at="")
+    assert listed() == ["01-test"]
     put(ready, skip_platforms="[facebook]")
     assert listed() == []

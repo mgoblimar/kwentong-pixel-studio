@@ -231,14 +231,14 @@ def test_clicks_land_on_the_beats():
     assert np.allclose(starts, np.arange(4) * 60 / 170, atol=0.002)
 
 
-def test_to_check_tab_walks_from_video_to_approval(project, short, monkeypatch):
+def test_dance_tab_walks_from_video_to_approval(project, short, monkeypatch):
     from test_gallery import client_for
     monkeypatch.setattr(dance.extract, "__defaults__", (*dance.extract.__defaults__[:-1], fake_tracker(2)))
     with (project.root / "kpstudio.toml").open("a") as toml:
         toml.write('[dance]\nrigs = ["box"]\n')
     client, act = client_for(project), "/action/demo/01-test/"
     post = lambda what, **form: client.post(act + what, data=form).json()
-    page = lambda: client.get("/review").text
+    page = lambda: client.get("/short/demo/01-test").text
     assert "Read the video" in page()
     assert not post("dance")["ok"] and "2 people found. Which one" in page()
     assert "tempo is needed" in post("dance", person="1", rigs="box")["text"] and "Make the dance" in page()
@@ -373,19 +373,19 @@ def test_web_upload_checks_the_video(project, short):
     (short / "ref/reference.mp4").unlink()
 
     def send(name, content, **headers):
-        return client.post("/dance/upload", data={"short": "demo/01-test"}, files={"video": (name, content)}, headers=headers).json()
-    assert "Add a dance video" in client.get("/review").text and "Read the video" not in client.get("/review").text
+        return client.post("/dance/add", data={"short": "demo/01-test"}, files={"video": (name, content)}, headers=headers).json()
+    assert "Add a dance video" in client.get("/short/demo/01-test").text and "Read the video" not in client.get("/short/demo/01-test").text
     assert "choose a video (" in send("notes.txt", b"x")["text"] and "cannot be read" in send("bad.mp4", b"not a video")["text"]
     listing = b"#EXTM3U\n#EXTINF:1,\nhttp://127.0.0.1:9/x.ts\n"
     assert "cannot be read" in send("list.mp4", listing)["text"] and not list((short / "ref").iterdir())
     good = send("..\\..\\My Dance (1).MP4", clip)
     assert good["ok"] and [p.name for p in (short / "ref").iterdir()] == ["my-dance-1.mp4"], good
-    assert "already there" in send("My Dance (1).mp4", clip)["text"] and "Read the video" in client.get("/review").text
+    assert "already there" in send("My Dance (1).mp4", clip)["text"] and "Read the video" in client.get("/short/demo/01-test").text
     assert send("preview.mp4", clip)["ok"] and (short / "ref/video-preview.mp4").is_file()
     with (project.root / "kpstudio.toml").open("a") as toml:
         toml.write("[dance]\nupload_mb = 0.001\nupload_s = 1\n")
     assert "over 0.001 MB" in send("big.mp4", clip)["text"] and not (short / "ref/big.mp4").exists()
-    assert client.post("/dance/upload", data={"short": "demo/01-test"}).json()["text"] == "error: choose a video first"
+    assert client.post("/dance/add", data={"short": "demo/01-test"}).json()["text"] == "error: choose a video first"
 
     subprocess.run(["git", "init", "-q", str(project.root)], check=True)
     assert "does not ignore" in send("other.mp4", clip)["text"]

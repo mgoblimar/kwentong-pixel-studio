@@ -16,26 +16,26 @@ in `.venv-pose/models/`. MediaPipe stays out of the studio's own environment; th
 
 ## Steps
 
-1. Add the video on the To check tab ("Add a dance video"), or save it in the short's `ref/` folder yourself (`.mp4`, `.mov`, `.webm`, `.mkv` or `.gif`). It is never committed or exported, and the VM backup skips it.
+1. Add the video on the short's page ("Add a dance video", on the Steps tab, or on the Dance tab once it has one), or save it in the short's `ref/` folder yourself (`.mp4`, `.mov`, `.webm`, `.mkv` or `.gif`). It is never committed or exported, and the VM backup skips it.
 2. `kpstudio dance <NN-slug>`. With several people it stops: look at `ref/people.png`, then add `--person N`.
 3. Without sound it stops again and offers tempos. For a looping clip, count the beats in one round and use `--counts N`; the length of the clip then gives the exact tempo. Otherwise use `--bpm`.
 4. Look at `ref/sheet.png`: the video with the tracked bones and each character, beat by beat. If beat 1 is off, give `--start` in seconds. A tempo or start that was guessed is marked GUESSED, and `"confirmed": false` in the file.
 5. Watch `ref/preview.mp4`, made by the same run: the video beside each character at the posting tempo, with a click on every beat (higher on the first of eight). A looping dance plays twice, so the seam shows.
 6. Add the credit: `--dancer`, `--handle`, `--link`, `--choreographer`, `--uploader`, `--asked yes|no`. It is kept when the command runs again.
-7. Approve it, on the To check tab or with `--approve`.
+7. Approve it, on the short's Dance tab or with `--approve`.
 
 What a later run leaves out (dancer, tempo, beat 1, characters, size) is kept from `dance.json`, so `kpstudio dance <NN-slug> --handle @name` only adds the credit.
 
-## On the To check tab
+## On the Dance tab
 
-"Dances to check" lists every short that has a video in `ref/` and no dance yet, or a dance nobody approved. There you read the video, pick
+A short has this tab once it has a video in `ref/` or a dance; its card on Shorts has a Dance badge until the dance is approved. There you read the video, pick
 the dancer from the numbered picture, set the tempo, move beat 1, change the size of the moves, mirror, choose the characters and fill in the credit.
 Every change makes the preview again. Under it are the things to watch for: weak tracking, a guessed tempo, a posting tempo far from the video's,
 hands kept out of the face, hands on top of each other, a sliding foot, a jump where the dance starts over, and a missing credit.
 
 The approval belongs to the dance as it was watched: any change to the moves, by hand too, asks for a new preview and approval. Changing only the credit
 does not. A change to the rig itself does not either, so look again after editing one. Without an approval `make` warns and goes on.
-Approved dances stay under "Approved dances", where "Change it" brings one back. Files of the older `tools/dance_ref.py` (18-dance-1) are not listed.
+Approved dances stay under "Approved dances", where "Change it" brings one back. A short with only files of the older `tools/dance_ref.py` (18-dance-1) has no Dance tab.
 
 Other options: `--post-bpm` (tempo of the posted sound: prints the lengths and warns when it is more than 15% from the video),
 `--mirror`, `--bold` (1 is as in the video, 1.6 is the default), `--rig tikbalang,kuya`, and `--name x` for a second dance
@@ -51,7 +51,7 @@ video, gives it a plain file name, and never replaces a file. It refuses when gi
 
 ## A hard clip: DWPose on Modal
 
-For a clip the tracking on this computer cannot follow, the To check tab offers "Track with DWPose on Modal", and the command has `--pose dwpose`.
+For a clip the tracking on this computer cannot follow, the Dance tab offers "Track with DWPose on Modal", and the command has `--pose dwpose`.
 **The video leaves this computer for it, so it needs the owner's yes each time a clip is sent**: the page asks first, and the command sends nothing
 without `--send`. Claude may add `--send` (`send_to_modal` in the MCP tool) only after the owner said yes to that clip.
 
