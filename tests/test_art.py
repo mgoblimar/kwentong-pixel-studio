@@ -167,7 +167,7 @@ def test_batch_file_is_checked_before_the_gpu(project):
 def test_web_art_page(project, monkeypatch):
     monkeypatch.setattr(art, "modal_generate", fake_gpu)
     client = TestClient(create_app(project.root), base_url="http://127.0.0.1:8765")
-    assert "What will be sent" in client.get("/art").text and "No art yet." in client.get("/art?view=drafts").text      # Make opens first without drafts
+    assert "What will be sent" in client.get("/art").text and "No art yet" in client.get("/art?view=drafts").text      # Make opens first without drafts
 
     result = client.post("/art/new", data={"kind": "prop", "subject": "red box", "count": "1", "size": "16", "seed": ""}).json()
     assert result["ok"], result["text"]

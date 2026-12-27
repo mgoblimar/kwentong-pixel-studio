@@ -3,6 +3,9 @@
 const kp = (() => {
   const $ = (id) => document.getElementById(id);
   const main = $("main");
+  // on a phone the header's tabs scroll sideways: start where the open one is seen
+  const nav = document.querySelector(".top nav"), here = nav.querySelector("[aria-current]");
+  if (here) nav.scrollLeft += here.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - here.offsetWidth) / 2;
 
   // The last result: its title in the status bar, the full text above it on a click. A brief one gives way to the one before.
   let shown = null, before = null, hide = 0;
@@ -224,5 +227,5 @@ const kp = (() => {
   });
   document.addEventListener("kp:loaded", lock);
   follow();
-  return { load, refresh, result, closeResult, main, setBusy };
+  return { refresh, result, closeResult };
 })();

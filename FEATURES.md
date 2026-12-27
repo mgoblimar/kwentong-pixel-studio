@@ -7,10 +7,11 @@ Start the page with `kpstudio web --open` inside the content repo (http://127.0.
 `scripts/look.py` saves pictures of the pages marked * in `look/web/`.
 
 Every button runs the same function as the CLI. The status bar along the bottom shows the running action on the left (one runs at a
-time) and the last result's title on the right; click the title for the full text, Undo and Close. The label beside the name says which studio this is: Laptop, or VM (when `KP_WEB_HOST` is set). Filters and the open image are in the address, so a page can be linked.
+time) and the last result's title on the right; click the title for the full text, Undo and Close (or Esc). The label beside the name says which studio this is: Laptop, or VM (when `KP_WEB_HOST` is set). Filters and the open image are in the address, so a page can be linked.
 
 **Look:** `static/site.css` for the shapes, `static/themes.css` for the colours: one block of tokens per theme. A new theme is one more block;
 `tests/test_themes.py` checks its tokens and contrast. `scripts/look.py --theme <key>` takes the pictures in that theme.
+A page with nothing to show has the theme's mascot and a line on what to do next: `.empty` in `site.css`, the picture from `base.html`.
 Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/icons.py`. Fonts and their licences are in `static/fonts/`.
 
 **On the tablet's home screen:** in Chrome, ⋮ menu > Add to Home screen. It opens without the address bar. The icon is `[web] icon` in
@@ -26,7 +27,7 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **On a card:** its formats; YT, FB and TT (an extra platform by its first two letters) in the colour of their posting state (white open, yellow
   uploaded, blue scheduled, green posted, grey skipped); and the planned date, red when that day is over and a platform is neither posted, scheduled nor skipped.
 - **Badges:** along the bottom of a card, why the short waits on you. A click opens the place where that step is done:
-  - Watch: a video nobody approved (Steps). Approve script: an idea whose hook was checked (Steps). Hook: warn or fail (Steps)
+  - Watch: a video nobody approved (Steps). Approve script: an idea whose hook was checked (Steps). Hook: warn, or Hook: fail (Steps)
   - Pick art: an art run with no image kept and some not looked at, while there is no video (the Art tab, for that short)
   - Dance: a dance, or a dance video, nobody approved (Dance). Post: the planned day is today or earlier and a platform is open, not just scheduled (Upload and posting)
   - Checklist 2: open items under `## Checklist` in the note (Note). Not for an idea whose hook is not checked
@@ -41,16 +42,18 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
   Missing: not posted and not skipped, so a scheduled one is missing until its time. Overdue: the planned day is over and the short is not posted everywhere.
   Waiting on me * (`/?mine=yes`): the short has a badge; chips for each kind of badge then show too (`/?reason=hook`, or watch, script, art, dance, post, checklist). Ready to post: approved, with post text, not posted everywhere.
 - **Views:** six built-in ones, and your own: Save view keeps the filters under a name in this browser, Copy link copies the address.
-- **Keys:** `/` search, `F` filters, `Esc` close. Not while typing.
+- **Keys:** `/` search and `F` filters, not while typing. `Esc` closes the status bar's full text, then Views or Filters.
 - **Settings:** `[board] formats`, the values a note's `format` may have (default comedy, legend, inspirational, motivational, lesson).
 - **Files:** `index.html`, `board.js`, `views.js` (saved views), `board.py` (rows, filters, views), `review.py` (the reasons behind the badges), `posting.py` (the marks and the date), `workflow.py` (the next step)
 
 ### One short * `/short/<series>/<NN-slug>`
 - **Does:** the video, the steps from Idea to Posted, the note, and every action for that short.
 - **Reach:** a card or a badge on Shorts, or Open short on Write.
-- **Click:** the pink button in the Next box, above the tabs, does the next step: Check hook, Set to scripted, Create the scene, Open drafts or New art, Render frames,
+- **Click:** the pink button in the Next box, above the tabs, does the next step: Check hook, Set to scripted, Create the scene, Open N drafts or New art, Render frames,
   Make video, Approve this render, Write post, then Mark posted on the first platform that is still open and not scheduled.
-  Copy post text is beside that last one.
+  Copy post text and Copy caption are beside that last one.
+- **Copy:** Copy post text takes the whole `post.md`. Copy caption takes only its title, description and hashtags, one empty line apart, without labels; a part that is
+  missing or still TODO is left out, and so is the dance credit. Both are also under Details > Post text, and copy the saved file, not unsaved text on Upload and posting.
 - **Format:** the buttons above the tabs turn a format on or off in the note's `format` list and commit the note. Same as `kpstudio set <short> format=comedy,lesson`.
 - **Tabs** (each has a link, such as `#upload`):
   - Steps `#steps`: a row of cels, green when done, pink for now, an outline for to do. Posted lists the open platforms and is done when none is.
@@ -59,12 +62,12 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
     Approved dances > Change it reopens one. Add a dance video adds another. Files of the older dance tool do not count
   - Upload and posting `#upload`: Save date (planned date and time), and the Upload panel described under Uploads
   - Note `#note`: open checklist items, hook, scenes and catch, with Edit note and Open note in Obsidian
-  - Details `#details`: All actions (the same buttons in any order, plus Set status; Make has two boxes: commit, and skip hook), and folded
-    below them Post text, Contact sheet and Scene details
+  - Details `#details`: All actions (Check hook, Validate, Frames, Rewrite post, Save golden or New scene, Make with its boxes commit and skip hook, and Set status), and folded
+    below them Post text (with both copy buttons), Contact sheet and Scene details
 - **Files:** `short.html`, `dance.html`, `tabs.js`, `workflow.py`, `review.py`, `dance_check.py`, `dance.py`, `posting.py` (posted or not, per platform), `make.py` (render, encode, approve), `hook.py`, `post.py`
 
 ### Write * `/write`
-- **Does:** new idea notes, and a list of the ideas and scripts to edit.
+- **Does:** new idea notes, and under Drafts the ideas and scripts to edit; Animated and posted holds the rest, folded.
 - **Click:** fill in New idea and press Save idea (an empty number takes the next free one), or a draft's title to edit it.
 - **Files:** `write.html`, `write.js`, `drafts.py`
 
@@ -84,8 +87,8 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **Make** * `/art?view=make`: five steps. Kind (sets Scene, the size and the tips), Describe it (three boxes, or Edit prompt for one box sent as is; the prompt
   that will be sent shows below), Look and Size, Match your sprites (up to 4 pictures from `assets/`, without `reference/`), Count and seed with an estimate.
   Dry run is free; Generate asks first and costs Modal credits. An example fills the form in one tap, own ones first.
-- **Drafts** * `/art?view=drafts`: filters, and Group by short or by kind (`&group=short`). Keep, Fix later or Reject under an image; the image for the large view: Raw or
-  Cleaned, zoom, Reuse settings, Copy to art/, Copy to assets (kind, category and name; commits the image and `assets/catalog.toml`), and on a kept draft Save as example
+- **Drafts** * `/art?view=drafts`: filters, and Group by short or by kind (`&group=short`). Keep, Fix later or Reject under an image; the image for the large view: Cleaned or
+  Raw, zoom, Reuse settings, Copy to art/, Copy to assets (kind, category and name; commits the image and `assets/catalog.toml`), and on a kept draft Save as example
   (commits `art/examples.toml`).
 - **Batches** * `/art?view=batches`: the batch files of unposted shorts that have not been run. Dry run (free), Run on Modal (asks first, costs credits).
   Run another batch file takes any path, such as one that has been run. New batch (`&new=1`) is the Make form with Add to batch; Save batch writes `shorts/<series>/art-<from>-<to>.toml`, never over a file, and does not commit it.
@@ -136,7 +139,7 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **Status without the page:** the `upload_status` MCP tool and `kpstudio upload-status` read the note's upload and posting fields. Neither can upload.
 - **Status:** Not sent, Uploading, Processing, Sent, Draft, Scheduled, Posted, Not posting here, or Failed with the reason. The app cannot see whether YouTube is
   done; for Facebook it waits up to 2 minutes for the answer, and clears the note when Facebook could not use the video.
-- **TikTok card:** Share to TikTok copies the caption and opens Android's share sheet with the MP4. It needs the https address;
+- **TikTok card:** Share to TikTok copies the caption (as Copy TikTok caption does: caption, dance credit and hashtags, no title) and opens Android's share sheet with the MP4. It needs the https address;
   a browser that cannot share files gets Download. "Shared" is kept in the note (`tiktok_status`), like "In your inbox"; neither means posted.
 - **TikTok inbox (a try, off by default):** with `[tiktok] enabled = true`, Send to TikTok inbox on the TikTok card sends the MP4 to
   the owner's own TikTok inbox, to finish and post there. It uses a TikTok sandbox, without app review. Result: it worked on 26 December
@@ -189,4 +192,5 @@ Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. Al
 | `copy_art` | puts a cleaned draft in the short's `art/` | `art-copy` | Copy to art/ |
 | `extract_dance` | a dance from the video in the short's `ref/` | `dance` | One short > Dance |
 
-Only in the CLI: `pixelize` (redo the cleanup of a raw image, free), `migrate-posting`, `connections`, `web`, `mcp`. Only on the page: Upload, Check Facebook, Connect and Disconnect.
+Only in the CLI: `pixelize` (redo the cleanup of a raw image, free), `assets-tidy`, `migrate-posting`, `connections`, `web`, `mcp`. Only on the page: Upload, Check Facebook, Connect and Disconnect,
+Save idea and Save note, the marks on drafts, New batch, Copy to assets, Save as example and Save tags.

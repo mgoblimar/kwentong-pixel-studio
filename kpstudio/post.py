@@ -114,6 +114,12 @@ def parts(text: str) -> dict[str, str]:
     return {label: "\n".join(some).strip() for label, some in found.items()}
 
 
+def caption(text: str) -> str:
+    """The title, description and hashtags of post.md without their labels, one empty line apart. A part that is missing or still TODO is left out."""
+    found = parts(text)
+    return "\n\n".join(v for label in EDITED if (v := found.get(label, "")) and not v.startswith("TODO"))
+
+
 def version(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 

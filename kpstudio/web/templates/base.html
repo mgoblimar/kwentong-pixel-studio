@@ -39,7 +39,9 @@ const kpTheme = (() => {
 </script>
 <link rel="stylesheet" href="/static/themes.css?v={{ assets_version }}">
 <link rel="stylesheet" href="/static/site.css?v={{ assets_version }}">
-<style>:root { --icons: url("/static/ui/icons.png?v={{ assets_version }}"); }</style>
+<style>:root { --icons: url("/static/ui/icons.png?v={{ assets_version }}"); }
+{% for key, m in look.mascots.items() %}[data-theme="{{ key }}"] { --mascot: url("{{ m.src }}"); --mascot-w: {{ m.card[0] }}px; --mascot-h: {{ m.card[1] }}px; --mascot-gap: 12px; }
+{% endfor %}</style>
 </head>
 <body data-tab="{% block tab %}shorts{% endblock %}">
 <a class="skip" href="#main">Skip to content</a>

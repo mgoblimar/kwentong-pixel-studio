@@ -6,6 +6,8 @@
   <label class="check small" title="Commit the short's sources and note after make"><input type="checkbox" name="commit"{% if commit %} checked{% endif %}> commit</label>
   <label class="check small" title="Render even if the hook check fails"><input type="checkbox" name="skip_hook"> skip hook</label>
 {% endmacro %}
+{% macro copy_text() %}<button type="button" data-copy="post-text">Copy post text</button>{% if caption %}
+        <button type="button" data-copy="caption-text" title="Title, description and hashtags, without labels">Copy caption</button>{% endif %}{% endmacro %}
 {% macro add_video() %}
 <details class="panel add-video" id="add-video"><summary>Add a dance video</summary>
   <div data-action-base="/dance" data-fields>
@@ -30,7 +32,7 @@
     {% elif "gif" in d.files %}
       <img class="pixel" src="{{ media }}/gif?v={{ mtime.gif }}" alt="Preview GIF">
     {% else %}
-      <div class="empty frame"><p><b>No video yet</b>It shows here after Make video.</p></div>
+      <div class="empty frame"><p><b>No video yet</b>Follow the Next box until Make video, and it plays here.</p></div>
     {% endif %}
   </section>
 
@@ -69,7 +71,7 @@
       {% elif flow.action.startswith("posted:") %}
         {% set to = flow.action.split(":")[1] %}
         <button class="primary" data-action="posted" data-send="platform={{ to }}" data-label="Mark {{ names[to] }}">Mark posted on {{ names[to] }}</button>
-        {% if post %}<button type="button" data-copy="post-text">Copy post text</button>{% endif %}
+        {% if post %}{{ copy_text() }}{% endif %}
       {% endif %}
       </div>
       {% endif %}
@@ -146,7 +148,7 @@
         <button data-action="planned" data-label="Planned date" data-keep-on-fail>Save date</button>
       </div>
       {% if uploads and ("mp4" in d.files or youtube_id or facebook_id or out) %}{% include "upload.html" %}
-      {% elif uploads %}<p class="muted">The upload cards show here after Make video.</p>{% endif %}
+      {% elif uploads %}<div class="empty"><b>Nothing to upload yet</b>Make the video first; the upload cards show up here.</div>{% endif %}
     </section>
 
     <section class="tab" id="note" aria-label="Note">
@@ -184,7 +186,8 @@
       </div>
       <details id="post">
         <summary>Post text</summary>
-        {% if post %}<div class="gap"><button type="button" data-copy="post-text">Copy post text</button></div><pre class="gap" id="post-text">{{ post }}</pre>
+        {% if post %}<div class="actions gap">{{ copy_text() }}</div><pre class="gap" id="post-text">{{ post }}</pre>
+        <pre id="caption-text" hidden>{{ caption }}</pre>
         {% else %}<p class="muted gap">None yet. Make writes it if it is missing.</p>{% endif %}
       </details>
       <details id="contact">

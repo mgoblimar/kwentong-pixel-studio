@@ -80,7 +80,7 @@
     }
     const noted = await noteShared(ref);
     if (noted && $("upload-panel")?.dataset.ref === ref) await kp.refresh();
-    kp.result("Shared", (copied ? "The caption is copied: paste it in TikTok." : "The caption could not be copied. Use Copy caption.")
+    kp.result("Shared", (copied ? "The caption is copied: paste it in TikTok." : "The caption could not be copied. Use Copy TikTok caption.")
       + (noted ? "" : " The note could not be updated, so the card still says Not sent."), copied && noted ? "good" : "bad");
   }
   async function loadVideo() {

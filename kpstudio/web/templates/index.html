@@ -15,6 +15,8 @@
 {% endmacro %}
 {% block main %}
 {% set last = namespace(kind="") %}
+{% set nothing = {"idea": "Save an idea on Write.", "scripted": "Check an idea's hook, then set it to scripted.", "animated": "Make the video of a scripted short.",
+  "posting": "Post an animated short on one platform.", "archived": "Mark a short as posted on all its platforms."} %}
 <form class="finder" method="get" action="/" data-soft>
   <div class="bar">
     <h1>Shorts</h1>
@@ -69,9 +71,9 @@
   </div>
 </form>
 {% if not total %}
-  <div class="empty"><b>No shorts in the vault yet</b>Add a note such as vault/Tikbalang Series/Shorts/01 Title.md and it shows up here.</div>
+  <div class="empty"><b>No shorts in the vault yet</b>Save an idea on <a href="/write">Write</a> and it shows up here.</div>
 {% elif not shown and f.view == "archive" and not active %}
-  <div class="empty"><b>Nothing in the archive yet</b>A short moves here once it is posted everywhere it goes.</div>
+  <div class="empty"><b>Nothing in the archive yet</b>Mark a short as posted on all its platforms and it moves here.</div>
 {% elif not shown %}
   <div class="empty"><b>No shorts match</b>Try another word, or clear the filters.</div>
 {% elif f.view == "board" %}
@@ -96,7 +98,7 @@
       {% if r.reasons %}<span class="tags badges" role="group" aria-label="Waiting on you: {{ r.title }}">{% for reason in r.reasons %}<a class="badge {{ reason.key }}" href="{{ badge_link(r.short, reason) }}">{{ reason.label }}</a>{% endfor %}</span>{% endif %}
     </div>
     {% else %}
-    <div class="empty small">{% if stage == "scripted" and not active %}<b>No scripts waiting</b>Check an idea's hook, then set it to scripted.{% else %}None here.{% endif %}</div>
+    <div class="empty small">{% if active %}None with these filters.{% else %}{{ nothing[stage] }}{% endif %}</div>
     {% endfor %}
   </section>
   {% endfor %}

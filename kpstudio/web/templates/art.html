@@ -38,7 +38,7 @@
     <p class="actions"><button data-action="batch" data-send="batch={{ b.file|urlencode }}&amp;dry_run=on" data-label="Dry run">Dry run</button>
       <button class="primary" data-action="batch" data-send="batch={{ b.file|urlencode }}" data-label="Art batch" data-confirm="Generate {{ b.images }} images on Modal now?">Run on Modal</button></p>
   </article>
-  {% else %}<div class="empty"><b>No batch is waiting</b>A batch file shows here until one of its prompts has been run.</div>
+  {% else %}<div class="empty"><b>No batch is waiting</b>Press New batch to write one; it waits here until it has been run.</div>
   {% endfor %}
   <details id="batch" class="gap" data-action-base="/art">
     <summary>Run another batch file</summary>
@@ -82,9 +82,9 @@
     <div class="tile {{ i.mark }}" data-id="{{ i.id }}">
       {% set w, h = i.cleaned_size if i.cleaned else i.raw_size %}
       {% set zoom = [208 // (w or 1), 192 // (h or 1)]|min %}
-      <a class="thumb checker" href="{{ link({'open': i.id}) }}" data-open="{{ i.id }}" aria-label="Open {{ run.label }}, seed {{ i.seed }}">
+      <a class="thumb checker" href="{{ link({'open': i.id}) }}" data-open="{{ i.id }}" data-key="open-{{ i.id }}" aria-label="Open {{ run.label }}, seed {{ i.seed }}">
         <img class="pixel{% if zoom < 1 %} fit{% endif %}" loading="lazy" alt="" src="/art/media/{{ run.name }}/{{ i.cleaned or i.raw }}"
-          {% if zoom >= 1 %}width="{{ w * zoom }}" height="{{ h * zoom }}"{% endif %}>
+          {% if zoom >= 1 %}style="--narrow: {{ w * [[zoom, 152 // w]|min, 1]|max }}px" width="{{ w * zoom }}" height="{{ h * zoom }}"{% endif %}>
       </a>
       {% if not i.cleaned %}<p class="tag small muted">raw only</p>{% endif %}
       <div class="marks" role="group" aria-label="Review seed {{ i.seed }}">
@@ -97,8 +97,8 @@
 {% endfor %}
 {% else %}
 <div class="empty">
-  {% if not total %}<b>No art yet.</b>Open Make and describe a prop or a scene. The drafts show up here.
-  {% elif f.review and found %}<b>Nothing here</b>{{ "Every image has a mark." if f.review == "none" else "No image has this mark. Mark drafts with the buttons under each image." }}
+  {% if not total %}<b>No art yet</b>Open Make and describe a prop or a scene.
+  {% elif f.review and found %}<b>Nothing here</b>{{ "Every image has a mark. Choose Keep to see the ones you kept." if f.review == "none" else "No image has this mark. Mark drafts with the buttons under each image." }}
   {% else %}<b>No images match</b>Try another word, or clear the filters.{% endif %}
 </div>
 {% endfor %}

@@ -26,7 +26,7 @@
     const img = a.querySelector("img"), zoom = +img.dataset.zoom;
     const show = (f) => {
       img.src = f.src;
-      if (zoom) { img.width = f.w * zoom; img.height = f.h * zoom; }
+      if (zoom) { img.width = f.w * zoom; img.height = f.h * zoom; img.style.setProperty("--narrow", f.w * img.dataset.narrow + "px"); }
     };
     const stop = on ? play(a, show) : () => {};
     rest = () => { stop(); show(frames(a)[0]); rest = () => {}; };
