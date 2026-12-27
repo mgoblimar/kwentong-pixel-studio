@@ -4,6 +4,9 @@ Built automatically and rebuilt when any image is newer than the index, so nobod
 maintains it by hand. Names are the file stem (or the sheet frame name); a name used
 twice gets its parent folder as a prefix. Names ending in _N form an animation group
 (tikbalang_hang_0, tikbalang_hang_1 -> anim "tikbalang_hang").
+
+assets/moved.toml keeps what `kpstudio assets-tidy --write` renamed (old path -> new path). A posted or approved
+short still says the old path or name; now_at() and the index's aliases lead it to the file.
 """
 
 from __future__ import annotations
@@ -13,12 +16,15 @@ import hashlib
 import json
 import os
 import re
-from dataclasses import dataclass
+import tomllib
+from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image
 
 INDEX_FILE = "sprite-index.json"
+MOVED_FILE = "moved.toml"
 VERSION = 3
 FRAME_RE = re.compile(r"^(.*)_(\d+)$")
 
@@ -27,10 +33,24 @@ FRAME_RE = re.compile(r"^(.*)_(\d+)$")
 class SpriteIndex:
     sprites: dict          # name -> {"ref", "w", "h", "bbox"}
     anims: dict            # group -> [frame names in order]
+    aliases: dict = field(default_factory=dict)        # name before a move -> path now
+    group_aliases: dict = field(default_factory=dict)  # animation before a move -> [paths in order]
+
+    def entry(self, name: str) -> dict | None:
+        """A file that took over an old name wins, unless it is only a reference copy."""
+        found, moved = self.sprites.get(name), self.aliases.get(name)
+        if not moved or found and "/reference/" not in f"/{found['ref']}":
+            return found
+        return next((e for e in self.sprites.values() if e["ref"] == moved), {"ref": moved})
 
     def ref(self, name: str) -> str | None:
-        entry = self.sprites.get(name)
+        entry = self.entry(name)
         return entry["ref"] if entry else None
+
+    def frames(self, group: str) -> list[str]:
+        """The frames of an animation, by the name it has or had: sprite names, or paths after a move."""
+        now, moved = self.anims.get(group, []), self.group_aliases.get(group, [])
+        return moved if moved and all("/reference/" in f"/{self.sprites[n]['ref']}" for n in now) else now
 
     def suggest(self, name: str, n: int = 3) -> list[str]:
         return difflib.get_close_matches(name, list(self.sprites) + list(self.anims), n=n, cutoff=0.5)
@@ -42,6 +62,37 @@ class SpriteIndex:
         lines = [f"{g} [{len(f)} frames]" for g, f in sorted(self.anims.items()) if hit(g)]
         lines += [f"{n} {e['w']}x{e['h']}" for n, e in sorted(self.sprites.items()) if hit(n + " " + e["ref"])]
         return lines[:limit] + ([f"... {len(lines) - limit} more; narrow the query"] if len(lines) > limit else [])
+
+
+@lru_cache(maxsize=8)
+def _moved(path: Path, mtime: int) -> dict[str, str]:
+    return {str(k): str(v) for k, v in tomllib.loads(path.read_text(encoding="utf-8")).get("moved", {}).items()}
+
+
+def moved(project_root: Path) -> dict[str, str]:
+    """Old path -> new path, both from the project root."""
+    path = project_root / "assets" / MOVED_FILE
+    return _moved(path, path.stat().st_mtime_ns) if path.is_file() else {}
+
+
+def now_at(project_root: Path, rel: str) -> str:
+    """Where a file is now. A path that still exists, or that was never moved, comes back as it is."""
+    new = moved(project_root).get(rel)
+    return new if new and not (project_root / rel).is_file() else rel
+
+
+def _aliases(project_root: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
+    names: dict[str, str] = {}
+    groups: dict[str, dict[int, str]] = {}
+    for old, new in moved(project_root).items():
+        path = Path(old)
+        if path.suffix.lower() != ".png" or (project_root / old).is_file():
+            continue
+        for name in (path.stem, f"{path.parent.name}/{path.stem}"):
+            names[name] = new
+            if m := FRAME_RE.match(name):
+                groups.setdefault(m.group(1), {})[int(m.group(2))] = new
+    return names, {g: [f[i] for i in sorted(f)] for g, f in groups.items() if len(f) > 1}
 
 
 def roots(project_root: Path, settings: dict) -> list[Path]:
@@ -66,10 +117,10 @@ def scan_pngs(project_root: Path, settings: dict) -> list[Path]:
 
 
 def stamp(paths: list[Path]) -> list:
-    """Newest mtime and file count: catches added, changed and deleted images."""
+    """Newest mtime, file count and names: catches added, changed, deleted and renamed images."""
     times = [p.stat().st_mtime for p in paths]
     times += [p.with_suffix(".json").stat().st_mtime for p in paths if p.with_suffix(".json").is_file()]
-    return [max(times, default=0.0), len(paths)]
+    return [max(times, default=0.0), len(paths), hashlib.sha1("\n".join(p.as_posix() for p in paths).encode()).hexdigest()]
 
 
 def _entries(project_root: Path, png: Path) -> list[tuple[str, dict]]:
@@ -134,7 +185,7 @@ def build(project_root: Path, settings: dict) -> SpriteIndex:
     pngs = scan_pngs(project_root, settings)
     raw = _dedupe([e for png in pngs for e in _entries(project_root, png)])
     sprites = _unique(raw)
-    index = SpriteIndex(sprites=sprites, anims=_groups(sprites))
+    index = SpriteIndex(sprites, _groups(sprites), *_aliases(project_root))
     path = project_root / "assets" / INDEX_FILE
     path.write_text(json.dumps({"version": VERSION, "stamp": stamp(pngs), "sprites": sprites,
                                 "anims": index.anims}, separators=(",", ":")), encoding="utf-8")
@@ -147,5 +198,5 @@ def load(project_root: Path, settings: dict) -> SpriteIndex:
     if path.is_file():
         data = json.loads(path.read_text(encoding="utf-8"))
         if data.get("version") == VERSION and data.get("stamp") == stamp(scan_pngs(project_root, settings)):
-            return SpriteIndex(sprites=data["sprites"], anims=data["anims"])
+            return SpriteIndex(data["sprites"], data["anims"], *_aliases(project_root))
     return build(project_root, settings)

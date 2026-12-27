@@ -31,7 +31,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image, ImageDraw
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, assets, board, dance, dance_check, drafts, gallery, hook, make, posting, review, series, shorts, vault, workflow
+from kpstudio import art, assetformat, assets, assetview, board, dance, dance_check, drafts, gallery, hook, make, posting, review, series, shorts, vault, workflow
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
@@ -553,20 +553,30 @@ def create_app(root: Path) -> FastAPI:
             "weekday": series.weekday, "trailer_warnings": [w for w in o.warnings if w.startswith("trailer")]})
 
     @app.get("/assets")
-    def assets_page(request: Request, q: str = "", group: str = "", used: str = ""):
+    def assets_page(request: Request, open: str = ""):
         p = project()
-        every = assets.listing(p)
-        found = [a for a in every if assets.matches(a, q, group, used)]
-        others = [a for a in every if assets.matches(a, q, "", used)]
-        counts = {g: sum(assets.matches(a, q, g, used) for a in every) for g in assets.GROUPS}
+        f, today, problem = assetview.Filters.from_query(request.url.query), board.today_of(p), ""
+        try:
+            files = assets.listing(p)
+        except assets.CatalogError as exc:         # the pictures still show, without their tags
+            problem, files = str(exc), assets.listing(p, tagged=False)
+        every = assetview.tiles(files)
+        found, quick = assetview.apply(every, f, today), assetview.quick(every, f, today)
+        listed = found + [t for t in every if t not in found and open in {a.path for a in t.frames}]      # a link to one the filters hide still opens
         sections: dict[tuple[str, str], list] = {}
-        for a in found:
-            sections.setdefault((a.group, a.folder), []).append(a)
-        known = {f"{s.series}/{s.slug}" for s in shorts.all_shorts(p)}
+        for t in listed:
+            sections.setdefault((t.first.group, t.first.folder), []).append(t)
+        join = "&" if f.active else "?"
         return pages.TemplateResponse(request, "assets.html", {
-            "sections": sections, "total": len(every), "counts": {"": len(others), **counts}, "known": known,
-            "f": {"q": q, "group": group, "used": used}, "has": {a.group for a in every},
-            "used_by": sorted({who for a in every for who in a.named + a.maybe})})
+            "f": f, "sections": sections, "total": len(every), "shown": len(found), "problem": problem, "has_reference": any(t.first.group == "reference" for t in every),
+            "quick": quick, "shown_quick": {(c.name, c.value) for c in quick}, "active": assetview.active(f), "groups": assetview.groups(every, f, assetformat.categories(p.settings)),
+            "link": lambda path: f"{assetview.address(f)}{join}{urlencode({'open': path})}", "tag_link": lambda tag: assetview.address(replace(f, tag=(tag,))),
+            "sources": assets.SOURCES, "known": {f"{s.series}/{s.slug}" for s in shorts.all_shorts(p)}})
+
+    @app.post("/assets/tags")
+    async def assets_tags(request: Request):
+        return await run_action(request, "save tags", lambda p, form: assets.set_entry(
+            p, form.get("path", ""), form.get("tags", ""), form.get("source", ""), form.get("credit", "")))
 
     @app.get("/assets/file/{path:path}")
     def assets_file(path: str):

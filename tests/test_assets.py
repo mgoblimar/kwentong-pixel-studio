@@ -1,10 +1,13 @@
 """Assets page: what is listed, who uses it, and that nothing outside assets/ is served."""
 
+import subprocess
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from kpstudio import assets
+from kpstudio import assets, assetview
 from kpstudio.web.app import create_app
 
 from conftest import scene_dict
@@ -57,3 +60,47 @@ def test_page_filters_and_files_stay_inside(filled):
     for bad in ("%2e%2e/secret.png", "props/%2e%2e/%2e%2e/secret.png", "..%5csecret.png", outside, "/" + outside,
                 "palettes/two.hex", "backgrounds/yard.json", ".cache/hidden.png", "props", "props/none.png", "props/coin.png%00"):
         assert client.get("/assets/file/" + bad).status_code == 404, bad
+
+
+def test_an_animation_is_one_tile_and_filters_narrow(filled):
+    Image.new("RGBA", (12, 20), (1, 2, 3, 255)).save(filled.root / "assets/characters/hero/hero_run_1.png")
+    tiles, today = assetview.tiles(assets.listing(filled)), date.today()
+    run = next(t for t in tiles if t.name == "hero_run")
+    assert len(run.frames) == 2 and run.animated and run.character == "hero"
+
+    def names(query):
+        return [t.name for t in assetview.apply(tiles, assetview.Filters.from_query(query), today)]
+    assert names("motion=animated") == ["hero_run"]
+    assert set(names("type=props")) == {"coin.png", "spare.png"} == set(names("group=props"))
+    assert names("type=props&use=none") == ["spare.png"] and names("type=props&short=demo/01-test") == ["coin.png"]
+    assert names("category=none&series=demo") == ["coin.png"] and names("size=scene") == []
+    assert "coin.png" in names("format=bad") and "hero_wave.png" not in names("format=bad")
+    assert set(names("source=reference")) == {"coin.png", "far.png"} and names("added=week&q=wave") == ["hero_wave.png"]
+    f = assetview.Filters.from_query("type=props&type=audio&q=x&nobody=1")
+    assert assetview.Filters.from_query(f.to_query()) == f and f.toggle("type", "audio").type == ("props",)
+
+
+def test_tags_are_saved_and_only_the_catalog_is_committed(filled):
+    root = filled.root
+    for args in (("init", "-q"), ("config", "user.email", "t@example.com"), ("config", "user.name", "t")):
+        subprocess.run(["git", "-C", str(root), *args], check=True)
+    catalog = root / "assets/catalog.toml"
+    mine = '# my list\n[[asset]]\npath = "assets/props/spare.png"\ntags = ["old"]   # why\n\n[[asset]]\npath = "assets/props/coin.png"\ntags = ["a"]\nmine = 1\n'
+    catalog.write_text(mine)
+    client = TestClient(create_app(root), base_url="http://127.0.0.1:8765")
+
+    def save(path, tags, source="", credit=""):
+        return client.post("/assets/tags", data={"path": path, "tags": tags, "source": source, "credit": credit}).json()
+    assert save("assets/props/coin.png", "Gold,  shiny , gold", "drawn", 'Me "too"')["ok"]
+    found = assets.catalog(filled)
+    assert found["assets/props/coin.png"] == assets.Entry(("gold", "shiny"), "drawn", 'Me "too"') and found["assets/props/spare.png"].tags == ("old",)
+    assert "# my list" in catalog.read_text() and "# why" in catalog.read_text() and "mine = 1" in catalog.read_text()
+    assert subprocess.run(["git", "-C", str(root), "ls-files"], capture_output=True, text=True).stdout.split() == ["assets/catalog.toml"]
+    assert save("assets/characters/hero/hero_wave.png", "wave")["ok"] and "assets/props/coin.png" in client.get("/assets?tag=gold&source=drawn").text
+    assert save("assets/props/spare.png", "")["ok"] and "spare" not in catalog.read_text()
+    kept = catalog.read_text()
+    for path, source in (("assets/../kpstudio.toml", ""), ("assets/props/none.png", ""), ("assets/props/coin.png", "stolen")):
+        assert not save(path, "x", source)["ok"]
+    assert catalog.read_text() == kept
+    catalog.write_text("[[asset]\n")
+    assert "catalog.toml" in client.get("/assets").text and not save("assets/props/coin.png", "x")["ok"]

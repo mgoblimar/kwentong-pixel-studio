@@ -26,6 +26,7 @@ import subprocess
 from kpstudio import synth
 from kpstudio.config import Project
 from kpstudio.schema import Scene
+from kpstudio.sprites import moved, now_at
 
 SFX_DIR = "assets/audio/sfx"
 DEFAULT_FADE_S = 0.05
@@ -66,7 +67,7 @@ def gain_curve(gain, times: np.ndarray) -> np.ndarray | float:
 
 
 def place_track(out: np.ndarray, track: dict, root: Path, rate: int) -> None:
-    sig = read_wav(root / track["file"], rate)
+    sig = read_wav(root / now_at(root, track["file"]), rate)
     n = len(out)
     start = int(track.get("start_s", 0) * rate)
     end = min(n, int(track["end_s"] * rate)) if "end_s" in track else n
@@ -85,7 +86,10 @@ def place_track(out: np.ndarray, track: dict, root: Path, rate: int) -> None:
 
 def find_sfx(root: Path, name: str) -> Path | None:
     hits = sorted((root / SFX_DIR).rglob(f"{name}.wav")) if (root / SFX_DIR).is_dir() else []
-    return hits[0] if hits else None
+    if hits:
+        return hits[0]
+    old = next((new for old, new in moved(root).items() if old.startswith(f"{SFX_DIR}/") and Path(old).stem == name), None)
+    return root / old if old and (root / old).is_file() else None
 
 
 def sfx_path(root: Path, item: dict) -> Path:

@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from kpstudio import __version__, art, audio, dance, dance_check, gallery, hook, make, posting, series, shorts, sprites, teaser
+from kpstudio import __version__, art, audio, dance, dance_check, gallery, hook, make, posting, series, shorts, sprites, teaser, tidy
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
@@ -65,6 +65,9 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--dry-run", action="store_true", help="show the note and the shots, write nothing")
     sub.add_parser("sprites", help="search the sprite index").add_argument("query", nargs="?", default="")
     sub.add_parser("sounds", help="list sound files and generated presets").add_argument("query", nargs="?", default="")
+    cmd = sub.add_parser("assets-tidy", help="files in assets/ that break the format, with their new path and who names them (docs/assets.md)")
+    cmd.add_argument("--only", default="", metavar="FOLDER", help="one folder, such as props or audio/music")
+    cmd.add_argument("--write", action="store_true", help="do the moves, validate every short and commit; without it nothing is written")
     cmd = sub.add_parser("art", help="new pixel art: Modal GPU images, cleaned up into [art] out")
     cmd.add_argument("prompt")
     cmd.add_argument("--count", type=int, default=0, help="images, 1 to 8 (default: [art] count)")
@@ -174,6 +177,8 @@ def dispatch(project, args) -> make.Report:
         return panel.status(project, args.short)
     if args.command == "connections":
         return panel.setup(project)
+    if args.command == "assets-tidy":
+        return tidy.tidy(project, args.only, args.write)
     if args.command == "sprites":
         return make.Report(lines=sprites.load(project.root, project.settings).search(args.query))
     return make.Report(lines=audio.library(project.root, args.query))

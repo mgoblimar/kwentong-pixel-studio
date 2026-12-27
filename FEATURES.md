@@ -88,9 +88,16 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **Files:** `art.html`, `art.js`, `gallery.py`, `review.py` (batches not run yet), `art.py`, `art_modal.py` (runs on Modal)
 
 ### Assets * `/assets`
-- **Does:** what is in the content repo's `assets/` and which shorts use it. View only.
-- **Click:** a type, Used by, search, or an image to see it large. "No use found" does not prove a file is unused.
-- **Files:** `assets.html`, `assets.js`, `assets.py`
+- **Does:** what is in the content repo's `assets/`, which shorts use it, and what does not fit the name format (`docs/assets.md`).
+- **Filters** * (`/assets#filters` opens them): Type, Category, Character, Used by short, Used by series, No use found, Animated or still, Size (a sprite is 64 px wide
+  or less), Source, Tag, Added, and Doesn't fit the format. Boxes in one group widen, groups narrow; all of it is in the address, as on Shorts, with the same chips and keys.
+  Reference material shows only with Type or Source Reference. "No use found" does not prove a file is unused.
+- **An animation** * is one tile with its number of frames. It plays under the pointer and in the large view, not with reduced motion on.
+- **Click:** an image to see it large; below it, Tags, Source and Credit with Save tags. A sound or a palette has Edit tags. It writes and commits only `assets/catalog.toml`.
+- **Renaming:** `kpstudio assets-tidy` lists what breaks the format and writes nothing; `--write` does the moves. CLI only.
+- **Settings:** `[assets] prop_categories`.
+- **Files:** `assets.html`, `assets.js`, `board.js` (drawer and keys), `assets.py` (files, use, catalog), `assetview.py` (tiles, filters), `assetformat.py` (the format), `tidy.py` (renaming),
+  `sprites.py` (old names, from `assets/moved.toml`)
 
 ### Uploads: Connections * `/connections`, and the Upload panel on a short's Upload and posting tab
 - **Does:** signs in to YouTube and Facebook, uploads a short's exported MP4 as a private or scheduled video and as a draft or
