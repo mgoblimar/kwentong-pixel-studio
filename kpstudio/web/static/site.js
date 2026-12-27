@@ -47,6 +47,7 @@ const kp = (() => {
 
   let turn = 0, path = location.pathname;                  // path: whose content main holds
   const openParts = () => [...main.querySelectorAll("details[id][open]")].map((d) => d.id);
+  const ticks = (el) => el.type === "checkbox" || el.type === "radio";
   const keepers = () => [...main.querySelectorAll("[data-keep] [name]")];
 
   async function load(url, { push = false, replace = false, keep = false } = {}) {
@@ -64,7 +65,7 @@ const kp = (() => {
     if (!fresh) { location.href = url; return false; }     // not one of our pages
     const y = scrollY, open = openParts(), active = document.activeElement;
     const mark = active && main.contains(active) ? [active.id, active.dataset.key, active.selectionStart] : null;
-    const typed = keep ? keepers().map((el) => [el.name, el.type === "checkbox" ? el.checked : el.value]) : [];
+    const typed = keep ? keepers().map((el) => [el.name, ticks(el) ? el.checked : el.value]) : [];
     main.innerHTML = fresh.innerHTML;
     document.title = doc.title;
     if (doc.getElementById("waiting")) $("waiting").replaceWith(doc.getElementById("waiting"));     // the header's count
@@ -72,7 +73,7 @@ const kp = (() => {
     open.forEach((id) => $(id) && ($(id).open = true));
     typed.forEach(([name, value], i) => {
       const el = keepers()[i];
-      if (el && el.name === name) el.type === "checkbox" ? (el.checked = value) : (el.value = value);
+      if (el && el.name === name) ticks(el) ? (el.checked = value) : (el.value = value);
     });
     if (push) history.pushState(null, "", url);
     if (replace) history.replaceState(null, "", url);
@@ -145,10 +146,10 @@ const kp = (() => {
   }
   function collect(button) {
     const form = new FormData(), box = button.closest("[data-fields]");
-    box?.querySelectorAll("[name]").forEach((el) => {
+    box?.querySelectorAll("[name]:not(:disabled)").forEach((el) => {
       if (el.type === "file") el.files[0] && form.set(el.name, el.files[0]);
-      else if (el.type !== "checkbox") form.set(el.name, el.value);
-      else if (el.checked) form.set(el.name, "on");
+      else if (!ticks(el)) form.set(el.name, el.value);
+      else if (el.checked) form.set(el.name, el.type === "radio" ? el.value : "on");
     });
     new URLSearchParams(button.dataset.send || "").forEach((v, k) => form.set(k, v));
     return form;

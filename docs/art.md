@@ -1,6 +1,6 @@
 # Art: `kpstudio art`
 
-Draft pixel art on a Modal GPU, then clean it up on the laptop. Same action from the CLI, the MCP tool `gen_art` and the web page's Art tab.
+Draft pixel art on a Modal GPU, then clean it up on the laptop. Same action from the CLI, the MCP tool `gen_art` and the web page's Art tab, where Make asks for it in five steps.
 
 ## Setup (once)
 
@@ -21,7 +21,7 @@ kpstudio art "jeepney on a manila street at night" --scene --grid 64
 kpstudio pixelize art-out\<run>\seed7_raw.png --grid 64 --no-clean
 ```
 
-A run folder `art-out/<date>-<slug>/` holds `seedN_raw.png` (what the model made), `seedN_<width>px.png` (the sprite, transparent background), `seedN_<width>px_x<scale>.png` (preview) and `prompt.txt` (model, seeds, prompt, to remake a good one). Copy a keeper into `assets/` or a short's `art/` by hand.
+A run folder `art-out/<date>-<slug>/` holds `seedN_raw.png` (what the model made), `seedN_<width>px.png` (the sprite, transparent background), `seedN_<width>px_x<scale>.png` (preview) and `prompt.txt` (model, seeds, prompt and, from the Make form, kind and the three parts, to remake a good one). Keepers go into `assets/` or a short's `art/` from the large view.
 
 | Option | What it does |
 | --- | --- |
@@ -32,9 +32,27 @@ A run folder `art-out/<date>-<slug>/` holds `seedN_raw.png` (what the model made
 | `--model` | `kwentong` (the channel's trained style), `klein-plain` (default), `klein` (with pixel LoRA), `sdxl` |
 | `--strength` | percent of a trained style, 10 to 150 (default 100); not for `klein-plain` |
 | `--lock-scene` | lock a scene to the palette too; leave it off for night scenes, where greys shift |
+| `--ref` | a sprite name or image to match, up to 4 times; not for `sdxl` |
+| `--dry-run` | show the prompt and an estimate, no GPU |
 | `--raw-prompt` | send the prompt as is, no "pixel art sprite, ..." template |
 
 `pixelize` redoes the cleanup for free: `--no-clean` keeps single-pixel details like eye shines, `--bg-tol 60` removes more background.
+
+## Make: the form and its examples
+
+- The prompt is subject, details and setting with commas between, inside the model's template from `art.MODELS`. The page asks the studio for it while you type, so it is the prompt that is sent.
+- Kind Background is `--scene`; the others are cut out. Size Scene is the model's own pixels for `kwentong` and 128 px wide for the others.
+- The estimate is 49 s for the first image and 2 s for each next one, at `[art] cost_per_hour` (0.74). A cold start takes longer.
+- Examples: the studio's are in `kpstudio/web/static/art-examples.toml`, yours in the content repo's `art/examples.toml`, which Save as example adds to:
+
+```toml
+[[example]]
+kind = "prop"                # character, prop, background or effect
+subject = "a mango tree"     # with details and setting; or one prompt = "...", sent as is
+details = "thick grey trunk"
+model = "kwentong"
+size = 64                    # a width, or "scene"
+```
 
 ## Cleanup
 
@@ -61,6 +79,8 @@ scene = true               # the rest is optional: count, seed, grid, scene, raw
 count = 4
 ```
 
+New batch on the Art tab writes such a file, `shorts/<series>/art-<from>-<to>.toml`, without committing it.
+
 The file must be inside the content project. It is checked in full before the GPU starts; `--dry-run` does only that. Raw images are saved as each prompt finishes, so a failure keeps the earlier ones and names what is missing. For a long batch use the CLI, since an MCP client may time out.
 
 ## Models, licenses, cost
@@ -81,6 +101,6 @@ The web page's Art tab shows every run, newest first. Filter by style, type, sho
 
 Mark each image Keep, Fix later or Reject, on the tile or in the large view (keys K, F, R; T switches raw and cleaned). Marks are saved in the run's `review.json`. Reject only hides the image; no file is deleted, and the Rejected filter brings it back.
 
-Copy to art/ in the large view (or `kpstudio art-copy`, MCP `copy_art`) puts the cleaned sprite, at its own size, into a short's `art/` folder and shows the `scene.json` line for it. It never overwrites a file. Images shared between shorts still go into `assets/` by hand.
+Copy to art/ in the large view (or `kpstudio art-copy`, MCP `copy_art`) puts the cleaned sprite, at its own size, into a short's `art/` folder and shows the `scene.json` line for it. It never overwrites a file. Copy to assets does the same for `assets/`: it checks the name against `docs/assets.md`, refuses one that a sprite or an older short already uses, notes `source = "generated"` and the prompt in `assets/catalog.toml`, and commits both files. A background still needs its `.json`.
 
-Reuse settings fills the New art form from an image. `prompt.txt` does not record Lock colours, and older runs may lack the type or strength; the page shows those as unknown.
+Reuse settings fills Make from an image. Older runs may lack the kind, type, strength or Lock colours; the page asks, or shows them as unknown.

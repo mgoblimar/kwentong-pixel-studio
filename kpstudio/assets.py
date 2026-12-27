@@ -6,7 +6,8 @@ name or animation group, and "maybe" when only a pattern such as f"tikbalang_run
 Neither means nobody looked it up in another way, so the page says "no use found", not "unused".
 
 assets/catalog.toml is optional: [[asset]] tables with path, tags, source and credit. For an animation the entry of
-its first frame speaks for all of them. Only set_entry() writes it, one entry at a time, and leaves the rest as typed.
+its first frame speaks for all of them. set_entry() changes one entry and with_generated() adds one, with the prompt an image
+was made from; both leave the rest as typed.
 """
 
 from __future__ import annotations
@@ -220,7 +221,8 @@ def _changed(text: str, frames: list[str], entry: Entry) -> str:
             out.append(block)
             continue
         rest = re.sub(r"(?m)^[ \t]*(\[\[asset\]\]|(path|tags|source|credit)[ \t]*=).*\n?", "", block)
-        out.append(("" if placed else fresh) + rest.lstrip("\n") if rest.strip() else "" if placed else fresh + "\n")
+        head = fresh if not placed else f"[[asset]]\npath = {json.dumps(rows[0]['path'], ensure_ascii=False)}\n" if tomllib.loads(rest) else ""
+        out.append(head + rest.lstrip("\n") if rest.strip() else "" if placed else fresh + "\n")
         placed = True
     joined = "".join(out).rstrip("\n")
     return (joined + "\n\n" if joined else "") + (fresh if not placed else "") if not placed else joined + "\n" if joined else ""
@@ -253,6 +255,18 @@ def set_entry(project, rel: str, tags: str, source: str, credit: str) -> Report:
     if project.settings.get("git", {}).get("commit", True):
         report.add(gitops.commit_paths(project.root, [file], f"chore: tags of {Path(frames[0]).stem}"))
     return report
+
+
+def with_generated(project, rel: str, prompt: str) -> str:
+    """The catalog's text with a new entry at the end for an image a model made. Nothing is written here."""
+    file = project.path("assets") / CATALOG
+    text = file.read_text(encoding="utf-8") if file.is_file() else ""
+    if any(r["path"] == rel for r in _parse(text)):
+        raise CatalogError(f"{CATALOG} already has an entry for {rel}")
+    lines = [f"{k} = {json.dumps(v, ensure_ascii=False)}" for k, v in (("path", rel), ("source", "generated"), ("prompt", prompt))]
+    new = (text.rstrip("\n") + "\n\n" if text.strip() else text) + "[[asset]]\n" + "\n".join(lines) + "\n"
+    _parse(new)
+    return new
 
 
 @lru_cache(maxsize=4)

@@ -89,11 +89,12 @@
     $("v-raw").setAttribute("aria-pressed", raw);
     $("v-clean").disabled = !it.cleaned;
     $("v-none").hidden = !!it.cleaned;
-    $("v-copy").hidden = !it.cleaned;
+    $("v-copy").hidden = $("v-asset").hidden = !it.cleaned;
+    $("v-example").hidden = it.mark !== "keep";
     $("v-prompt").textContent = it.prompt;
-    $("v-reuse").href = "/art?form=" + encodeURIComponent(it.id);
+    $("v-reuse").href = "/art?view=make&form=" + encodeURIComponent(it.id);
     paintMarks($("v-marks"), it.mark);
-    const facts = [["Seed", it.seed], ["Style", it.style === "kwentong" ? "Kwentong style" : it.style], ["Type", it.kind],
+    const facts = [["Seed", it.seed], ["Style", it.style === "kwentong" ? "Kwentong style" : it.style], ["Type", it.made || it.kind],
       ["Strength", it.strength], ["Width", it.width === "own" ? "the model's own pixels" : it.width],
       ["Size", (it.cleaned ? it.cleanedSize.join(" x ") + " cleaned, " : "") + it.rawSize.join(" x ") + " raw"],
       ["Short", it.short || "not linked"], ["Date", it.day], ["Folder", it.run]];
@@ -111,7 +112,11 @@
       const to = $("v-copy").elements, it = current();
       to.short.value = [...to.short.options].find((o) => it.short && o.dataset.slug === it.short)?.value || "";
       to.name.value = it.copyName;
-      $("v-copied").textContent = "";
+      for (const id of ["v-copied", "a-said", "e-said"]) $(id).textContent = "";
+      const kind = it.made || (it.kind === "scene" ? "background" : "");     // older runs do not say more, so it is asked
+      $("v-example").elements.kind.value = $("v-asset").elements.kind.value = kind;
+      $("v-asset").elements.name.value = it.assetName;
+      assetFields();
       raw = !current().cleaned; zoom = 0; $("v-status").textContent = ""; }
     opened = id;
     if (!box.open) { box.showModal(); $("v-stage").focus(); }
@@ -152,22 +157,55 @@
     if (b?.dataset.do) doing[b.dataset.do]();
     else if (b?.dataset.mark) mark(b.dataset.mark);
   });
-  $("v-copy").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const it = current(), form = new FormData(e.target), button = e.target.querySelector("button");
-    form.set("image", it.id);
-    button.disabled = true;
-    let data;
-    try {
-      data = await (await fetch("/art/copy", { method: "POST", body: form })).json();
-    } catch {
-      data = { ok: false, text: "The studio did not answer. Is `kpstudio web` still running?" };
+  // The three forms of the large view: each posts the image with its fields and says how it went under its button.
+  function posts(id, url, said, failed) {
+    $(id).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const it = current(), form = new FormData(e.target), button = e.target.querySelector("button");
+      form.set("image", it.id);
+      button.disabled = true;
+      let data;
+      try {
+        data = await (await fetch(url, { method: "POST", body: form })).json();
+      } catch {
+        data = { ok: false, text: "The studio did not answer. Is `kpstudio web` still running?" };
+      }
+      button.disabled = false;
+      if (current() !== it) return;
+      $(said).textContent = data.ok ? data.text : failed + data.text.replace(/^error: /, "");
+      $(said).className = "small said " + (data.ok ? "copied" : "failed");
+    });
+  }
+  posts("v-copy", "/art/copy", "v-copied", "Not copied. ");
+  posts("v-asset", "/art/asset", "a-said", "Not copied. ");
+  posts("v-example", "/art/example", "e-said", "Not saved. ");
+
+  // Copy to assets: the category of a prop is chosen, who a character is is typed; the path below follows the format.
+  let asked = 0, wait = 0;
+  function assetFields() {
+    const kind = $("v-asset").elements.kind.value;
+    for (const [id, on] of [["a-category", kind === "prop"], ["a-who", kind === "character"]]) {
+      $(id).hidden = !on;
+      $(id).lastElementChild.disabled = !on;
     }
-    button.disabled = false;
-    if (current() !== it) return;
-    $("v-copied").textContent = data.ok ? data.text : "Not copied. " + data.text.replace(/^error: /, "");
-    $("v-copied").className = "small " + (data.ok ? "copied" : "failed");
-  });
+    clearTimeout(wait);
+    wait = setTimeout(assetPath, 150);
+  }
+  async function assetPath() {
+    const mine = ++asked, out = $("a-path"), form = new FormData($("v-asset"));
+    let found;
+    try {
+      found = await (await fetch("/art/asset-path?" + new URLSearchParams(form))).json();
+    } catch {
+      found = { path: "", problems: ["the studio did not answer"] };
+    }
+    if (mine !== asked) return;
+    out.textContent = [found.path, found.problems.join("; ")].filter(Boolean).join(": ");
+    out.className = "small " + (found.problems.length ? "failed" : "mono");
+    $("v-asset").querySelector("button").disabled = found.problems.length > 0;
+  }
+  $("v-asset").addEventListener("input", assetFields);
+
   box.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
   document.addEventListener("keydown", (e) => {
     if (!box.open || e.target.closest("input, select") || e.ctrlKey || e.metaKey || e.altKey) return;

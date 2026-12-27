@@ -49,7 +49,7 @@
         <button class="primary" data-action="new" data-label="New scene">Create the scene</button>
       {% elif flow.action == "art" %}
         {% if drafts %}<a class="button primary" href="/art?short={{ s.slug }}">Open {{ drafts }} draft{{ "" if drafts == 1 else "s" }}</a>{% endif %}
-        <a class="button{% if not drafts %} primary{% endif %}" href="/art?form=new">New art</a>
+        <a class="button{% if not drafts %} primary{% endif %}" href="/art?view=make">New art</a>
         <button data-action="validate" data-label="Validate">Validate</button>
         <span class="small muted wide">Open a draft and choose Copy to art/, then add it to scene.json.</span>
       {% elif flow.action == "frames" %}

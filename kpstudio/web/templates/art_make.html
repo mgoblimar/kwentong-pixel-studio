@@ -1,0 +1,112 @@
+{# The five steps of a prompt. In a new batch (new) the last step adds a row in place of generating. #}
+{% macro picture(run, item) %}<img class="pixel" loading="lazy" alt="" src="/art/media/{{ run.name|urlencode }}/{{ item.cleaned|urlencode }}"
+  {% set zoom = [[216 // item.cleaned_size[0], 112 // item.cleaned_size[1]]|min, 1]|max %}width="{{ item.cleaned_size[0] * zoom }}" height="{{ item.cleaned_size[1] * zoom }}">{% endmacro %}
+<div id="make" class="make" data-fields data-keep data-action-base="/art"{% if new %} data-batch{% endif %}>
+  <section class="panel step" aria-labelledby="step-1">
+    <h2 id="step-1"><span class="step-no">1</span> Kind</h2>
+    <div class="choices" role="radiogroup" aria-labelledby="step-1">
+      {% for key, k in kinds.items() %}
+      <label class="choice"><input type="radio" name="kind" value="{{ key }}" data-size="{{ k.size }}"{% if values.kind == key %} checked{% endif %}>
+        <span class="icon kind-{{ key }}" aria-hidden="true"></span><span><b>{{ k.label }}</b><span class="small">{{ k.line }}</span></span></label>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel step" aria-labelledby="step-2">
+    <h2 id="step-2"><span class="step-no">2</span> Describe it</h2>
+    <div class="describe">
+      <div class="stack">
+        <div class="stack" id="parts">
+          <label class="field">Subject <textarea name="subject" rows="2" placeholder="a chibi shiba inu">{{ values.subject }}</textarea></label>
+          <label class="field">Details <textarea name="details" rows="2" placeholder="wearing a salakot">{{ values.details }}</textarea></label>
+          <label class="field">Setting or light <textarea name="setting" rows="1" placeholder="morning light">{{ values.setting }}</textarea></label>
+        </div>
+        <label class="field" id="whole">Prompt, sent as is <textarea name="prompt" rows="6">{{ values.prompt if values.raw_prompt }}</textarea></label>
+        <label class="check"><input type="checkbox" name="raw_prompt"{% if values.raw_prompt %} checked{% endif %}> Edit prompt</label>
+        <div class="sent"><h3>What will be sent</h3><p class="mono" id="sent"></p><p class="small muted" id="problem" role="status"></p></div>
+      </div>
+      <div class="stack">
+        <div class="tips"><h3>Tips</h3>
+          {% for key, k in kinds.items() %}<ul class="small" data-for="{{ key }}">{% for tip in k.tips %}<li>{{ tip }}</li>{% endfor %}</ul>{% endfor %}
+        </div>
+        <div><h3>Examples</h3>
+          <p class="small muted">One tap fills the boxes, the look and the size.</p>
+          {% if problem %}<p class="small problem">{{ problem }}</p>{% endif %}
+          <div class="examples">
+            {% for e, own in examples %}<button type="button" data-for="{{ e.kind }}" data-example="{{ e|tojson|forceescape }}">{% if own %}<span class="chip mini">Mine</span>{% endif %}<span class="clamp">{{ e.subject or e.prompt }}</span></button>{% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel step" aria-labelledby="step-3">
+    <h2 id="step-3"><span class="step-no">3</span> Look</h2>
+    {% if new %}<p class="small muted">A batch file has one look and one strength for all its prompts.</p>{% endif %}
+    <div class="choices" role="radiogroup" aria-labelledby="step-3">
+      {% for key in looks if key in models %}
+      <label class="choice look"><input type="radio" name="model" value="{{ key }}"{% if models[key].refs %} data-refs{% endif %}{% if models[key].lora %} data-strength{% endif %}{% if values.model == key %} checked{% endif %}>
+        <span class="sample checker">{% if key in samples %}{{ picture(*samples[key]) }}{% else %}<span class="small muted">No kept draft yet</span>{% endif %}</span>
+        <span><b>{{ looks[key][0] }}</b><span class="small">{{ looks[key][1] }}</span></span></label>
+      {% endfor %}
+    </div>
+    <h3 id="size">Size</h3>
+    <div class="fields" role="radiogroup" aria-labelledby="size">
+      {% for value, label in sizes %}<label class="check"><input type="radio" name="size" value="{{ value }}"{% if values.size|string == value %} checked{% endif %}> {{ label }}{% if value != "scene" %} {{ value }}{% endif %}</label>{% endfor %}
+      <label class="check"><input type="radio" name="size" value="other"{% if values.size == "other" %} checked{% endif %}> Other</label>
+      <label class="field" id="other">Width, px <input name="grid" type="number" min="8" max="256" value="{{ values.grid }}"></label>
+    </div>
+    <p class="small muted">Scene is the model's own pixels for Kwentong style, and 128 px wide for the others.</p>
+    <div class="fields">
+      <label class="field" id="strength">Strength, % <input name="strength" type="number" min="10" max="150" step="10" placeholder="100" value="{{ values.strength }}" title="How much of the trained style. Empty: 100"></label>
+      <label class="check" id="lock"><input type="checkbox" name="lock_scene"{% if values.lock_scene %} checked{% endif %}> Lock colours to the palette</label>
+    </div>
+  </section>
+
+  <section class="panel step" id="match" aria-labelledby="step-4">
+    <h2 id="step-4"><span class="step-no">4</span> Match your sprites</h2>
+    <p class="small muted">Optional. Up to {{ max_refs }} pictures from assets/ for the model to follow.</p>
+    <input type="hidden" name="refs" id="refs" value="{{ values.refs }}" data-most="{{ max_refs }}">
+    <div class="picked" id="picked"></div>
+    <label class="field">Search sprites and backgrounds <input type="search" id="ref-search" placeholder="tikbalang strut" autocomplete="off"></label>
+    <div class="picker" id="picker" role="group" aria-label="Sprites found"></div>
+  </section>
+
+  <section class="panel step" aria-labelledby="step-5">
+    <h2 id="step-5"><span class="step-no">5</span> {{ "Add to the batch" if new else "Count and seed" }}</h2>
+    <div class="fields">
+      {% if new %}
+      <label class="field">Short <select name="short"><option value="">Choose a short</option>
+        {% for ref, slug, title in known %}<option value="{{ slug }}" data-series="{{ ref.split('/')[0] }}">{{ title }}</option>{% endfor %}</select></label>
+      <label class="field">Name <input name="name" maxlength="40" placeholder="mango-tree"></label>
+      {% endif %}
+      <label class="field">Images, 1 to 8 <input name="count" type="number" min="1" max="8" value="{{ values.count }}"></label>
+      <label class="field">Seed <input name="seed" type="number" min="0" placeholder="random" value="{{ values.seed }}"></label>
+    </div>
+    {% if new %}
+    <p class="actions"><button type="button" class="primary" id="add-row">Add to batch</button><span class="small problem" id="row-problem" role="status"></span></p>
+    {% else %}
+    <p class="gap" id="estimate"></p>
+    <p class="actions"><button data-action="new" data-send="dry_run=on" data-label="Dry run">Dry run</button>
+      <button class="primary" data-action="new" data-label="New art" data-keep-on-fail data-confirm="Run on a Modal GPU? It uses Modal credits.">Generate</button></p>
+    <p class="small muted">Dry run is free. Generate runs on a Modal GPU and uses credits; the images land in Drafts.</p>
+    {% endif %}
+  </section>
+
+  {% if new %}
+  <section class="panel step" aria-labelledby="rows-title">
+    <h2 id="rows-title">In this batch</h2>
+    <input type="hidden" name="rows" id="rows" value="[]">
+    <ol class="rows" id="row-list"></ol>
+    <p class="muted" id="no-rows">Nothing yet. Each Add to batch puts a prompt here.</p>
+    <p class="gap" id="estimate"></p>
+    <div class="fields">
+      <label class="field">Series <select name="series">{% for s in series %}<option>{{ s }}</option>{% endfor %}</select></label>
+      <label class="field num">From part <input name="from" inputmode="numeric" maxlength="3" placeholder="06"></label>
+      <label class="field num">To part <input name="to" inputmode="numeric" maxlength="3" placeholder="10"></label>
+      <button class="primary" data-action="save-batch" data-label="Save batch" data-keep-on-fail>Save batch</button>
+    </div>
+    <p class="small muted">Saved as <code id="batch-file"></code>. An existing file is never replaced, and nothing is generated yet.</p>
+  </section>
+  {% endif %}
+</div>

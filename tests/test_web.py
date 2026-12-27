@@ -98,7 +98,7 @@ def test_buttons_that_spend_modal_credits_ask_first():
     buttons = [(page.name, b) for page in (HERE / "templates").glob("*.html")
                for b in re.findall(r"<button\b.*?</button>", page.read_text(encoding="utf-8"), re.S)]
     spending = [b for page, b in buttons if "dry_run=on" not in b
-                and ('data-action="batch"' in b or page == "art.html" and 'data-action="new"' in b)]
+                and ('data-action="batch"' in b or page == "art_make.html" and 'data-action="new"' in b)]
     assert len(spending) >= 3 and all("data-confirm=" in b for b in spending)
 
 

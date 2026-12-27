@@ -79,13 +79,20 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **Click:** a series title, then a part to open its short. Fields are changed with `kpstudio set`.
 - **Files:** `series.html`, `series.py`, `posting.py`
 
-### Art * `/art`, and `/art?form=new` for the form *
-- **Does:** the drafts made on Modal, by run.
-- **Click:** Keep, Fix later or Reject under an image; the image for the large view (Raw or Cleaned, zoom, Reuse settings,
-  Copy to art/). New art > Generate costs Modal credits. Run a batch file is folded inside the form.
+### Art * `/art`
+- **Does:** makes pixel art on Modal and keeps the drafts. Opens on Drafts, or on Make while there are none.
+- **Make** * `/art?view=make`: five steps. Kind (sets Scene, the size and the tips), Describe it (three boxes, or Edit prompt for one box sent as is; the prompt
+  that will be sent shows below), Look and Size, Match your sprites (up to 4 pictures from `assets/`, without `reference/`), Count and seed with an estimate.
+  Dry run is free; Generate asks first and costs Modal credits. An example fills the form in one tap, own ones first.
+- **Drafts** * `/art?view=drafts`: filters, and Group by short or by kind (`&group=short`). Keep, Fix later or Reject under an image; the image for the large view: Raw or
+  Cleaned, zoom, Reuse settings, Copy to art/, Copy to assets (kind, category and name; commits the image and `assets/catalog.toml`), and on a kept draft Save as example
+  (commits `art/examples.toml`).
 - **Batches** * `/art?view=batches`: the batch files of unposted shorts that have not been run. Dry run (free), Run on Modal (asks first, costs credits).
+  Run another batch file takes any path, such as one that has been run. New batch (`&new=1`) is the Make form with Add to batch; Save batch writes `shorts/<series>/art-<from>-<to>.toml`, never over a file, and does not commit it.
 - **Keys in the large view:** ← → move, K keep, F fix later, R reject, T raw or cleaned, + − zoom, 0 fit, Esc close.
-- **Files:** `art.html`, `art.js`, `gallery.py`, `review.py` (batches not run yet), `art.py`, `art_modal.py` (runs on Modal)
+- **Settings:** `[art] cost_per_hour` for the estimate (0.74, an L4).
+- **Files:** `art.html` (views, large view), `art_make.html`, `make.js` (the form), `art.js` (marks, large view), `artmake.py` (form, tips, examples, new batch), `static/art-examples.toml`,
+  `gallery.py` (drafts, Copy to assets), `review.py` (batches not run yet), `art.py`, `art_modal.py` (runs on Modal)
 
 ### Assets * `/assets`
 - **Does:** what is in the content repo's `assets/`, which shorts use it, and what does not fit the name format (`docs/assets.md`).
@@ -178,7 +185,7 @@ Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. Al
 | `add_teaser` | adds or redoes the last shot, the next creature as a silhouette | `teaser` | none |
 | `write_trailer` | writes the series trailer's note and scene, once | `trailer` | none |
 | `save_golden` | stores the approved output | `golden` | Approve this render |
-| `gen_art`, `gen_art_batch` | drafts on a Modal GPU; costs credits (`dry_run` is free) | `art`, `art-batch` | New art |
+| `gen_art`, `gen_art_batch` | drafts on a Modal GPU; costs credits (`dry_run` is free) | `art`, `art-batch` | Art: Make, Batches |
 | `copy_art` | puts a cleaned draft in the short's `art/` | `art-copy` | Copy to art/ |
 | `extract_dance` | a dance from the video in the short's `ref/` | `dance` | One short > Dance |
 
