@@ -31,7 +31,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image, ImageDraw
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, artmake, assetformat, assets, assetview, board, dance, dance_check, drafts, gallery, hook, make, posting, review, series, shorts, vault, workflow
+from kpstudio import art, artmake, assetformat, assets, assetview, board, dance, dance_check, drafts, gallery, hook, make, post, posting, review, series, shorts, vault, workflow
 from kpstudio.art import ArtError
 from kpstudio.artmake import number
 from kpstudio.audio import AudioError
@@ -291,7 +291,7 @@ def create_app(root: Path) -> FastAPI:
         d = short_or_404(series, slug)
         p = project()
         mtime = {k: int(path.stat().st_mtime) for k, path in d.files.items()}
-        post = d.files["post"].read_text(encoding="utf-8", errors="replace") if "post" in d.files else ""
+        post_text = d.files["post"].read_text(encoding="utf-8", errors="replace") if "post" in d.files else ""
         drafts = draft_counts(p, shorts.all_shorts(p)).get(d.short.slug, 0)
         stages = {job["platform"]: job.get("stage", "")} if job.get("platform") and job.get("running") == f"upload {d.short.ref}" else {}
         note = vault.fields(vault.read(d.short.note))
@@ -299,7 +299,7 @@ def create_app(root: Path) -> FastAPI:
         dances = dance_check.items(p, d.short)
         return pages.TemplateResponse(request, "short.html", {
             "d": d, "s": d.short, "w": review.look(p, d), "dances": dances, "takes_video": dance_check.takes_video(d.short), "limits": dance.settings(p),
-            "note_url": "obsidian://open?path=" + quote(str(d.short.note.resolve()), safe=""), "mtime": mtime, "post": post, "statuses": STATUSES, "drafts": drafts,
+            "note_url": "obsidian://open?path=" + quote(str(d.short.note.resolve()), safe=""), "mtime": mtime, "post": post_text, "caption": post.caption(post_text), "statuses": STATUSES, "drafts": drafts,
             "youtube": youtube.connection(p), "facebook": facebook.connection(p), "tiktok": tiktok_connection(p), "panel": panel.view(p, d, stages, failed.get(d.short.ref)), "uploads": youtube.settings(p)["enabled"],
             "approved": workflow.approved(d), "thumbnail": any((d.short.folder / n).is_file() for n in youtube.THUMBNAIL_FILES), "folder": make.rel(p, d.short.folder),
             "youtube_id": note.get("youtube_id", ""), "facebook_id": note.get("facebook_id", ""), "planned": (note.get("planned_date", ""), note.get("planned_time", "")),

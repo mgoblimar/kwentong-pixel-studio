@@ -41,8 +41,11 @@
   });
   // First in line, so an open result is still seen here: Esc closes that one before the drawer.
   document.addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !$("filters")) return;
-    if (e.key === "/") {
+    if (e.ctrlKey || e.metaKey || e.altKey || !$("filters")) return;
+    if (e.key === "Escape") {
+      if ($("result").hidden && !document.querySelector("dialog[open]")) shut("views") || shut("filters");
+    } else if (typing(e.target)) return;
+    else if (e.key === "/") {
       e.preventDefault();
       $("q").focus();
       $("q").select();
@@ -50,8 +53,6 @@
       e.preventDefault();
       $("filters").open = true;
       $("filters").querySelector("input").focus();
-    } else if (e.key === "Escape" && $("result").hidden) {
-      shut("views") || shut("filters");
     }
   }, true);
 

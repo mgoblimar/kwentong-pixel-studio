@@ -227,6 +227,7 @@
 
   const sync = () => { const id = params().get("open"); id ? show(id) : hide(); };
   document.addEventListener("kp:loaded", () => { read(); sync(); });
+  addEventListener("popstate", sync);                       // at once, not after the page has loaded again
   read();
   sync();
 })();

@@ -84,7 +84,7 @@
     if (mine !== finding || !make()) return;
     for (const f of found) if (f.file.startsWith("assets/") && !f.file.includes("#")) files[f.name] = "/assets/file/" + f.file.slice(7).split("/").map(encodeURIComponent).join("/");
     $("picker").replaceChildren(...found.map((f) => { const b = card(f.name, {}); b.dataset.pick = f.name; return b; }));
-    if (!found.length) $("picker").textContent = "Nothing found.";
+    if (!found.length) $("picker").textContent = "Nothing found. Try another word.";
     paintPicked();
   }
   function pick(name) {

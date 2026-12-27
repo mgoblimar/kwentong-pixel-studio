@@ -47,11 +47,15 @@
 
 <section class="drafts" aria-labelledby="drafts-title">
   <h2 id="drafts-title">Drafts</h2>
+  {% if not groups.values()|sum(start=[]) %}
+  <div class="empty gap"><b>No drafts yet</b>Fill in New idea and press Save idea.</div>
+  {% else %}
   {% for st, rows in groups.items() %}
   <h3 class="group">{{ "Ideas" if st == "idea" else "Scripts" }} <span class="count">{{ rows|length }}</span></h3>
   {% if rows %}<ul class="draft-list">{% for s, hook in rows %}{{ row(s, hook) }}{% endfor %}</ul>
-  {% else %}<p class="muted small gap">{{ "No ideas yet. Save one with the form." if st == "idea" else "No scripts waiting." }}</p>{% endif %}
+  {% else %}<p class="muted small gap">{{ "No ideas yet. Save one with the form." if st == "idea" else "No scripts waiting. Open an idea and approve its script." }}</p>{% endif %}
   {% endfor %}
+  {% endif %}
   {% if rest %}
   <details id="other-notes">
     <summary>Animated and posted <span class="count">{{ rest|length }}</span></summary>

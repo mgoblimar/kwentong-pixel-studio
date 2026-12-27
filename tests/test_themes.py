@@ -67,6 +67,7 @@ def test_settings_from_the_toml(project):
     page = client.get("/settings").text
     assert 'data-theme="shark">' in page and 'theme = "shark"' in page and '"nope" is not a theme'.replace('"', "&#34;") in page
     assert '<meta name="theme-color" content="#B8C0F0">' in page and client.get("/app.webmanifest").json()["theme_color"] == "#B8C0F0"
+    assert '[data-theme="shark"] { --mascot: url("/mascot/shark"); --mascot-w: 40px; --mascot-h: 80px;' in client.get("/").text      # for the empty states
     assert 'width="40" height="80"' in page                       # 4x, a whole number
     assert Image.open(io.BytesIO(client.get("/mascot/shark").content)).size == (10, 20)
     assert [client.get(f"/mascot/{key}").status_code for key in ("mochi", "bakery", "dreamy", "tikbalang", "nope")] == [404] * 5

@@ -36,7 +36,7 @@
   </div>
   </div>
 </form>
-{% if problem %}<div class="empty" role="alert">{{ problem }}</div>{% endif %}
+{% if problem %}<p class="problem" role="alert">{{ problem }}</p>{% endif %}
 
 {% for (group, folder), items in sections.items() %}
 <section class="run" aria-label="{{ group }} {{ folder }}">
@@ -48,9 +48,9 @@
       {% if a.kind == "image" %}
       {% set w, h = t.frames|map(attribute="size")|map("first")|max, t.frames|map(attribute="size")|map("last")|max %}
       {% set zoom = [208 // (w or 1), 192 // (h or 1)]|min %}
-      <a class="thumb checker" href="{{ link(a.path) }}" data-open="{{ a.path }}" data-src="{{ src(a) }}" data-w="{{ a.size[0] }}" data-h="{{ a.size[1] }}" data-tags="{{ t.tags|join(", ") }}" data-source="{{ t.source if t.source in sources }}" data-credit="{{ t.credit }}"
+      <a class="thumb checker" href="{{ link(a.path) }}" data-open="{{ a.path }}" data-key="open-{{ a.path }}" data-src="{{ src(a) }}" data-w="{{ a.size[0] }}" data-h="{{ a.size[1] }}" data-tags="{{ t.tags|join(", ") }}" data-source="{{ t.source if t.source in sources }}" data-credit="{{ t.credit }}"
         {% if t.frames|length > 1 %}data-frames="{% for f in t.frames %}{{ src(f) }} {{ f.size[0] }} {{ f.size[1] }}{{ "|" if not loop.last }}{% endfor %}" {% endif %}aria-label="Open {{ t.name }}">
-        <img class="pixel{% if zoom < 1 and (w > 416 or h > 384) %} fit{% endif %}" loading="lazy" alt="" src="{{ src(a) }}"{% if zoom >= 1 or (w <= 416 and h <= 384) %} data-zoom="{{ [zoom, 1]|max }}" width="{{ a.size[0] * [zoom, 1]|max }}" height="{{ a.size[1] * [zoom, 1]|max }}"{% endif %}>
+        <img class="pixel{% if zoom < 1 and (w > 416 or h > 384) %} fit{% endif %}" loading="lazy" alt="" src="{{ src(a) }}"{% if zoom >= 1 or (w <= 416 and h <= 384) %} data-zoom="{{ [zoom, 1]|max }}" data-narrow="{{ [[zoom, 152 // w]|min, 1]|max }}" style="--narrow: {{ a.size[0] * [[zoom, 152 // w]|min, 1]|max }}px" width="{{ a.size[0] * [zoom, 1]|max }}" height="{{ a.size[1] * [zoom, 1]|max }}"{% endif %}>
         {% if t.frames|length > 1 %}<span class="chip mini frames">{{ t.frames|length }} frames</span>{% endif %}
       </a>
       {% elif a.kind == "sound" %}
@@ -66,7 +66,7 @@
         {% if t.maybe %}<span class="muted">Name fits a pattern in {{ users(t.maybe) }}</span>{% endif %}
         {% if not t.use %}<span class="muted">No use found</span>{% endif %}
         {% if t.problems %}<span class="misfit">Format: {{ t.problems|join("; ") }}</span>{% endif %}
-        {% if a.kind != "image" %}<a href="{{ link(a.path) }}" data-open="{{ a.path }}" data-tags="{{ t.tags|join(", ") }}" data-source="{{ t.source if t.source in sources }}" data-credit="{{ t.credit }}">Edit tags</a>{% endif %}
+        {% if a.kind != "image" %}<a href="{{ link(a.path) }}" data-open="{{ a.path }}" data-key="open-{{ a.path }}" data-tags="{{ t.tags|join(", ") }}" data-source="{{ t.source if t.source in sources }}" data-credit="{{ t.credit }}">Edit tags</a>{% endif %}
       </div>
     </div>
     {% endfor %}

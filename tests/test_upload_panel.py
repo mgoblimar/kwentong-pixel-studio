@@ -1,5 +1,7 @@
 """The Upload panel: saving post.md, the cards, the answers and background uploads. Google is faked as in test_upload."""
 
+import html
+import re
 import shutil
 import time
 
@@ -14,6 +16,20 @@ import test_upload
 from test_upload import LOCAL, REF, later, note_of, sign_in
 
 google, ready = test_upload.google, test_upload.ready      # the same fixtures
+
+# the real post.md of tikbalang/06-bayad-po
+BAYAD_PO = """# 06 Bayad po: post draft
+
+**Title:** Driver's still waiting for his fare 🐴
+
+**Description:** A tikbalang jeepney driver waits, one hoof stretched back, while a coin makes its slow trip down the aisle in this silent pixel-art short.
+
+**Hashtags:** #pixelart #shorts #tikbalang #jeepney #filipinofolklore
+
+**Source note:** not needed.
+
+**Audio:** original music and sound effects (made for this short). Swap in a platform sound if you like.
+"""
 
 ASKED = {"asked": "on", "youtube": "on", "not_for_kids": "on", "sound": "studio"}
 
@@ -49,6 +65,19 @@ def test_text_is_saved_and_the_rest_stays(ready):
     assert youtube.video_text(saved)["description"].startswith("One.\n\nTwo.\n\nDance by Ana")
     client.post(f"/action/{REF}/post-text", data=words(ready, title="Again"))
     assert post_file(ready).read_text(encoding="utf-8").count(post.MARK) == 1
+
+
+def test_copy_caption_has_only_title_description_and_hashtags(ready):
+    post_file(ready).write_text(BAYAD_PO, encoding="utf-8")
+    page = web(ready).get(f"/short/{REF}").text
+    copied = html.unescape(re.search(r'<pre id="caption-text" hidden>(.*?)</pre>', page, re.S)[1])
+    assert copied == ("Driver's still waiting for his fare 🐴\n\n"
+                      "A tikbalang jeepney driver waits, one hoof stretched back, while a coin makes its slow trip down the aisle in this silent pixel-art short.\n\n"
+                      "#pixelart #shorts #tikbalang #jeepney #filipinofolklore")
+    assert 'data-copy="caption-text"' in page
+    assert post.caption("**Title:** TODO\n\n**Description:** One.\nTwo.\n\n**Dance credit:** Ana") == "One.\nTwo."
+    post_file(ready).write_text("**Title:** TODO\n", encoding="utf-8")
+    assert 'data-copy="caption-text"' not in web(ready).get(f"/short/{REF}").text
 
 
 @pytest.mark.parametrize("change, says", [({"seen": "old"}, "changed somewhere else"), ({"title": " "}, "cannot be empty"),
