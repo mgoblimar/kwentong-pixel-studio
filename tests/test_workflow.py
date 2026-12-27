@@ -1,8 +1,9 @@
 """The next step a short's files ask for, from idea to posted."""
 
+import json
 import os
 
-from kpstudio import shorts, vault, workflow
+from kpstudio import golden, shorts, vault, workflow
 from kpstudio.hook import HOOK_FILE
 
 from conftest import scene_dict
@@ -60,3 +61,26 @@ def test_next_step_follows_the_files(project, make_short):
     assert now() == ("posted", "")                           # Facebook goes out by itself: nothing to press
     vault.set_fields(note, {"posted_facebook": "2026-12-23 10:00"})
     assert now() == ("", "")
+
+
+def test_approval_follows_the_video_not_file_times(project, make_short):
+    make_short()
+    add_note(project.root, NOTE.replace("Demo", "demo").replace("02 Lost", "01 Test"), "01 Test.md")
+    saved = project.root / "shorts" / "demo" / "01-test" / "golden.json"
+    video = project.root / "exports" / "demo" / "01-test" / "01-test.mp4"
+    video.parent.mkdir(parents=True, exist_ok=True)
+
+    def approved(video_age):
+        os.utime(saved, (1_800_000_000 - 200,) * 2)
+        os.utime(video, (1_800_000_000 - video_age,) * 2)
+        return workflow.approved(shorts.details_of(project, shorts.resolve(project, "01-test"), strict=False))
+
+    video.write_bytes(b"approved")
+    saved.write_text(json.dumps({"video": golden.video_hash(video)}), encoding="utf-8")
+    assert approved(video_age=300) and approved(video_age=100)              # copied to another machine later
+    video.write_bytes(b"another video")
+    assert not approved(video_age=300) and not approved(video_age=100)      # another video, even with an older time
+    saved.write_text(json.dumps({"video": ""}), encoding="utf-8")
+    assert not approved(video_age=300)                                      # approved before any video was exported
+    saved.write_text("{}", encoding="utf-8")
+    assert approved(video_age=300) and not approved(video_age=100)          # an older golden.json: file times

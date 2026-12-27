@@ -187,7 +187,7 @@ Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. Al
 | `list_series`, `get_series` | parts and warnings | `series [name]` | Series |
 | `add_teaser` | adds or redoes the last shot, the next creature as a silhouette | `teaser` | none |
 | `write_trailer` | writes the series trailer's note and scene, once | `trailer` | none |
-| `save_golden` | stores the approved output | `golden` | Approve this render |
+| `save_golden` | stores the approved output and which video it was | `golden` | Approve this render |
 | `gen_art`, `gen_art_batch` | drafts on a Modal GPU; costs credits (`dry_run` is free) | `art`, `art-batch` | Art: Make, Batches |
 | `copy_art` | puts a cleaned draft in the short's `art/` | `art-copy` | Copy to art/ |
 | `extract_dance` | a dance from the video in the short's `ref/` | `dance` | One short > Dance |
