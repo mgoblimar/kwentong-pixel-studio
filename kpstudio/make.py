@@ -144,7 +144,7 @@ def make(project: Project, ref: str, commit: bool = True, skip_hook: bool = Fals
     if "TODO" in dance.credit_line(scene.folder):
         report.add("WARN the dancer is not credited yet: kpstudio dance --dancer or --handle, and --link")
     for name in dance_check.unapproved(scene.folder):
-        report.add(f"WARN {name} is not approved yet: see the To check tab")
+        report.add(f"WARN {name} is not approved yet: see the short's Dance tab")
     diffs = golden.compare(scene, paths.frames, paths.mix)
     state = "none" if diffs is None else ("match" if not diffs else "CHANGED")
     if diffs:
