@@ -10,7 +10,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from kpstudio import dance, hook, posting
+from kpstudio import dance, golden, hook, posting
 from kpstudio.config import Project
 from kpstudio.golden import GOLDEN_FILE
 from kpstudio.shorts import Details
@@ -64,7 +64,12 @@ def open_text(left: dict[str, posting.State], names: dict[str, str]) -> str:
 def approved(details: Details) -> bool:
     """golden.json was saved from this video, or the last make matched it."""
     saved, video = details.short.folder / GOLDEN_FILE, details.files.get("mp4")
-    return bool(video) and saved.is_file() and (not newer(video, saved) or details.last_render.endswith("golden match"))
+    if not video or not saved.is_file():
+        return False
+    if details.last_render.endswith("golden match"):
+        return True
+    known = golden.approved_video(details.short.folder)
+    return not newer(video, saved) if known is None else known == golden.video_hash(video)    # None: an older golden.json, so go by file times
 
 
 def flow(project: Project, details: Details, drafts: int = 0) -> Flow:

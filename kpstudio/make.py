@@ -177,11 +177,11 @@ def set_status(project: Project, ref: str, status: str) -> Report:
 
 
 def save_golden(project: Project, ref: str) -> Report:
-    """Render frames and the mix, then store their hashes as this short's golden.json."""
+    """Render frames and the mix, then store their hashes and the exported video's as this short's golden.json."""
     scene, report = _frames(project, ref)
     if not report.ok:
         return report
     paths = Paths.of(project, scene)
     audio.mix(scene, project, paths.mix)
-    report.add(f"golden saved to {rel(project, golden.save(scene, paths.frames, paths.mix))}")
+    report.add(f"golden saved to {rel(project, golden.save(scene, paths.frames, paths.mix, paths.exports / f'{scene.id}.mp4'))}")
     return report
