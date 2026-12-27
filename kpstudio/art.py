@@ -67,7 +67,9 @@ MODELS = {
 }
 
 DEFAULTS = {"out": "art-out", "model": "klein-plain", "count": 2, "grid": 48, "scale": 8,
-            "gpu": "L4", "volume": "kwentong-pixel-weights", "cleanup": "classic", "palette": ""}
+            "gpu": "L4", "volume": "kwentong-pixel-weights", "cleanup": "classic", "palette": "",
+            "cost_per_hour": 0.74}      # dollars for an L4 on Modal, December 2026
+FIRST_S, NEXT_S = 49, 2             # measured on 2026-12-21: loading the model with the first image, then each image
 
 ENDESGA32 = [
     "be4a2f", "d77643", "ead4aa", "e4a672", "b86f50", "733e39", "3e2731", "a22633",
@@ -327,8 +329,19 @@ def modal_generate_many(jobs: list[tuple[str, list[int]]], model: str, gpu: str,
         raise ArtError(f"Modal: {type(exc).__name__}: {exc}") from exc
 
 
-def modal_generate(prompt: str, seeds: list[int], model: str, gpu: str, volume: str, strength: int = 0) -> list[bytes]:
-    return list(modal_generate_many([(prompt, seeds)], model, gpu, volume, strength))[0]
+def modal_generate(prompt: str, seeds: list[int], model: str, gpu: str, volume: str, strength: int = 0,
+                   refs: list[bytes] | None = None) -> list[bytes]:
+    return list(modal_generate_many([(prompt, seeds)], model, gpu, volume, strength, [refs] if refs else None))[0]
+
+
+def estimate(cfg: dict, images: int) -> str:
+    """A guess for the page and the dry run, from one measured run; a cold start takes longer."""
+    try:
+        rate = float(cfg["cost_per_hour"])
+    except (TypeError, ValueError):
+        raise ArtError("[art] cost_per_hour must be a number of dollars") from None
+    seconds = FIRST_S + NEXT_S * (images - 1) if images else 0
+    return f"Estimate: about {seconds} s and ${seconds * rate / 3600:.2f} for {images} image(s), at ${rate:.2f} an hour"
 
 
 def save_set(project, raw: Image.Image, folder: Path, stem: str, grid: int, scale: int, scene: bool, model: str,
@@ -357,11 +370,13 @@ class Job:
     strength: int = 0           # percent of the trained style; 0: the model's default
     lock_scene: bool = False
     refs: tuple[str, ...] = ()  # reference images: sprite names or paths in the project
+    kind: str = ""              # what the Make form was asked for; only noted in prompt.txt
+    parts: tuple[str, ...] = ()  # subject, details, setting, when the prompt was written in those boxes
 
 
 def plan(cfg: dict, prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: bool = False,
          model: str = "", raw_prompt: bool = False, label: str = "", strength: int = 0,
-         lock_scene: bool = False, refs: tuple[str, ...] | list[str] = ()) -> Job:
+         lock_scene: bool = False, refs: tuple[str, ...] | list[str] = (), kind: str = "", parts: tuple[str, ...] = ()) -> Job:
     prompt = " ".join(prompt.split())
     if not prompt:
         raise ArtError("prompt is empty")
@@ -375,10 +390,11 @@ def plan(cfg: dict, prompt: str, count: int = 0, seed: int = -1, grid: int = 0, 
     first = seed if seed >= 0 else random.randint(0, 2**31 - 1)
     full = prompt if raw_prompt else MODELS[model]["scene" if scene else "sprite"].format(p=prompt)
     return Job(label or slug(prompt)[:40] or "art", full, [first + i for i in range(count)], grid, scale, scene, model,
-               strength, lock_scene, tuple(refs))
+               strength, lock_scene, tuple(refs), kind, tuple(parts))
 
 
 MAX_REFS = 4
+PARTS = ("subject", "details", "setting")
 REF_SIZE = 512   # longest side a reference is enlarged to, by whole-number nearest-neighbour steps
 
 
@@ -422,7 +438,9 @@ def save_raws(project, job: Job, pngs: list[bytes]) -> Path:
     run = out_dir(project) / f"{time.strftime('%Y%m%d-%H%M%S')}-{job.label}"
     run.mkdir(parents=True, exist_ok=True)
     (run / "prompt.txt").write_text(f"model: {job.model}\nstrength: {job.strength or 'default'}\nseeds: {job.seeds}\n"
-                                    f"grid: {job.grid or 'own'}\nscene: {job.scene}\n"
+                                    f"grid: {job.grid or 'own'}\nscene: {job.scene}\nlock_scene: {job.lock_scene}\n"
+                                    + (f"kind: {job.kind}\n" if job.kind else "")
+                                    + "".join(f"{k}: {v}\n" for k, v in zip(PARTS, job.parts) if v)
                                     + (f"refs: {', '.join(job.refs)}\n" if job.refs else "")
                                     + f"prompt: {job.prompt}\n", encoding="utf-8")
     for s, png in zip(job.seeds, pngs):
@@ -440,20 +458,27 @@ def clean_run(project, job: Job, run: Path, report) -> None:
 
 def gen_art(project, prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: bool = False,
             model: str = "", raw_prompt: bool = False, strength: int = 0, lock_scene: bool = False,
+            refs: tuple[str, ...] | list[str] = (), kind: str = "", parts: tuple[str, ...] = (), dry_run: bool = False,
             generate: Generator | None = None):
-    """Make `count` images on Modal, clean each one up and save the run folder."""
+    """Make `count` images on Modal, clean each one up and save the run folder. dry_run checks everything and stops there."""
     from kpstudio.make import Report, rel
 
     cfg = settings(project)
     check_cleanup(project)
-    job = plan(cfg, prompt, count, seed, grid, scene, model, raw_prompt, strength=strength, lock_scene=lock_scene)
+    job = plan(cfg, prompt, count, seed, grid, scene, model, raw_prompt, strength=strength, lock_scene=lock_scene,
+               refs=refs, kind=kind, parts=parts)
+    extra = {"refs": load_refs(project, job.refs)} if job.refs else {}
+    if dry_run:
+        return Report(lines=[f"{len(job.seeds)} image(s), {job.model} on {cfg['gpu']}; nothing generated",
+                             f"{job.grid or 'own '}px{' scene' if job.scene else ''}{f' refs {len(job.refs)}' if job.refs else ''}",
+                             f"prompt: {job.prompt}", estimate(cfg, len(job.seeds))])
     started = time.time()
-    pngs = (generate or modal_generate)(job.prompt, job.seeds, job.model, cfg["gpu"], cfg["volume"], job.strength)
+    pngs = (generate or modal_generate)(job.prompt, job.seeds, job.model, cfg["gpu"], cfg["volume"], job.strength, **extra)
     report = Report(lines=[f"{job.model} on {cfg['gpu']}: {len(pngs)} image(s) in {time.time() - started:.0f}s",
                            f"prompt: {job.prompt}"])
     run = save_raws(project, job, pngs)
     clean_run(project, job, run, report)
-    report.add(f"saved to {rel(project, run)}; copy a keeper into assets/ by hand")
+    report.add(f"saved to {rel(project, run)}; pick keepers on the Art tab")
     return report
 
 
@@ -462,22 +487,31 @@ BATCH_KEYS = {"short": str, "name": str, "prompt": str, "count": int, "seed": in
 
 
 def load_batch(project, file: str | Path) -> list[Job]:
-    """A TOML file in the project: optional `model` and `strength`, then one [[art]] table per prompt. Everything
-    is checked here, before a GPU starts."""
+    """The jobs of a batch file in the project."""
     path = (project.root / file).resolve()
     if not str(file).strip() or path.suffix != ".toml" or not path.is_relative_to(project.root.resolve()):
         raise ArtError("the batch must be a .toml file inside the project")
     if not path.is_file():
         raise ArtError(f"no batch file at {file}")
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
         raise ArtError(f"{path.name} is not valid TOML: {exc}") from exc
+    return parse_batch(project, path.name, text)
+
+
+def parse_batch(project, name: str, text: str) -> list[Job]:
+    """Optional `model` and `strength`, then one [[art]] table per prompt. Everything is checked here, before a
+    GPU starts or a new batch file is written."""
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ArtError(f"{name} is not valid TOML: {exc}") from exc
     rows = data.get("art")
     if set(data) - {"model", "strength", "art"} or not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
-        raise ArtError(f"{path.name} needs [[art]] tables, and only 'model' and 'strength' above them")
+        raise ArtError(f"{name} needs [[art]] tables, and only 'model' and 'strength' above them")
     if type(data.get("strength", 0)) is not int or type(data.get("model", "")) is not str:
-        raise ArtError(f"{path.name}: strength must be a whole number and model a name in quotes")
+        raise ArtError(f"{name}: strength must be a whole number and model a name in quotes")
     check_cleanup(project)
     cfg, jobs = settings(project), []
     for n, row in enumerate(rows, 1):
@@ -511,7 +545,7 @@ def gen_batch(project, file: str | Path, dry_run: bool = False, generate: BatchG
     if dry_run:
         return Report(lines=[f"{len(jobs)} prompt(s), {images} image(s), {model} on {cfg['gpu']}; nothing generated",
                              *[f"{j.label}: {len(j.seeds)} x {j.grid or 'own '}px{' scene' if j.scene else ''}"
-                               f"{f' refs {len(j.refs)}' if j.refs else ''} - {j.prompt}" for j in jobs]])
+                               f"{f' refs {len(j.refs)}' if j.refs else ''} - {j.prompt}" for j in jobs], estimate(cfg, images)])
     done: list[tuple[Job, Path, float]] = []
     report, error = Report(), None
     started = last = time.time()
@@ -535,7 +569,7 @@ def gen_batch(project, file: str | Path, dry_run: bool = False, generate: BatchG
     if error:
         left = ", ".join(j.label for j in jobs[len(done):])
         return report.fail(f"stopped: {error}. Not made: {left}")
-    report.add("copy keepers into assets/ or a short's art/ by hand")
+    report.add("pick keepers on the Art tab")
     return report
 
 

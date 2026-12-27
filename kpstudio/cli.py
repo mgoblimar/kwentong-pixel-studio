@@ -78,6 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--raw-prompt", action="store_true", help="send the prompt as is, no template")
     cmd.add_argument("--strength", type=int, default=0, help="percent of a trained style, 10 to 150 (default: 100)")
     cmd.add_argument("--lock-scene", action="store_true", help="lock a scene to the palette too; props always are")
+    cmd.add_argument("--ref", action="append", default=[], help="a sprite name or image path to match; up to 4 times, not for sdxl")
+    cmd.add_argument("--dry-run", action="store_true", help="show the prompt and an estimate, no GPU")
     cmd = sub.add_parser("art-batch", help="many prompts for many shorts in one Modal run, from a .toml file")
     cmd.add_argument("file", help="path in the project, see docs/art.md")
     cmd.add_argument("--dry-run", action="store_true", help="check the file and list the prompts, no GPU")
@@ -160,7 +162,7 @@ def dispatch(project, args) -> make.Report:
         return teaser.write_trailer(project, args.name, args.dry_run)
     if args.command == "art":
         return art.gen_art(project, args.prompt, args.count, args.seed, args.grid, args.scene, args.model or "", args.raw_prompt,
-                           args.strength, args.lock_scene)
+                           args.strength, args.lock_scene, args.ref, dry_run=args.dry_run)
     if args.command == "art-batch":
         return art.gen_batch(project, args.file, args.dry_run)
     if args.command == "pixelize":

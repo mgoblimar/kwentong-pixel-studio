@@ -31,8 +31,9 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image, ImageDraw
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, assetformat, assets, assetview, board, dance, dance_check, drafts, gallery, hook, make, posting, review, series, shorts, vault, workflow
+from kpstudio import art, artmake, assetformat, assets, assetview, board, dance, dance_check, drafts, gallery, hook, make, posting, review, series, shorts, vault, workflow
 from kpstudio.art import ArtError
+from kpstudio.artmake import number
 from kpstudio.audio import AudioError
 from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.encode import EncodeError
@@ -71,21 +72,6 @@ def set_format(project: Project, ref: str, form: dict) -> make.Report:
     """Turns one format on or off. The rest of the note's list stays as it is."""
     now, value = vault.items(vault.fields(vault.read(shorts.resolve(project, ref).note)).get("format", "")), form.get("format", "")
     return series.set_fields(project, ref, {"format": ", ".join([*(v for v in now if v != value), *([value] if form.get("on") == "on" else [])])})
-
-
-def number(form: dict, key: str, default: int) -> int:
-    value = form.get(key, "").strip()
-    try:
-        return int(value) if value else default
-    except ValueError:
-        raise ArtError(f"{key} must be a whole number") from None
-
-
-def new_art(project: Project, form: dict) -> make.Report:
-    return art.gen_art(project, form.get("prompt", ""), number(form, "count", 0), number(form, "seed", -1),
-                       number(form, "grid", 0), form.get("scene") == "on", form.get("model", ""),
-                       raw_prompt=form.get("raw_prompt") == "on",
-                       strength=number(form, "strength", 0), lock_scene=form.get("lock_scene") == "on")
 
 
 def real(form: dict, key: str) -> float | None:
@@ -147,7 +133,7 @@ def viewer_items(listed: list) -> list[dict]:
     return [{"id": i.id, "run": run.name, "image": i.stem, "raw": i.raw, "rawSize": i.raw_size, "cleaned": i.cleaned,
              "cleanedSize": i.cleaned_size, "preview": f"/art/media/{quote(run.name)}/{quote(i.preview)}" if i.preview else "", "mark": i.mark, "seed": i.seed, "style": run.model, "kind": run.kind,
              "strength": run.strength, "width": run.width, "short": run.short, "day": run.day, "prompt": run.prompt, "label": run.label,
-             "copyName": gallery.copy_name(run.name, run.short)}
+             "copyName": gallery.copy_name(run.name, run.short), "made": run.made, "assetName": assetformat.clean(gallery.copy_name(run.name, run.short))}
             for run, i in listed]
 
 
@@ -436,7 +422,7 @@ def create_app(root: Path) -> FastAPI:
 
     @app.get("/art")
     def art_page(request: Request, q: str = "", style: str = "", kind: str = "", short: str = "", day: str = "",
-                 review: str = "", form: str = "", open: str = "", view: str = ""):
+                 review: str = "", form: str = "", open: str = "", view: str = "", group: str = "", new: str = ""):
         p = project()
         known = shorts.all_shorts(p)
         batches = unrun(p, {s.slug for s in known if s.status != "posted"})
@@ -450,14 +436,18 @@ def create_app(root: Path) -> FastAPI:
         if open in by_id and open not in {item.id for _, item in listed}:
             listed.append(by_id[open])     # a link to an image the filters hide still opens
         cfg = art.settings(p)
-        values = {"count": cfg["count"], "model": cfg["model"]}
-        if form in by_id:
-            values = gallery.reuse(by_id[form][0], by_id[form][1].seed)
+        if view not in ("make", "drafts", "batches"):
+            view = "make" if form or not by_id else "drafts"
+        mine, shipped, problem = artmake.examples(p)
+        source = by_id.get(form)
         return pages.TemplateResponse(request, "art.html", {
-            "view": "batches" if view == "batches" else "", "batches": batches,
-            "known": [(s.ref, s.slug, s.title) for s in known], "groups": groups, "listed": listed, "total": len(by_id), "found": len(items), "cfg": cfg, "models": list(art.MODELS),
+            "view": view, "batches": batches, "new": view == "batches" and bool(new), "kinds": artmake.KINDS, "looks": artmake.LOOKS, "sizes": artmake.SIZES, "max_refs": art.MAX_REFS,
+            "examples": [(e, True) for e in mine] + [(e, False) for e in shipped], "problem": problem, "samples": gallery.samples(every) if view != "drafts" else {},
+            "group": group, "categories": assetformat.categories(p.settings), "series": sorted({s.series for s in known}),
+            "people": sorted(d.name for d in (p.path("assets") / "characters").glob("*") if d.is_dir()),
+            "known": [(s.ref, s.slug, s.title) for s in known], "groups": gallery.grouped(groups, group, {s.slug: s.title for s in known}), "listed": listed if view == "drafts" else [], "total": len(by_id), "found": len(items), "cfg": cfg, "models": art.MODELS,
             "counts": {r: sum(gallery.shown(i, r) for i in items) for r in ("", "none", *gallery.MARKS)},
-            "f": {"q": q, "style": style, "kind": kind, "short": short, "day": day, "review": review}, "form": form, "values": values,
+            "f": {"q": q, "style": style, "kind": kind, "short": short, "day": day, "review": review}, "form": form if source else "", "values": artmake.values_of(cfg, source[0], source[1].seed) if source else artmake.values_of(cfg),
             "styles": sorted({run.model for run in every} | set(art.MODELS)), "days": sorted({run.day for run in every}, reverse=True),
             "linked": sorted({run.short for run in every if run.short})})
 
@@ -475,6 +465,37 @@ def create_app(root: Path) -> FastAPI:
     async def art_copy(request: Request):
         return await run_action(request, "copy draft", lambda p, form: gallery.copy_draft(
             p, form.get("image", ""), form.get("short", ""), form.get("name", "")))
+
+    @app.post("/art/example")
+    async def art_example(request: Request):
+        return await run_action(request, "save example", lambda p, form: artmake.save_example(p, form.get("image", ""), form.get("kind", "")))
+
+    @app.post("/art/asset")
+    async def art_asset(request: Request):
+        return await run_action(request, "copy to assets", lambda p, form: gallery.copy_to_assets(
+            p, form.get("image", ""), form.get("kind", ""), form.get("category", ""), form.get("name", "")))
+
+    @app.get("/art/asset-path")
+    def art_asset_path(kind: str = "", category: str = "", name: str = ""):
+        path, bad = gallery.asset_path(project(), kind, category, name)
+        return {"path": path, "problems": bad}
+
+    @app.get("/art/preview")
+    def art_preview(request: Request):
+        return artmake.preview(art.settings(project()), dict(request.query_params))
+
+    @app.get("/art/pictures")
+    def art_pictures(q: str = ""):
+        return artmake.pictures(project(), q)
+
+    @app.get("/art/picture")
+    def art_picture(name: str):
+        found = artmake.picture(project(), name)
+        if found is None:
+            raise HTTPException(404, "no such picture")
+        out = io.BytesIO()
+        found.save(out, format="PNG")
+        return Response(out.getvalue(), media_type="image/png", headers={"Cache-Control": "no-cache"})
 
     def callback(request: Request, name: str) -> str:
         """Where the platform sends the browser back: this page's own address, which the Google client or Meta app must list."""
@@ -594,7 +615,11 @@ def create_app(root: Path) -> FastAPI:
 
     @app.post("/art/new")
     async def art_new(request: Request):
-        return await run_action(request, "new art", new_art)
+        return await run_action(request, "new art", artmake.generate)
+
+    @app.post("/art/save-batch")
+    async def art_save_batch(request: Request):
+        return await run_action(request, "save batch", artmake.save_batch)
 
     @app.post("/art/batch")
     async def art_batch(request: Request):

@@ -167,9 +167,9 @@ def test_batch_file_is_checked_before_the_gpu(project):
 def test_web_art_page(project, monkeypatch):
     monkeypatch.setattr(art, "modal_generate", fake_gpu)
     client = TestClient(create_app(project.root), base_url="http://127.0.0.1:8765")
-    assert "No art yet." in client.get("/art").text
+    assert "What will be sent" in client.get("/art").text and "No art yet." in client.get("/art?view=drafts").text      # Make opens first without drafts
 
-    result = client.post("/art/new", data={"prompt": "red box", "count": "1", "grid": "16", "seed": ""}).json()
+    result = client.post("/art/new", data={"kind": "prop", "subject": "red box", "count": "1", "size": "16", "seed": ""}).json()
     assert result["ok"], result["text"]
     page = client.get("/art").text
     run = next((project.root / "art-out").iterdir()).name
@@ -178,7 +178,7 @@ def test_web_art_page(project, monkeypatch):
     assert client.get(f"/art/media/{run}/{preview}").status_code == 200
     assert client.get(f"/art/media/{run}/..%2Fprompt.txt").status_code == 404
     assert client.get("/art/media/..%2F..%2Fkpstudio.toml/x.png").status_code == 404
-    assert not client.post("/art/new", data={"prompt": "x", "seed": "abc"}).json()["ok"]
+    assert not client.post("/art/new", data={"kind": "prop", "subject": "x", "seed": "abc"}).json()["ok"]
     assert client.post("/art/new", data={"prompt": "x"}, headers={"Origin": "https://evil.example"}).status_code == 403
 
 

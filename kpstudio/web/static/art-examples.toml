@@ -1,0 +1,55 @@
+# Starter examples for the Art tab's Make form; the owner's own are in the content project's art/examples.toml.
+
+[[example]]
+kind = "background"
+subject = "inside of an empty jeepney"
+details = "rows of seats, handrails"
+setting = "morning light"
+model = "kwentong"
+size = "scene"
+
+[[example]]
+kind = "background"
+subject = "a yard"
+details = "bamboo house at the far right, hedge and coconut palms, wide bare ground"
+setting = "morning"
+model = "kwentong"
+size = "scene"
+
+[[example]]
+kind = "background"
+subject = "a jeepney on a Manila street"
+details = "shop signs"
+setting = "night"
+lock_scene = false
+model = "kwentong"
+size = "scene"
+
+[[example]]
+kind = "prop"
+subject = "a mango tree"
+details = "thick grey trunk wide enough to hide him, big round crown"
+model = "kwentong"
+size = 64
+
+[[example]]
+kind = "prop"
+subject = "a plate of white rice"
+details = "on a banana leaf"
+setting = "plain blue background"
+model = "kwentong"
+size = 48
+
+[[example]]
+kind = "character"
+subject = "a chibi shiba inu"
+details = "wearing a salakot, holding a small Philippine flag"
+model = "klein-plain"
+size = 48
+
+[[example]]
+kind = "effect"
+subject = "a dust puff"
+details = "small round clouds"
+model = "kwentong"
+size = 32

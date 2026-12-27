@@ -31,6 +31,8 @@ source = "drawn"        # drawn, generated, cs125 or other
 credit = ""
 ```
 
+Copy to assets on the Art tab adds an entry with `source = "generated"` and the `prompt`; saving tags keeps the prompt.
+
 The entry of an animation's first frame counts for all its frames.
 
 ## Renaming

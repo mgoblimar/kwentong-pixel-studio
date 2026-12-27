@@ -9,4 +9,4 @@ Ideas noted while building, not scheduled yet. Pull one into a phase only when a
 | Lowercase and more glyphs in the caption font | Font is uppercase 5x7 plus Ñ and basic punctuation; unknown characters show as `?` and validate warns. | When a caption needs them. |
 | Subagent list cost (3.9k tokens per session) | No setting hides global subagents per project. | If Claude Code adds one, or the owner trims `~/.claude/agents`. |
 | 01 Sabit audio at -17.7 LUFS | Approved before the loudness pass existed; plays about 4 dB quieter than -14. | Only if the owner ever re-renders it. |
-| Choose the short in the New art form | Runs link to a short only through the folder name, so single prompts often show as not linked. | If filtering by short in the Art tab keeps missing drafts. |
+| Choose the short on Art > Make | Runs link to a short only through the folder name, so single prompts often show as not linked. | If filtering by short in the Art tab keeps missing drafts. |

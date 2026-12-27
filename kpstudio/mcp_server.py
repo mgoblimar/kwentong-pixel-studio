@@ -174,12 +174,13 @@ def save_golden(short: str) -> str:
 
 @server.tool(structured_output=False)
 def gen_art(prompt: str, count: int = 0, seed: int = -1, grid: int = 0, scene: bool = False,
-            model: str = "", strength: int = 0, lock_scene: bool = False) -> str:
+            model: str = "", strength: int = 0, lock_scene: bool = False, refs: list[str] | None = None, dry_run: bool = False) -> str:
     """New pixel art on a Modal GPU (costs credits; ~1 min warm, longer cold), cleaned up into
     [art] out/<run>/. scene=true keeps the background. model="kwentong" is the channel's own trained style (leave grid out);
     strength is its percent, 10-150. lock_scene=true locks a scene to the palette too (not for night).
-    Returns paths; copy a keeper into assets/."""
-    return run(art.gen_art, prompt, count, seed, grid, scene, model, False, strength, lock_scene)
+    refs: up to 4 sprite names or image paths to match. dry_run=true shows the prompt and an estimate for free.
+    Returns paths; the owner picks keepers on the Art tab."""
+    return run(art.gen_art, prompt, count, seed, grid, scene, model, False, strength, lock_scene, refs or [], dry_run=dry_run)
 
 
 @server.tool(structured_output=False)
