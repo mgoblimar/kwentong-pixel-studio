@@ -347,10 +347,17 @@ section.panel + section.panel { margin-top: 18px; }
 .asset-text > * { display: block; overflow-wrap: anywhere; }
 .asset-text > b { font-size: 15px; }
 .tile.broad { width: 526px; max-width: 100%; }
+.asset .frames { position: absolute; right: 6px; bottom: 6px; }
+.asset .misfit { color: var(--bad); }
+.asset .tags a { text-decoration: none; }
+.drawer .long { max-height: 330px; overflow-y: auto; }
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(24px, 1fr)); }
 .swatches span { height: 24px; }
 .viewer.plain-view[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .plain-view .bar { margin: 0; padding: 10px 16px; background: var(--panel); border-bottom: var(--line); }
+.viewer.plain-view:has(.tag-form)[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
+.plain-view .tag-form { grid-row: 3; align-items: end; border-top: var(--line); border-bottom: 0; }
+.tag-form .field:has(#v-tags) { flex: 1 1 260px; }
 .plain-view .bar b { font-family: var(--mono); font-weight: 400; overflow-wrap: anywhere; }
 
 /* ---------- copy a draft to a short ---------- */

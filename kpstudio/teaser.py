@@ -77,11 +77,11 @@ def settings(project: Project) -> dict:
 
 
 def sprite_size(project: Project, sprite: str) -> tuple[int, int] | None:
-    entry = sprites.load(project.root, project.settings).sprites.get(sprite)
-    if entry:
+    entry = sprites.load(project.root, project.settings).entry(sprite)
+    if entry and "w" in entry:
         return entry["w"], entry["h"]
-    path = project.root / sprite
-    if "/" in sprite and path.is_file():
+    path = project.root / sprites.now_at(project.root, entry["ref"] if entry else sprite)
+    if (entry or "/" in sprite) and path.is_file():
         with Image.open(path) as im:
             return im.size
     return None

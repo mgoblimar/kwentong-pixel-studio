@@ -14,6 +14,7 @@ from kpstudio.render import actor_position, label_spec, load_effects, make_asset
 from kpstudio import synth, text as captions
 from kpstudio.audio import find_sfx
 from kpstudio.schema import Actor, Canvas, Scene, Shot
+from kpstudio.sprites import now_at
 
 EPS = 1e-6
 SAMPLE_STEP_S = 0.25
@@ -91,7 +92,7 @@ def actor_refs(actor: Actor, assets: Assets) -> list[str]:
 def check_shot(scene: Scene, shot: Shot, assets: Assets, effects, root: Path) -> list[Issue]:
     issues = []
     canvas = scene.canvas_for(shot)
-    if shot.background and not (root / "assets" / "backgrounds" / f"{shot.background}.json").is_file():
+    if shot.background and not (root / now_at(root, f"assets/backgrounds/{shot.background}.json")).is_file():
         issues.append(Issue("error", f"shot {shot.id}", f"background '{shot.background}' has no assets/backgrounds/{shot.background}.json"))
     for actor in shot.actors:
         where = f"shot {shot.id} actor {actor.id}"
@@ -269,7 +270,7 @@ def check_audio(scene: Scene, root: Path) -> list[Issue]:
                             f"presets {', '.join(synth.STYLES)}; moods {', '.join(synth.MOODS)}"))
     for item in scene.audio.get("sfx", ()):
         name = item.get("file") or item.get("name")
-        known = (root / item["file"]).is_file() if "file" in item else (
+        known = (root / now_at(root, item["file"])).is_file() if "file" in item else (
             item.get("name") in synth.SFX_NAMES or find_sfx(root, item.get("name", "")) is not None)
         if not known:
             issues.append(Issue("error", f"sfx {name}", "not in assets/audio/sfx and not a generated effect; see list_sounds"))
@@ -277,7 +278,7 @@ def check_audio(scene: Scene, root: Path) -> list[Issue]:
             issues.append(Issue("error", f"sfx {name}", "starts after the short ends"))
     for n, track in enumerate(tracks):
         where = f"audio track {n + 1}"
-        if not (root / track.get("file", "")).is_file():
+        if not (root / now_at(root, track.get("file", ""))).is_file():
             issues.append(Issue("error", where, f"missing file {track.get('file')}"))
         if track.get("start_s", 0) >= scene.length_s:
             issues.append(Issue("error", where, "starts after the short ends"))

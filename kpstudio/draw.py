@@ -7,6 +7,8 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
+from kpstudio.sprites import now_at
+
 EASES = {
     "linear": lambda x: x,
     "out": lambda x: 1 - (1 - x) ** 3,
@@ -106,7 +108,7 @@ class Assets:
         ref = self.expand(ref).split("#", 1)[0]
         if ref.startswith("./"):
             return self.short_dir / ref[2:]
-        return self.root / ref
+        return self.root / now_at(self.root, ref)
 
     def exists(self, ref: str) -> bool:
         full = self.expand(ref)
@@ -121,7 +123,7 @@ class Assets:
         """Frame refs of an anim: a '{i}' pattern with count, or a group name from the index."""
         if "{i}" in anim.frames:
             return [anim.frames.format(i=i) for i in range(anim.count)]
-        group = self.index.anims.get(anim.frames, []) if self.index else []
+        group = self.index.frames(anim.frames) if self.index else []
         return group[: anim.count] if anim.count else group
 
     def anim_frame(self, anim, t: float) -> str:
@@ -144,7 +146,7 @@ class Assets:
     def background(self, name: str) -> dict:
         """assets/backgrounds/<name>.json: fill color, scroll speed (px/s) and layers."""
         if name not in self._backgrounds:
-            path = self.root / "assets" / "backgrounds" / f"{name}.json"
+            path = self.root / now_at(self.root, f"assets/backgrounds/{name}.json")
             self._backgrounds[name] = json.loads(path.read_text(encoding="utf-8"))
         return self._backgrounds[name]
 

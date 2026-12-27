@@ -143,6 +143,7 @@ A short is `NN-slug` or `series/NN-slug`.
 | `kpstudio art-batch <file.toml> [--dry-run]` | Many prompts in one Modal run |
 | `kpstudio pixelize <raw.png> [options]` | Redo the pixel cleanup locally, for free |
 | `kpstudio art-copy <run>/<seedN> <short> [--name N]` | Copy a cleaned draft into a short's `art/` folder |
+| `kpstudio assets-tidy [--only FOLDER] [--write]` | Files in `assets/` that break the name format, with their new path and who names them. Writes nothing without `--write`. See `docs/assets.md`. |
 | `kpstudio web [--port N] [--open]` | Local web page, on 127.0.0.1 only: shorts board with the next step, a Write tab for new ideas and note text, art gallery with review marks, assets browser. Works on a tablet. |
 | `kpstudio connections` | Make the secrets folder and show the YouTube and Facebook sign-ins ([docs/youtube.md](docs/youtube.md), [docs/facebook.md](docs/facebook.md)) |
 | `kpstudio mcp` | MCP server on stdio |
