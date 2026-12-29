@@ -1,4 +1,6 @@
-# n8n: tell the Sheet that an export finished
+# n8n and the Sheet
+
+## After an export
 
 After a successful export the studio sends one POST to n8n, which adds or updates the row with that title and sets its status to "exported".
 
@@ -12,13 +14,45 @@ The file is read at each export, so a changed secret needs no restart.
 | Field | From |
 | --- | --- |
 | `title` | the note's file name, e.g. `31 Round fruits`; renaming the note makes a new row |
-| `date` | `planned_date` |
-| `platforms` | `[posting] platforms` without the note's `skip_platforms`, e.g. `youtube, facebook, tiktok`; or `manual` |
+| `date`, `youtube_time` | `planned_date`, `planned_time` |
+| `facebook_date`, `facebook_time` | the note's own ones, else the planned ones; with only a `facebook_date`, the usual time |
+| `tiktok_time` | the note's own one, else `planned_time` |
+| `platforms` | `[posting] platforms` without the note's `skip_platforms` and without those the studio already uploaded to, e.g. `youtube, facebook, tiktok`; or `manual` |
 | `caption` | title, description and hashtags of `post.md`, as Copy caption gives them |
 | `file_name` | the export, e.g. `31-round-fruits.mp4` |
 
 `manual` is for a dance, a `post.md` that says "the export is silent", or a note with `post_by_hand: true`. Add that line for a trending sound before the first export; the studio cannot tell by itself.
 
-Nothing is sent when a field is missing (an empty one would clear its cell), when the short is already posted, or when the export failed. The export's report says so.
+Times are Manila time, 24 hours: `09:00`. A note without a time gets `[youtube] publish_time`.
+
+Nothing is sent when the date, platforms or caption is missing (an empty one would clear its cell), when the short is already posted or sent everywhere by the studio, or when the export failed. The export's report says so.
 
 The call runs in the background: 10 seconds at most, tried again once if there is no answer. A failure is one line in the log (`journalctl --user -u kpstudio-web`). 403 means the secret is wrong.
+
+## The Schedule tab
+
+It shows the Sheet's rows. While a row is `exported` and nothing is posted, Save changes its date, times and platforms in the Sheet and in the note, Send caption copies the text of `post.md` to it, and Approve sets it to `approved`, which is what n8n waits for. Everything else is view only. Each button looks at the row again first and stops if it changed.
+
+Approve is refused while a platform is ticked that the studio itself has uploaded to, because n8n would post it a second time. The other way round the studio cannot warn you: after n8n posted a short, do not upload it on the short's page as well.
+
+If the Sheet is down, Approve cannot work: n8n reads it there. Upload on the short's page instead, and do not approve that short later.
+
+### Setup, once
+
+The studio opens the Sheet as a service account, a robot user that sees only what you share with it.
+
+1. Open [Google Cloud](https://console.cloud.google.com/) with your personal Gmail and make a project, e.g. `kp-sheet`. No billing is needed.
+2. APIs & Services > Library: find **Google Sheets API** and press **Enable**.
+3. IAM & Admin > Service Accounts > **Create service account**. Name it `kp-studio`, give it no roles, and finish.
+4. Open it, then Keys > Add key > Create new key > **JSON**. A file downloads. Never share it or put it in a chat.
+5. Open the Sheet, press **Share**, paste the robot's address (`kp-studio@...iam.gserviceaccount.com`) and choose **Editor**.
+6. Put the file in the secrets folder of the computer the studio runs on, named `google-sheet.json`. VM: `/var/lib/kpstudio/secrets/`, then `chmod 600` it. Laptop: `C:\Users\<you>\.kpstudio\secrets\`. Delete the download.
+7. In the content project's `kpstudio.toml`:
+
+```toml
+[sheet]
+id = "..."        # the long part of the Sheet's address, between /d/ and /edit
+tab = "Queue"
+```
+
+8. Row 1 of the Sheet needs the columns `youtube_time`, `facebook_date`, `facebook_time` and `tiktok_time`; their order does not matter.

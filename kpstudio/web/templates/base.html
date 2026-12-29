@@ -50,7 +50,7 @@ const kpTheme = (() => {
   <span class="where{% if where == "VM" %} vm{% endif %}" title="Each computer has its own copy of the notes and videos">{{ where }}</span>
   {% set tab = self.tab() %}
   <nav aria-label="Main">
-    {% for key, url, label in (("shorts", "/", "Shorts"), ("write", "/write", "Write"), ("series", "/series", "Series"), ("art", "/art", "Art"), ("assets", "/assets", "Assets"), ("connections", "/connections", "Connections")) %}
+    {% for key, url, label in (("shorts", "/", "Shorts"), ("schedule", "/schedule", "Schedule"), ("write", "/write", "Write"), ("series", "/series", "Series"), ("art", "/art", "Art"), ("assets", "/assets", "Assets"), ("connections", "/connections", "Connections")) if key != "schedule" or scheduled %}
       <a href="{{ url }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}{% if key == "shorts" %}<span class="count" id="waiting" title="Waiting on you"{% if not waiting %} hidden{% endif %}>{{ waiting }}<span class="hide"> waiting on you</span></span>{% endif %}</a>
     {% endfor %}
   </nav>

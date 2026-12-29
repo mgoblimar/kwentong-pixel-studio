@@ -77,6 +77,12 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 - **Shows:** what the studio reads from the note, and the frontmatter (read-only).
 - **Files:** `edit.html`, `write.js`, `drafts.py`
 
+### Schedule * `/schedule` (only with `[sheet] id` in `kpstudio.toml`)
+
+- **Does:** shows the Google Sheet n8n posts from, by status and date, and how a row differs from its note. While a row is `exported` and nothing is posted:
+  Save (date, times and platforms, in the Sheet and the note), Send caption (from `post.md`), Approve (n8n then posts). No MCP tool or CLI command does these. Setup: `docs/n8n.md`.
+- **Files:** `schedule.html`, `schedule.py` (rows, rules, buttons), `sheet.py` (Google Sheets), `notify.py` (what an export sends to n8n)
+
 ### Series * `/series`, and `/series/<name>` for one *
 - **Does:** parts, posted count and warnings; for one series also its trailer and a row per part, with YT, FB and TT: open, uploaded, scheduled, posted or skipped. View only.
 - **Click:** a series title, then a part to open its short. Fields are changed with `kpstudio set`.

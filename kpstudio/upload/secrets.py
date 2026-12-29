@@ -50,7 +50,7 @@ def refuse_tracked(path: Path) -> None:
     """Stop when the folder is in a git repository that would pick the files up."""
     if gitops.run(path, "rev-parse", "--is-inside-work-tree").returncode != 0:
         return
-    if any(gitops.run(path, "check-ignore", "-q", str(path / name)).returncode != 0 for name in (TOKENS, ENV, KEY)):
+    if any(gitops.run(path, "check-ignore", "-q", str(path / name)).returncode != 0 for name in (TOKENS, ENV, KEY, "google-sheet.json")):
         raise SecretsError(f"{path} is in a git repository that does not ignore it; move it out, or add it to .gitignore")
 
 

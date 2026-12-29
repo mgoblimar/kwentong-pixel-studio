@@ -346,7 +346,7 @@ def clean(project: Project, key: str, value: str) -> str:
             date.fromisoformat(value)
         except ValueError:
             raise vault.VaultError(f"{key} '{value}' is not YYYY-MM-DD") from None
-    if key in ("planned_time", "facebook_time") and value and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+    if key in ("planned_time", "facebook_time", "tiktok_time") and value and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
         raise vault.VaultError(f"{key} '{value}' must look like 18:00")
     return vault.scalar(value)
 

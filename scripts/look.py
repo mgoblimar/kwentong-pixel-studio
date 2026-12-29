@@ -102,7 +102,7 @@ def pages(project: Project, short: str) -> dict[str, str]:
     """Name and address of what is worth a picture. The short is the one asked for, else one with a video."""
     known = shorts.all_shorts(project)
     one = shorts.resolve(project, short) if short else next((s for s in known if (project.path("exports") / s.series / s.slug / f"{s.slug}.mp4").is_file()), None)
-    found = {"shorts": "/", "shorts-filters": "/#filters", "shorts-waiting": "/?mine=yes", "shorts-list": "/?view=list", "shorts-archive": "/?view=archive", "write": "/write", "series": "/series", "art-make": "/art?view=make", "art-drafts": "/art?view=drafts", "art-grouped": "/art?view=drafts&group=kind", "art-batches": "/art?view=batches", "art-new-batch": "/art?view=batches&new=1", "assets": "/assets", "assets-filters": "/assets#filters", "assets-animated": "/assets?motion=animated", "assets-open": "/assets?open=assets/characters/tikbalang/tikbalang_strut_0.png", "connections": "/connections", "settings": "/settings"}
+    found = {"shorts": "/", "shorts-filters": "/#filters", "shorts-waiting": "/?mine=yes", "shorts-list": "/?view=list", "shorts-archive": "/?view=archive", "schedule": "/schedule", "write": "/write", "series": "/series", "art-make": "/art?view=make", "art-drafts": "/art?view=drafts", "art-grouped": "/art?view=drafts&group=kind", "art-batches": "/art?view=batches", "art-new-batch": "/art?view=batches&new=1", "assets": "/assets", "assets-filters": "/assets#filters", "assets-animated": "/assets?motion=animated", "assets-open": "/assets?open=assets/characters/tikbalang/tikbalang_strut_0.png", "connections": "/connections", "settings": "/settings"}
     if notes := series.series_notes(project):
         found["one-series"] = f"/series/{notes[0].key}"
     if one:

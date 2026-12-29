@@ -68,11 +68,12 @@ def export(project):
     return report
 
 
-def test_a_finished_export_sends_the_five_fields(ready, project, n8n, caplog):
+def test_a_finished_export_sends_the_fields(ready, project, n8n, caplog):
     assert export(project).ok
     (headers, body), = n8n.seen
     assert headers["X-KP-Token"] == SECRET and headers["Content-Type"] == "application/json"
-    assert body == {"title": "01 Test", "date": "2027-01-05", "platforms": "youtube, facebook, tiktok",
+    assert body == {"title": "01 Test", "date": "2027-01-05", "youtube_time": "18:00", "facebook_date": "2027-01-05",
+                    "facebook_time": "18:00", "tiktok_time": "18:00", "platforms": "youtube, facebook, tiktok",
                     "caption": "Hoy\n\nSalamat po.\n\n#pixelart", "file_name": "01-test.mp4"}
     assert not caplog.records
 
@@ -123,7 +124,7 @@ def test_a_locked_or_broken_export_is_not_sent(ready, project, n8n, monkeypatch)
 
 
 @pytest.mark.parametrize(("old", "new", "why"), [
-    ("planned_date: 2027-01-05\n", "", "no date"), ("2027-01-05", "soon", "no date"),
+    ("planned_date: 2027-01-05\n", "", "no date"), ("2027-01-05", "soon", "not YYYY-MM-DD"),
     ("status: animated", "status: posted", "already posted"),
     ("status: animated", "status: animated\nskip_platforms: [youtube, facebook, tiktok]", "no platforms")])
 def test_what_would_harm_the_row_is_not_sent(ready, project, n8n, old, new, why):
@@ -137,8 +138,22 @@ def test_an_empty_caption_is_not_sent(ready, project, n8n):
     assert "no caption" in export(project).text() and not n8n.seen
 
 
-@pytest.mark.parametrize(("line", "sent"), [("post_by_hand: true", "manual"), ("skip_platforms: [tiktok]", "youtube, facebook")])
+@pytest.mark.parametrize(("line", "sent"), [("post_by_hand: true", "manual"), ("skip_platforms: [tiktok]", "youtube, facebook"),
+                                             ("youtube_id: abc\nyoutube_status: private", "facebook, tiktok")])
 def test_platforms_follow_the_note(ready, project, n8n, line, sent):
     ready.write_text(NOTE.replace("status: animated", f"status: animated\n{line}"), encoding="utf-8")
     export(project)
     assert n8n.seen[0][1]["platforms"] == sent
+
+
+def test_each_platform_keeps_its_own_time(ready, project, n8n):
+    own = 'planned_time: "09:00"\nfacebook_date: 2027-01-06\nfacebook_time: "10:00"\ntiktok_time: "12:30"'
+    ready.write_text(NOTE.replace("status: animated", f"status: animated\n{own}"), encoding="utf-8")
+    export(project)
+    body = n8n.seen[0][1]
+    assert [body[k] for k in ("youtube_time", "facebook_date", "facebook_time", "tiktok_time")] == ["09:00", "2027-01-06", "10:00", "12:30"]
+
+
+def test_a_short_the_studio_sent_everywhere_is_not_sent_again(ready, project, n8n):
+    ready.write_text(NOTE.replace("status: animated", "status: animated\nyoutube_id: a\nfacebook_id: b\ntiktok_status: shared"), encoding="utf-8")
+    assert "already sent" in export(project).text() and not n8n.seen

@@ -562,3 +562,4 @@ section.panel + section.panel { margin-top: 18px; }
   .grid a.pip { padding: 4px; }
   a.draft-link, .grid a:not(.pip) { padding: 10px 0; display: inline-block; }
 }
+.caption-text { white-space: pre-line; overflow-wrap: anywhere; }
