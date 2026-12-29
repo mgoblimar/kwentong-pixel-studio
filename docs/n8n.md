@@ -16,7 +16,7 @@ The file is read at each export, so a changed secret needs no restart.
 | `title` | the note's file name, e.g. `31 Round fruits`; renaming the note makes a new row |
 | `date`, `youtube_time` | `planned_date`, `planned_time` |
 | `facebook_date`, `facebook_time` | the note's own ones, else the planned ones; with only a `facebook_date`, the usual time |
-| `tiktok_time` | the note's own one, else `planned_time` |
+| `tiktok_date`, `tiktok_time` | the note's own ones, else the planned ones |
 | `platforms` | `[posting] platforms` without the note's `skip_platforms` and without those the studio already uploaded to, e.g. `youtube, facebook, tiktok`; or `manual` |
 | `caption` | title, description and hashtags of `post.md`, as Copy caption gives them |
 | `file_name` | the export, e.g. `31-round-fruits.mp4` |
@@ -30,6 +30,8 @@ Nothing is sent when the date, platforms or caption is missing (an empty one wou
 The call runs in the background: 10 seconds at most, tried again once if there is no answer. A failure is one line in the log (`journalctl --user -u kpstudio-web`). 403 means the secret is wrong.
 
 ## The Schedule tab
+
+One line per app: a tick, a date and a time. `date` is YouTube's day in the Sheet; without YouTube it is the first other app's. TikTok can have its own day once the Sheet has a `tiktok_date` column; add it only when n8n reads it.
 
 It shows the Sheet's rows. While a row is `exported` and nothing is posted, Save changes its date, times and platforms in the Sheet and in the note, Send caption copies the text of `post.md` to it, and Approve sets it to `approved`, which is what n8n waits for. A `skipped` row has Put back in queue, which makes it `exported` again; it is refused when something is posted already. Everything else is view only. Each button looks at the row again first and stops if it changed.
 

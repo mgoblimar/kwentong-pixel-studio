@@ -19,17 +19,28 @@ from kpstudio import make, notify, post, posting, series, sheet, shorts, vault
 from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.make import Report
 from kpstudio.sheet import Row, SheetError
-from kpstudio.upload import UploadError, youtube
+from kpstudio.upload import UploadError
 
 WAITING, APPROVED, SKIPPED, MANUAL = "exported", "approved", "skipped", "manual"
 IDS = {"youtube": "youtube_id", "facebook": "facebook_id", "tiktok": "tiktok_sent"}      # n8n fills these in
 NEW = ("youtube_time", "facebook_date", "facebook_time", "tiktok_time")
-LABELS = {"date": "Date", "youtube_time": "YouTube time", "facebook_date": "Facebook date", "facebook_time": "Facebook time",
-          "tiktok_time": "TikTok time", "platforms": "Platforms"}
+CELLS = {"youtube": ("date", "youtube_time"), "facebook": ("facebook_date", "facebook_time"), "tiktok": ("tiktok_date", "tiktok_time")}
+LABELS = {"date": "YouTube date", "youtube_time": "YouTube time", "facebook_date": "Facebook date", "facebook_time": "Facebook time",
+          "tiktok_date": "TikTok date", "tiktok_time": "TikTok time", "platforms": "Platforms"}
 KEEP_DAYS = 14
 CHECK_EVERY_S = 3600
 log = logging.getLogger(__name__)
 HEADINGS = {WAITING: "Waiting for your OK", APPROVED: "Approved", SKIPPED: "Skipped"}
+
+
+@dataclass(frozen=True)
+class Line:
+    platform: str
+    name: str
+    on: bool
+    date: str                            # always filled in: from the Sheet, else from the note
+    time: str
+    sent: bool                           # the studio itself uploaded it there
 
 
 @dataclass(frozen=True)
@@ -39,7 +50,7 @@ class Item:
     platforms: list[str]
     locked: str = ""                     # why it cannot be edited
     blocked: str = ""                    # why it cannot be approved
-    form: dict[str, str] = field(default_factory=dict)
+    lines: list[Line] = field(default_factory=list)      # one per app
     differs: list[str] = field(default_factory=list)
     posts: list[tuple[str, str]] = field(default_factory=list)      # (platform, link or '')
     late: bool = False
@@ -79,6 +90,25 @@ def why_blocked(project: Project, row: Row, note: dict[str, str]) -> str:
     return f"the studio already sent it to {', '.join(sent)}; untick that first" if sent else ""
 
 
+def why_unsaved(row: Row) -> str:
+    """The page fills an empty cell in from the note, but n8n would fall back to something else."""
+    empty = any(not row.get(c) for p in listed(row) for c in CELLS[p] if c in row.values)
+    return "some dates or times shown here are not in the Sheet yet; press Save first" if empty else ""
+
+
+def lines(project: Project, row: Row, ours: dict[str, str], note: dict[str, str]) -> list[Line]:
+    day = row.get("date") or ours.get("date", "")
+    main = clock(row.get("youtube_time") or row.get("time")) or ours.get("youtube_time", "")
+    out = []
+    for p, (date_cell, time_cell) in CELLS.items():
+        at = main if p == "youtube" else clock(row.get(time_cell)) or ours.get(time_cell) or main
+        on = row.get(date_cell) or ours.get(date_cell) or day
+        if p == "tiktok" and date_cell not in row.values:
+            on = day                     # what n8n goes by without that column
+        out.append(Line(p, posting.PLATFORMS[p], p in listed(row), on, at, notify.sent(project, note, p)))
+    return out
+
+
 def why_kept_out(project: Project, row: Row, note: dict[str, str]) -> str:
     """Back in the queue it can be approved, in Telegram too, so it has to pass the same checks."""
     if row.get("status").lower() != SKIPPED:
@@ -99,19 +129,15 @@ def item(project: Project, row: Row, found: list[shorts.Short]) -> Item:
     locked = why_locked(row)
     if ours and not locked:
         for key, label in LABELS.items():
+            if key not in row.values:
+                continue
             here, there = ours[key], clock(row.get(key)) if key.endswith("_time") else row.get(key)
             if there != here and not (key == "platforms" and set(listed(row)) == set(here.split(", "))):
                 differs.append(f"{label}: Sheet {there or 'empty'}, note {here or 'empty'}")
         if "".join(row.get("caption").split()) != "".join(ours["caption"].split()):
             differs.append("Caption: not the same as in post.md")
-    main = clock(row.get("youtube_time") or row.get("time")) or ours.get("youtube_time", "")
-    own = {k: clock(row.get(k)) or ours.get(k, "") for k in ("facebook_date", "facebook_time", "tiktok_time")}
-    other_day = own["facebook_date"] != row.get("date")
-    form = {"date": row.get("date"), "time": main, "facebook_date": own["facebook_date"] if other_day else "",
-            "facebook_time": own["facebook_time"] if other_day or own["facebook_time"] != main else "",
-            "tiktok_time": own["tiktok_time"] if own["tiktok_time"] != main else ""}
     at = posting.when(row.get("date"))
-    return Item(row, d, listed(row), locked, why_blocked(project, row, d.meta), form, differs, posts,
+    return Item(row, d, listed(row), locked, why_blocked(project, row, d.meta) or why_unsaved(row), lines(project, row, ours, d.meta), differs, posts,
                 late=at is not None and at.date() < posting.clock(project)[1].date(),
                 skipped=row.get("status").lower() == SKIPPED, kept_out=why_kept_out(project, row, d.meta))
 
@@ -140,24 +166,28 @@ def short_of(project: Project, title: str) -> shorts.Details:
     return shorts.details_of(project, found[0], strict=False)
 
 
-def wanted(project: Project, form: dict) -> dict[str, str]:
-    """The form's day and times as the Sheet gets them. An empty box means the same as the main one."""
-    given = {k: form.get(k, "").strip() for k in ("date", "time", "facebook_date", "facebook_time", "tiktok_time")}
-    for key, value in given.items():
-        series.clean(project, {"date": "planned_date", "time": "planned_time"}.get(key, key), value)       # raises for a wrong one
-    if not given["date"]:
-        raise SheetError("the date cannot be empty")
-    main = given["time"] or str(youtube.settings(project)["publish_time"])
-    return {"date": given["date"], "youtube_time": main, "facebook_date": given["facebook_date"] or given["date"],
-            "facebook_time": given["facebook_time"] or main, "tiktok_time": given["tiktok_time"] or main}
+def wanted(project: Project, form: dict, going: list[str]) -> dict[str, str]:
+    """The boxes as the Sheet gets them. date is YouTube's day; without YouTube it is the first other app's, as n8n falls back to it."""
+    given: dict[str, tuple[str, str]] = {}
+    for p in CELLS:
+        day, hour = form.get(f"{p}_date", "").strip(), form.get(f"{p}_time", "").strip()
+        if p in going and not (day and hour):
+            raise SheetError(f"choose a date and a time for {posting.PLATFORMS[p]}")
+        series.clean(project, "planned_date", day)               # both raise for a wrong one
+        series.clean(project, "planned_time", hour)
+        given[p] = day, hour
+    main = given[next(p for p in ("youtube", "tiktok", "facebook") if p in going)]
+    given["youtube"] = given["youtube"] if "youtube" in going else main
+    return {cell: value or usual for p, cells in CELLS.items() for cell, value, usual in zip(cells, given[p], main, strict=True)}
 
 
 def for_note(note: dict[str, str], new: dict[str, str]) -> dict[str, str]:
-    """The same for the note, where a platform's own field is there only when it differs."""
-    other_day = new["facebook_date"] != new["date"]
-    values = {"planned_date": new["date"], "planned_time": new["youtube_time"], "facebook_date": new["facebook_date"] if other_day else "",
-              "facebook_time": new["facebook_time"] if other_day or new["facebook_time"] != new["youtube_time"] else "",
-              "tiktok_time": new["tiktok_time"] if new["tiktok_time"] != new["youtube_time"] else ""}
+    """The same for the note, where an app's own fields are there only when they differ from the planned ones."""
+    values = {"planned_date": new["date"], "planned_time": new["youtube_time"]}
+    for p in ("facebook", "tiktok"):
+        day, hour = CELLS[p]
+        other_day = new[day] != new["date"]
+        values |= {day: new[day] if other_day else "", hour: new[hour] if other_day or new[hour] != new["youtube_time"] else ""}
     return {k: vault.scalar(v) for k, v in values.items() if v != note.get(k, "")}
 
 
@@ -165,12 +195,13 @@ def save(project: Project, form: dict) -> Report:
     """The day, times and platforms, first in the Sheet and then in the note."""
     title = form.get("title", "")
     d = short_of(project, title)
-    new = wanted(project, form)
+    manual = form.get("manual") == "on"
+    going = [p for p in posting.PLATFORMS if manual or form.get(f"to_{p}") == "on"]
+    if not going:
+        raise SheetError("choose at least one app")
+    new = wanted(project, form, going)
     note = for_note(d.meta, new)
-    if form.get("manual") != "on":
-        going = [p for p in posting.PLATFORMS if form.get(f"to_{p}") == "on"]
-        if not going:
-            raise SheetError("choose at least one platform")
+    if not manual:
         if sent := [posting.PLATFORMS[p] for p in going if notify.sent(project, d.meta, p)]:
             raise SheetError(f"the studio already sent it to {', '.join(sent)}; untick that, or n8n posts it twice")
         before = posting.skipped(d.meta)
@@ -181,10 +212,12 @@ def save(project: Project, form: dict) -> Report:
             note["skip_platforms"] = f"[{', '.join(skip)}]" if skip else ""
 
     def check(row: Row) -> str:
-        if (row.get("platforms") == MANUAL) != (form.get("manual") == "on"):
+        if (row.get("platforms") == MANUAL) != manual:
             return "this row changed between manual and automatic; look at it again"
+        if "tiktok_date" not in row.values and "tiktok" in going and new["tiktok_date"] != new["date"]:
+            return f"the Sheet has no tiktok_date column yet, so TikTok has to go out on the same day as the others: {new['date']}"
         return why_locked(row)
-    sheet.change(project, title, form.get("seen", ""), new, check)
+    sheet.change(project, title, form.get("seen", ""), new, check, optional=("tiktok_date",))
     report = Report(lines=[f"Sheet: saved {title}, {new['date']} {new['youtube_time']}"])
     try:
         changed = posting.save(project, d.short, note, f"docs: {d.short.slug} schedule", report) if note else []
@@ -207,7 +240,7 @@ def send_caption(project: Project, form: dict) -> Report:
 def approve(project: Project, form: dict) -> Report:
     title = form.get("title", "")
     d = short_of(project, title)
-    sheet.change(project, title, form.get("seen", ""), {"status": APPROVED}, lambda row: why_blocked(project, row, d.meta))
+    sheet.change(project, title, form.get("seen", ""), {"status": APPROVED}, lambda row: why_blocked(project, row, d.meta) or why_unsaved(row))
     return Report(lines=[f"Approved: {title}. n8n posts it at its time. Do not approve it again in Telegram."])
 
 

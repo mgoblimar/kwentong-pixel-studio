@@ -341,7 +341,7 @@ def clean(project: Project, key: str, value: str) -> str:
         if not TEASER.match(value):
             raise vault.VaultError("teaser is auto, none, a shot id of the next part, or <NN-slug>/<shot>")
         return value
-    if key in ("planned_date", "facebook_date") and value:
+    if key in ("planned_date", "facebook_date", "tiktok_date") and value:
         try:
             date.fromisoformat(value)
         except ValueError:
