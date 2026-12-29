@@ -28,6 +28,7 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 API = "https://sheets.googleapis.com/v4/spreadsheets"
 TIMEOUT_S = 15
 _tokens: dict[str, tuple[str, float]] = {}       # robot's address -> access token and when it ends; memory only
+_last: dict[str, tuple[Table | None, float, str]] = {}      # Sheet id -> last good copy, when it was asked, and why that failed
 
 
 class SheetError(UploadError):
@@ -138,7 +139,23 @@ def read(project: Project) -> Table:
     columns = [str(c).strip() for c in lines[0]]
     rows = [Row(n, {c: str(line[i]).strip() if i < len(line) else "" for i, c in enumerate(columns) if c})
             for n, line in enumerate(lines[1:], 2) if any(str(v).strip() for v in line)]
-    return Table(columns, rows)
+    table = Table(columns, rows)
+    _last[str(settings(project)["id"])] = table, time.monotonic(), ""
+    return table
+
+
+def peek(project: Project, max_age: float) -> tuple[Table | None, str]:
+    """The Sheet as read at most max_age seconds ago, and why it could not be read. For a page that has to open anyway:
+    without an answer it gives the last good copy, and a failure is kept for max_age too, so not every page waits for it."""
+    key = str(settings(project)["id"])
+    table, asked, problem = _last.get(key, (None, float("-inf"), ""))
+    if time.monotonic() - asked < max_age:
+        return table, problem
+    try:
+        return read(project), ""
+    except (UploadError, OSError) as exc:
+        _last[key] = table, time.monotonic(), str(exc)
+        return table, str(exc)
 
 
 def change(project: Project, title: str, seen: str, values: dict[str, str], check: Callable[[Row], str], optional: tuple[str, ...] = ()) -> None:

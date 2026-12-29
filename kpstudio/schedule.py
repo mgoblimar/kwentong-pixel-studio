@@ -12,19 +12,19 @@ import logging
 import os
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from kpstudio import make, notify, post, posting, series, sheet, shorts, vault
+from kpstudio import make, notify, post, posting, results, series, sheet, shorts, vault
 from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.make import Report
+from kpstudio.results import APPROVED, CELLS, IDS, clock, listed
 from kpstudio.sheet import Row, SheetError
 from kpstudio.upload import UploadError
 
-WAITING, APPROVED, SKIPPED, POSTED, MANUAL = "exported", "approved", "skipped", "posted", "manual"
-IDS = {"youtube": "youtube_id", "facebook": "facebook_id", "tiktok": "tiktok_sent"}      # n8n fills these in
+WAITING, SKIPPED, POSTED, MANUAL = "exported", "skipped", "posted", "manual"
 NEW = ("youtube_time", "facebook_date", "facebook_time", "tiktok_time")
-CELLS = {"youtube": ("date", "youtube_time"), "facebook": ("facebook_date", "facebook_time"), "tiktok": ("tiktok_date", "tiktok_time")}
 LABELS = {"date": "YouTube date", "youtube_time": "YouTube time", "facebook_date": "Facebook date", "facebook_time": "Facebook time",
           "tiktok_date": "TikTok date", "tiktok_time": "TikTok time", "platforms": "Platforms"}
 KEEP_DAYS = 14
@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 ABOUT = {     # status: (heading, what it means), in the order of the page; any other status comes after these
     WAITING: ("Waiting for your OK", "Nothing goes out until you approve it."),
     "awaiting approval": ("Awaiting approval", "n8n is waiting for the answer, view only here."),
-    APPROVED: ("Approved", "n8n posts these at their dates and times."),
+    APPROVED: ("Approved", "n8n has your OK and uploads them, to go public at their times."),
     "manual sent": ("Manual sent", "Sent to you to post by hand, view only."),
     "uploaded": ("Uploaded", "Uploaded by n8n, view only."),
     SKIPPED: ("Skipped", "Not going out, unless you put them back in the queue."),
@@ -70,19 +70,9 @@ class Item:
         return self.row.get("platforms") == MANUAL
 
 
-def clock(value: str) -> str:
-    """'9:00' as Google may show it -> '09:00'."""
-    return value.zfill(5) if ":" in value else value
-
-
-def listed(row: Row) -> list[str]:
-    given = [p.strip().lower() for p in row.get("platforms").split(",")]
-    return [p for p in posting.PLATFORMS if p in given]
-
-
 def why_locked(row: Row) -> str:
     if done := [posting.PLATFORMS[p] for p, column in IDS.items() if row.get(column)]:
-        return f"already posted on {', '.join(done)}"
+        return f"n8n already sent it to {', '.join(done)}"
     return "" if row.get("status") == WAITING else f"its status is '{row.get('status') or 'empty'}', not '{WAITING}'"
 
 
@@ -280,7 +270,7 @@ def requeue(project: Project, form: dict) -> Report:
     return Report(lines=[f"Back in the queue: {title}. You can edit it again, and n8n asks for your OK at its next run."])
 
 
-ACTIONS = {"requeue": requeue, "save": save, "caption": send_caption, "approve": approve}
+ACTIONS = {"check": lambda project, form: results.copy(project), "requeue": requeue, "save": save, "caption": send_caption, "approve": approve}
 
 
 def backup_folder(project: Project) -> Path:
@@ -320,11 +310,27 @@ def backup_if_due(root: Path) -> bool:
         return False
 
 
-def keep_backed_up(root: Path) -> None:
-    """Checks at the start and every hour while the web page runs, as the VM is not on all day."""
+def copy_results(project: Project) -> Report:
+    """The hourly look at what n8n posted. What it did or could not do goes in the log, as nobody is watching."""
+    if not sheet.enabled(project):
+        return Report()
+    report = results.copy(project)
+    for line in report.lines:
+        if line.startswith(("error", "WARN")) or ": WARN" in line:
+            log.warning("n8n's results: %s", line)
+    return report
+
+
+def keep_backed_up(root: Path, also: Callable[[], object] | None = None) -> None:
+    """Checks at the start and every hour while the web page runs, as the VM is not on all day. also: more to do each time."""
     def work() -> None:
         while True:
             backup_if_due(root)
+            if also:
+                try:
+                    also()
+                except Exception:                # this thread has to live on for the next hour
+                    log.warning("n8n's results were not copied", exc_info=True)
             pause.wait(CHECK_EVERY_S)
     pause = threading.Event()
     threading.Thread(target=work, name="sheet-backup", daemon=True).start()

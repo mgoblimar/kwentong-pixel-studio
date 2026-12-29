@@ -83,6 +83,7 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
   Save (per app a tick, a date and a time, in the Sheet and the note), Send caption (from `post.md`), Approve (n8n then posts). A `skipped` row has Put back in queue. No MCP tool or CLI command does these. Setup: `docs/n8n.md`.
 - **Sections and filters:** each status has its own colour, icon and one line of meaning: waiting, awaiting approval, approved, manual sent, uploaded, skipped, posted, then any other. Filter by section, app or title, with counts; the filter is in the address, and unsaved edits stay.
 - **Files:** `schedule.html`, `schedule.js` (filters), `schedule.py` (rows, rules, buttons), `sheet.py` (Google Sheets), `notify.py` (what an export sends to n8n)
+- **What n8n did:** Check n8n's results copies the Sheet's IDs into the notes (`results.py`); the VM does it every hour too. Uploaded, scheduled, private or draft, never posted: that stays the owner's Mark posted, Check Facebook or a passed schedule. Copied once per upload (`n8n_copied` in the note), so what you undo stays undone.
 - **Backup:** while the page runs, one CSV of the Sheet a day in `exports/sheet-backup/`, the newest 14
 
 ### Series * `/series`, and `/series/<name>` for one *
@@ -122,6 +123,7 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
   scheduled Reel, and shares it to TikTok from the tablet. The panel shows once a short has a video. Setup: `docs/youtube.md`,
   `docs/facebook.md`.
 - **Click:** Connections > Connect, Reconnect or Disconnect. After the Facebook sign-in, choose the Page.
+- **With n8n:** an app n8n is going to post to (the row is approved), or has uploaded to, cannot be uploaded to here. The page uses a copy of the Sheet up to a minute old; the upload itself reads it again. TikTok stays open, as n8n only sends the owner the video.
 - **Post text:** Title, Caption and Hashtags save to `post.md` (Save text, or by uploading). Make keeps that file; Rewrite post asks
   before replacing your own text, and the CLI and MCP refuse to.
 - **YouTube card:** choose Silent or Studio sound, Not made for kids, and the AI label. The answers go in

@@ -5,7 +5,8 @@
 <div class="bar">
   <h1>Schedule</h1>
   <span class="muted small">What n8n will post, from your Google Sheet</span>
-  {% if sheet_link %}<a href="{{ sheet_link }}" target="_blank" rel="noopener">Open the Sheet</a>{% endif %}
+  {% if sheet_link %}<a href="{{ sheet_link }}" target="_blank" rel="noopener">Open the Sheet</a>
+  <span data-action-base="/schedule"><button data-action="check" data-label="Check n8n's results" title="Copies what n8n uploaded into the notes. Nothing changes in the Sheet.">Check n8n's results</button></span>{% endif %}
 </div>
 {% if problem %}
 <section class="problem"><h2>The Sheet cannot be shown</h2><p>{{ problem }}</p>
@@ -36,7 +37,7 @@
       <h3 id="row-{{ key }}">{% if i.details %}<a href="/short/{{ i.details.short.ref }}">{{ r.get("title") }}</a>{% else %}{{ r.get("title") or "No title" }}{% endif %}</h3>
       {% if i.manual %}<span class="chip">Post by hand</span>{% endif %}
       {% if i.late and (i.skipped or not i.locked) %}<span class="chip late">Date has passed</span>{% endif %}
-      {% for name, url in i.posts %}<span class="chip">{% if url %}<a href="{{ url }}" target="_blank" rel="noopener">{{ name }}: posted</a>{% else %}{{ name }}: sent{% endif %}</span>{% endfor %}
+      {% for name, url in i.posts %}<span class="chip">{% if url %}<a href="{{ url }}" target="_blank" rel="noopener">{{ name }}: uploaded</a>{% else %}{{ name }}: sent to you{% endif %}</span>{% endfor %}
     </div>
     {% if i.locked %}
     <p>{{ r.get("date") or "No date" }}{% if r.get("youtube_time") or r.get("time") %}, {{ r.get("youtube_time") or r.get("time") }}{% endif %} · {{ r.get("platforms") or "no platform" }}</p>

@@ -35,9 +35,17 @@ One line per app: a tick, a date and a time. `date` is YouTube's day in the Shee
 
 It shows the Sheet's rows. While a row is `exported` and nothing is posted, Save changes its date, times and platforms in the Sheet and in the note, Send caption copies the text of `post.md` to it, and Approve sets it to `approved`, which is what n8n waits for. A `skipped` row has Put back in queue, which makes it `exported` again; it is refused when something is posted already. Everything else is view only. Each button looks at the row again first and stops if it changed.
 
-Approve is refused while a platform is ticked that the studio itself has uploaded to, because n8n would post it a second time. The other way round the studio cannot warn you: after n8n posted a short, do not upload it on the short's page as well.
+Approve is refused while a platform is ticked that the studio itself has uploaded to, because n8n would post it a second time. The other way round, the short's page holds back YouTube and Facebook while the row is approved, and after n8n uploaded there. To post it from the studio after all, first set its status to `skipped` in the Sheet.
 
 If the Sheet is down, Approve cannot work: n8n reads it there. Upload on the short's page instead, and do not approve that short later.
+
+### What n8n did
+
+**Check n8n's results** on the Schedule tab copies `youtube_id`, `facebook_id` and `tiktok_sent` into the notes, so the short's page, the board and the series list know about them. On the VM this also happens every hour while the web page runs. On the laptop only the button does it, because two computers changing the same notes would clash in git. It never changes the Sheet, and never replaces what a note has.
+
+An ID means uploaded, not public. n8n leaves a YouTube video private and a Reel a draft when the time is too close, and does not look again later. So the studio says scheduled, private, draft or uploaded, and you mark it as posted; for Facebook, Check Facebook asks the real state. `tiktok_sent` means the video was sent to you on Telegram.
+
+Two optional columns make this exact, if n8n fills them in together with the IDs: `youtube_publish_at` (`2026-12-31 18:00` or `private`) and `facebook_publish_at` (`2026-12-31 18:00` or `draft`). Without them, an upload counts as scheduled only if its time is at least 15 minutes ahead when the studio looks.
 
 ### Backup
 
