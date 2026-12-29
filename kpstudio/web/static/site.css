@@ -568,7 +568,10 @@ section.panel + section.panel { margin-top: 18px; }
 @media (max-width: 560px) { .app-name { flex-basis: 100%; } }
 /* ---------- schedule: one colour and icon per section ---------- */
 .at-exported { --band: var(--uploaded); --i: 3; }
+.at-awaiting-approval { --band: color-mix(in srgb, var(--uploaded) 78%, var(--bad)); --i: 3; }
 .at-approved { --band: var(--sched); --i: 5; }
+.at-manual-sent { --band: color-mix(in srgb, var(--sched) 78%, var(--bad)); --i: 4; }
+.at-uploaded { --band: var(--posted); --i: 4; }
 .at-posted { --band: var(--posted); --i: 6; }
 .at-skipped { --band: var(--skip); --i: 7; }
 .at-other { --band: var(--bad); --i: 4; }

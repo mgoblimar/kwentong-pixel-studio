@@ -81,7 +81,7 @@ Icons are `static/ui/icons.png`; its grid and order are at the top of `scripts/i
 
 - **Does:** shows the Google Sheet n8n posts from, by status and date, and how a row differs from its note. While a row is `exported` and nothing is posted:
   Save (per app a tick, a date and a time, in the Sheet and the note), Send caption (from `post.md`), Approve (n8n then posts). A `skipped` row has Put back in queue. No MCP tool or CLI command does these. Setup: `docs/n8n.md`.
-- **Sections and filters:** each status has its own colour, icon and one line of meaning: waiting, approved, unknown ones, skipped, posted. Filter by section, app or title, with counts; the filter is in the address, and unsaved edits stay.
+- **Sections and filters:** each status has its own colour, icon and one line of meaning: waiting, awaiting approval, approved, manual sent, uploaded, skipped, posted, then any other. Filter by section, app or title, with counts; the filter is in the address, and unsaved edits stay.
 - **Files:** `schedule.html`, `schedule.js` (filters), `schedule.py` (rows, rules, buttons), `sheet.py` (Google Sheets), `notify.py` (what an export sends to n8n)
 - **Backup:** while the page runs, one CSV of the Sheet a day in `exports/sheet-backup/`, the newest 14
 
