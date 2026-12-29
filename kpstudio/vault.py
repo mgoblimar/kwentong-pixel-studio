@@ -19,7 +19,7 @@ EPISODE_FIELDS = ("creature", "teaser", "planned_date", "planned_time", "faceboo
 UPLOAD_FIELDS = ("youtube_id", "youtube_status", "uploaded_at")      # written by an upload
 FACEBOOK_FIELDS = ("facebook_id", "facebook_status", "facebook_at")
 POSTING_FIELDS = ("posted_youtube", "posted_facebook", "posted_tiktok", "youtube_url", "facebook_url", "tiktok_url", "youtube_publish_at", "facebook_publish_at",
-                  "tiktok_status", "tiktok_at", "skip_platforms")      # read by posting.py
+                  "tiktok_status", "tiktok_at", "skip_platforms", "n8n_copied")      # read by posting.py
 ANSWER_FIELDS = ("made_for_kids", "ai_content", "upload_sound", "facebook_ai", "facebook_sound")      # what the owner answered at the last upload
 FIELDS = ("status", "series", "number", "slug", *POSTING_FIELDS, *UPLOAD_FIELDS, *FACEBOOK_FIELDS, *ANSWER_FIELDS, *EPISODE_FIELDS)
 STATUSES = ("idea", "scripted", "animated", "posted")

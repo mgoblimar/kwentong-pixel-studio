@@ -644,6 +644,15 @@ def create_app(root: Path) -> FastAPI:
         return await run_action(request, "art batch", lambda p, form: art.gen_batch(
             p, form.get("batch", ""), form.get("dry_run") == "on"))
 
+    def copy_results() -> None:
+        """Every hour, from its own thread. It waits for a running action, so the two never write one note at the same time."""
+        with busy:
+            job.update(running="check n8n", stage="", platform="", since=time.monotonic())
+            try:
+                schedule.copy_results(project())
+            finally:
+                job.update(running="")
+    app.state.copy_results = copy_results
     return app
 
 
@@ -653,7 +662,8 @@ def serve(root: Path, port: int, open_browser: bool = False) -> None:
     import uvicorn
 
     app = create_app(root)
-    schedule.keep_backed_up(root)
+    # only on the VM: two computers writing the same notes would clash in git
+    schedule.keep_backed_up(root, app.state.copy_results if access()[0] else None)
     url = f"http://127.0.0.1:{port}/"
     print(f"Kwentong Pixel Studio on {url} (Ctrl+C to stop)")
     if open_browser:

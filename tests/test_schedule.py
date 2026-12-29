@@ -96,11 +96,11 @@ def test_the_page_shows_rows_and_hides_the_key(client, fake):
 
 
 def test_each_status_is_its_own_section_in_order(client, project, fake):
-    for title, status in (("P", "Posted"), ("S", "skipped"), ("W", "waiting on x"), ("N", ""), ("A", "approved"), ("P2", "posted"), ("M", "manual sent"), ("T", "Awaiting approval")):
+    for title, status in (("P", "Posted"), ("S", "skipped"), ("W", "waiting on x"), ("N", ""), ("A", "approved"), ("A2", "approved in studio"), ("P2", "posted"), ("M", "manual sent"), ("T", "Awaiting approval")):
         fake.add(title=title, status=status)
     groups = schedule.page(load_project(project.root)).groups
     assert [(g.status, g.look, len(g.items)) for g in groups] == [
-        ("exported", "exported", 1), ("awaiting approval", "awaiting-approval", 1), ("approved", "approved", 1), ("manual sent", "manual-sent", 1),
+        ("exported", "exported", 1), ("awaiting approval", "awaiting-approval", 1), ("approved", "approved", 2), ("manual sent", "manual-sent", 1),
         ("skipped", "skipped", 1), ("posted", "posted", 2), ("", "other", 1), ("waiting on x", "other", 1)]
     page = client.get("/schedule").text
     assert "No status" in page and page.count("data-group ") == 8 and 'data-apps="youtube facebook tiktok"' in page
@@ -142,7 +142,8 @@ def test_approve_only_sets_the_status(client, project, fake):
         fake.put(column, value)
     before = list(fake.lines[1])
     assert client.post("/schedule/approve", data={"title": "01 Test", "seen": seen(project)}).json()["ok"]
-    assert fake.cell("status") == "approved"
+    assert fake.cell("status") == "approved in studio"       # n8n looks for exactly these words
+    assert [g.status for g in schedule.page(load_project(project.root)).groups] == ["approved"]
     fake.put("status", "exported")
     assert fake.lines[1] == before
     assert client.get("/schedule/approve").status_code == 405

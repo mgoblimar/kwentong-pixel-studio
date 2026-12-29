@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from kpstudio import encode, post, posting, shorts, vault
+from kpstudio import encode, post, posting, results, shorts, vault
 from kpstudio.config import Project
 from kpstudio.make import Report, rel
 from kpstudio.upload import UploadError, facebook, secrets, sound, tiktok, youtube
@@ -48,6 +48,8 @@ class Panel:
     extra: dict[str, Card]             # the platforms of [posting.extra]: marked by hand, never uploaded to
     posting: dict[str, posting.State]
     today: str                         # where the date of Mark posted starts
+    held: dict[str, str]               # app -> why only n8n may post it there
+    sheet_problem: str                 # why the Sheet could not be read, so held may be out of date
 
 
 def defaults(d: shorts.Details, note: dict[str, str], cfg: dict) -> youtube.Answers:
@@ -112,12 +114,16 @@ def facebook_card(note: dict[str, str], stage: str | None, failed: str) -> Card:
         return Card("Sent, with a problem", failed, "bad")
     if note.get("facebook_status") == "scheduled":
         return Card("Scheduled", "Facebook posts it by itself. A new planned date here does not change the date there.", "good")
+    if not note.get("facebook_status"):          # n8n's, and its Sheet did not say
+        return Card("Sent", "Uploaded by n8n. Press Check Facebook to see how it is now.", "good")
     return Card("Draft", "Nobody sees it yet. Publish it in Meta Business Suite.", "good")
 
 
 def tiktok_card(at: posting.State, status: str) -> Card:
     if at.name != posting.UPLOADED:
         return Card("Not sent")
+    if status == "telegram":
+        return Card("Sent to you", "n8n sent you the video on Telegram. Post it in the TikTok app, then mark it as posted here.", "good")
     return Card("Shared" if status == "shared" else "In your inbox", "Finish it in the TikTok app, then mark it as posted here.", "good")
 
 
@@ -152,6 +158,8 @@ def view(project: Project, d: shorts.Details, stages: dict[str, str] | None = No
     except UploadError:                          # a wrong utc_offset; the cards say so
         today = ""
     parts, given = post.parts(text), defaults(d, note, youtube.settings(project))
+    held, sheet_problem = results.holds(project, d.short.title, note)
+    held = {p: why for p, why in held.items() if not states[p].public}
     source = parts.get("Source note", "")
     credit = parts.get("Dance credit", "")
     extra = ["" if source.lower().startswith("not needed") else source and f"Source: {source}", credit and credit[0].upper() + credit[1:]]
@@ -163,7 +171,7 @@ def view(project: Project, d: shorts.Details, stages: dict[str, str] | None = No
                                                    draft=sound.needs_song(d)),       # its card is not ticked either
                  facebook_plan=facebook.plan(project, d, note.get("facebook_id", "")),
                  facebook=with_posting(facebook_card(note, stages.get("facebook"), failed.get("facebook", "")), states["facebook"]),
-                 tiktok=with_posting(tiktok_card(states["tiktok"], note.get("tiktok_status", "")), states["tiktok"]), extra={p: extra_card(states[p]) for p in posting.extras(project)}, posting=states, today=today)
+                 tiktok=with_posting(tiktok_card(states["tiktok"], note.get("tiktok_status", "")), states["tiktok"]), extra={p: extra_card(states[p]) for p in posting.extras(project)}, posting=states, today=today, held=held, sheet_problem=sheet_problem)
 
 
 def save_text(project: Project, ref: str, form: dict[str, str]) -> Report:
@@ -178,12 +186,21 @@ def save_text(project: Project, ref: str, form: dict[str, str]) -> Report:
     return Report(lines=[f"{rel(project, path)} " + ("saved" if changed else "is unchanged")], link=f"/short/{d.short.ref}")
 
 
+def held_back(project: Project, ref: str, platforms: list[str]) -> str:
+    """Why n8n has one of these, from the Sheet as it is right now, or ''."""
+    short = shorts.resolve(project, ref)
+    held, _ = results.holds(project, short.title, vault.fields(vault.read(short.note)), fresh=True)
+    return " ".join(f"{posting.PLATFORMS[p]}: {held[p]}" for p in platforms if p in held)
+
+
 def upload(project: Project, ref: str, form: dict[str, str], stage: Callable[[str, str], object], failed: dict[str, str]) -> Report:
     """Save the text on the page, then upload to each chosen platform. stage gets the platform and a line to show.
     One that stops does not hold back the next; why it stopped goes in failed."""
     platforms = chosen(form)
     if not platforms:
         return Report().fail("error: tick a platform first")
+    if why := held_back(project, ref, platforms):
+        return Report().fail(f"error: {why}")
     given = answers(form) if "youtube" in platforms else None
     for_facebook = facebook_answers(form) if "facebook" in platforms else None
     if form.get("asked") == "on" and "title" in form:
@@ -233,7 +250,7 @@ def status(project: Project, ref: str) -> Report:
         if last := [f"{k} {note[k]}" for k in answered if note.get(k)]:
             report.add(f"  last answers: {', '.join(last)}")
         report.add(posted_line(project, note, name.lower()))
-    how = {"shared": "shared from a phone or tablet", "inbox": "sent to the inbox"}.get(note.get("tiktok_status", ""))
+    how = {"shared": "shared from a phone or tablet", "inbox": "sent to the inbox", "telegram": "sent to you on Telegram by n8n"}.get(note.get("tiktok_status", ""))
     report.add("TikTok: " + (f"{how}, {note.get('tiktok_at') or 'at an unknown time'}" if how else "not sent"))
     report.add(posted_line(project, note, "tiktok"))
     for key, extra in posting.extras(project).items():

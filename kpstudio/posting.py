@@ -28,6 +28,7 @@ NOT_MEANT = "not_meant"          # an extra platform's from date leaves this sho
 PUBLIC = (POSTED, BY_SCHEDULE)
 ID_URL = {"youtube": "https://www.youtube.com/shorts/", "facebook": "https://www.facebook.com/reel/"}
 SENT_AT = {"youtube": "uploaded_at", "facebook": "facebook_at", "tiktok": "tiktok_at"}
+TIKTOK_SENT = {"shared": "Shared to TikTok", "inbox": "In the TikTok inbox", "telegram": "Sent to you on Telegram"}
 STAMP = "%Y-%m-%d %H:%M"
 KEY = re.compile(r"[a-z][a-z0-9_]*")
 # already a name in the board's address (board.py), so not free for a platform
@@ -148,8 +149,8 @@ def on_platform(project: Project, note: dict[str, str], platform: str, now: date
             return State(BY_SCHEDULE, at, url, f"Posted by schedule on {said(at)}")
         return State(SCHEDULED, at, url, f"Scheduled for {said(at)}" if at else "Scheduled, time not known")
     sent = note.get(SENT_AT[platform], "")
-    if platform == "tiktok" and status in ("shared", "inbox"):
-        return State(UPLOADED, sent, url, ("Shared to TikTok" if status == "shared" else "In the TikTok inbox") + ", not marked as posted")
+    if platform == "tiktok" and status in TIKTOK_SENT:
+        return State(UPLOADED, sent, url, TIKTOK_SENT[status] + ", not marked as posted")
     if platform != "tiktok" and note.get(f"{platform}_id"):
         return State(UPLOADED, sent, url, f"Uploaded{f' on {said(sent)}' if sent else ''}, not marked as posted")
     return State(NOT_UPLOADED, "", url, "Not uploaded")
