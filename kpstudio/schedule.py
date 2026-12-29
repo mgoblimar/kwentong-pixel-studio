@@ -21,7 +21,7 @@ from kpstudio.make import Report
 from kpstudio.sheet import Row, SheetError
 from kpstudio.upload import UploadError
 
-WAITING, APPROVED, SKIPPED, MANUAL = "exported", "approved", "skipped", "manual"
+WAITING, APPROVED, SKIPPED, POSTED, MANUAL = "exported", "approved", "skipped", "posted", "manual"
 IDS = {"youtube": "youtube_id", "facebook": "facebook_id", "tiktok": "tiktok_sent"}      # n8n fills these in
 NEW = ("youtube_time", "facebook_date", "facebook_time", "tiktok_time")
 CELLS = {"youtube": ("date", "youtube_time"), "facebook": ("facebook_date", "facebook_time"), "tiktok": ("tiktok_date", "tiktok_time")}
@@ -30,7 +30,15 @@ LABELS = {"date": "YouTube date", "youtube_time": "YouTube time", "facebook_date
 KEEP_DAYS = 14
 CHECK_EVERY_S = 3600
 log = logging.getLogger(__name__)
-HEADINGS = {WAITING: "Waiting for your OK", APPROVED: "Approved", SKIPPED: "Skipped"}
+ABOUT = {     # status: (heading, what it means), in the order of the page; any other status comes after these
+    WAITING: ("Waiting for your OK", "Nothing goes out until you approve it."),
+    "awaiting approval": ("Awaiting approval", "n8n is waiting for the answer, view only here."),
+    APPROVED: ("Approved", "n8n posts these at their dates and times."),
+    "manual sent": ("Manual sent", "Sent to you to post by hand, view only."),
+    "uploaded": ("Uploaded", "Uploaded by n8n, view only."),
+    SKIPPED: ("Skipped", "Not going out, unless you put them back in the queue."),
+    POSTED: ("Posted", "Done, view only."),
+}
 
 
 @dataclass(frozen=True)
@@ -143,8 +151,26 @@ def item(project: Project, row: Row, found: list[shorts.Short]) -> Item:
 
 
 @dataclass(frozen=True)
+class Group:
+    status: str
+    items: list[Item]
+
+    @property
+    def look(self) -> str:
+        return self.status.replace(" ", "-") if self.status in ABOUT else "other"
+
+    @property
+    def heading(self) -> str:
+        return ABOUT[self.status][0] if self.status in ABOUT else self.status.capitalize() or "No status"
+
+    @property
+    def about(self) -> str:
+        return ABOUT[self.status][1] if self.status in ABOUT else "A status the studio does not know, view only."
+
+
+@dataclass(frozen=True)
 class Page:
-    groups: dict[str, list[Item]]
+    groups: list[Group]
     missing: list[str]                   # columns to add to the Sheet
 
 
@@ -153,10 +179,13 @@ def page(project: Project) -> Page:
     by_title: dict[str, list[shorts.Short]] = {}
     for s in shorts.all_shorts(project):
         by_title.setdefault(s.title, []).append(s)
-    groups: dict[str, list[Item]] = {WAITING: [], APPROVED: []}
+    groups: dict[str, list[Item]] = {}
     for row in sorted(table.rows, key=lambda r: (r.get("date") or "9999", r.get("youtube_time") or r.get("time"), r.number)):
-        groups.setdefault(row.get("status"), []).append(item(project, row, by_title.get(row.get("title"), [])))
-    return Page({HEADINGS.get(k, k.capitalize() or "No status"): v for k, v in groups.items() if v}, [c for c in NEW if c not in table.columns])
+        status = row.get("status")
+        key = status.lower() if status.lower() in ABOUT.keys() - {WAITING, APPROVED} else status      # why_locked and n8n want these two spelled exactly
+        groups.setdefault(key, []).append(item(project, row, by_title.get(row.get("title"), [])))
+    order = [*ABOUT, *sorted(k for k in groups if k not in ABOUT)]
+    return Page([Group(k, groups[k]) for k in order if k in groups], [c for c in NEW if c not in table.columns])
 
 
 def short_of(project: Project, title: str) -> shorts.Details:

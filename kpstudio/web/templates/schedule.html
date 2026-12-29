@@ -14,11 +14,23 @@
 <div class="empty"><b>No rows yet</b>A short shows up here after its export.</div>
 {% else %}
 {% if page.missing %}<p class="problem">Save needs these new columns in row 1 of the Sheet: {{ page.missing|join(", ") }}.</p>{% endif %}
-{% for heading, items in page.groups.items() %}
-<section class="check-list" aria-labelledby="group-{{ loop.index }}">
-  <h2 id="group-{{ loop.index }}">{{ heading }} <span class="chip">{{ items|length }}</span></h2>
-  {% for i in items %}{% set r = i.row %}{% set key = r.number %}
-  <article class="panel" data-action-base="/schedule" data-fields aria-labelledby="row-{{ key }}">
+<div class="finder queue-filters" id="queue-filters">
+  <div class="bar"><input id="q" type="search" placeholder="Search titles" aria-label="Search titles"></div>
+  <div class="pills" role="group" aria-label="Sections">
+    {% for g in page.groups %}<button type="button" class="pill" data-filter="status" data-value="{{ g.status or "none" }}" aria-pressed="false"><span class="dot at-{{ g.look }}" aria-hidden="true"></span>{{ g.heading }} <span class="muted" data-count>{{ g["items"]|length }}</span></button>{% endfor %}
+  </div>
+  <div class="pills" role="group" aria-label="Apps">
+    {% for key, name in (platforms.items()|list) + [("manual", "Post by hand")] %}<button type="button" class="pill" data-filter="app" data-value="{{ key }}" aria-pressed="false">{{ name }} <span class="muted" data-count></span></button>{% endfor %}
+    <button type="button" class="pill" data-clear hidden>Clear all</button>
+  </div>
+  <p class="hide" id="queue-said" role="status"></p>
+</div>
+<div class="empty" id="queue-none" hidden><b>No rows match</b>Change the search or press Clear all.</div>
+{% for g in page.groups %}
+<section class="check-list queue at-{{ g.look }}" data-group aria-labelledby="group-{{ loop.index }}">
+  <div class="queue-head"><h2 id="group-{{ loop.index }}">{{ g.heading }}</h2> <span class="chip" data-shown>{{ g["items"]|length }}</span> <span class="small">{{ g.about }}</span></div>
+  {% for i in g["items"] %}{% set r = i.row %}{% set key = r.number %}
+  <article class="panel" data-row data-status="{{ g.status or "none" }}" data-apps="{{ "manual" if i.manual else i.platforms|join(" ") }}" data-title="{{ r.get("title")|lower }}" data-action-base="/schedule" data-fields aria-labelledby="row-{{ key }}">
     <input type="hidden" name="title" value="{{ r.get("title") }}"><input type="hidden" name="seen" value="{{ r.version }}">
     <div class="bar tight">
       <h3 id="row-{{ key }}">{% if i.details %}<a href="/short/{{ i.details.short.ref }}">{{ r.get("title") }}</a>{% else %}{{ r.get("title") or "No title" }}{% endif %}</h3>
@@ -62,3 +74,4 @@
 {% endfor %}
 {% endif %}
 {% endblock %}
+{% block scripts %}<script src="/static/schedule.js?v={{ assets_version }}"></script>{% endblock %}
