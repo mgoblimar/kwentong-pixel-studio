@@ -2,7 +2,7 @@
 
 A row can be changed only while n8n has not started on it: status "exported" and no post in it. Save also writes the note,
 because the next export sends the note's times again. Approve only sets the status; n8n then posts. The studio never posts
-from here. Only the web page may call save, send_caption and approve: they are the owner's buttons.
+from here. Put back in queue makes a skipped row exported again. Only the web page may call these: they are the owner's buttons.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import logging
 import os
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from kpstudio import make, notify, post, posting, series, sheet, shorts, vault
@@ -21,7 +21,7 @@ from kpstudio.make import Report
 from kpstudio.sheet import Row, SheetError
 from kpstudio.upload import UploadError, youtube
 
-WAITING, APPROVED, MANUAL = "exported", "approved", "manual"
+WAITING, APPROVED, SKIPPED, MANUAL = "exported", "approved", "skipped", "manual"
 IDS = {"youtube": "youtube_id", "facebook": "facebook_id", "tiktok": "tiktok_sent"}      # n8n fills these in
 NEW = ("youtube_time", "facebook_date", "facebook_time", "tiktok_time")
 LABELS = {"date": "Date", "youtube_time": "YouTube time", "facebook_date": "Facebook date", "facebook_time": "Facebook time",
@@ -29,7 +29,7 @@ LABELS = {"date": "Date", "youtube_time": "YouTube time", "facebook_date": "Face
 KEEP_DAYS = 14
 CHECK_EVERY_S = 3600
 log = logging.getLogger(__name__)
-HEADINGS = {WAITING: "Waiting for your OK", APPROVED: "Approved"}
+HEADINGS = {WAITING: "Waiting for your OK", APPROVED: "Approved", SKIPPED: "Skipped"}
 
 
 @dataclass(frozen=True)
@@ -43,6 +43,8 @@ class Item:
     differs: list[str] = field(default_factory=list)
     posts: list[tuple[str, str]] = field(default_factory=list)      # (platform, link or '')
     late: bool = False
+    skipped: bool = False
+    kept_out: str = ""                   # why a skipped row cannot go back in the queue
 
     @property
     def manual(self) -> bool:
@@ -77,6 +79,13 @@ def why_blocked(project: Project, row: Row, note: dict[str, str]) -> str:
     return f"the studio already sent it to {', '.join(sent)}; untick that first" if sent else ""
 
 
+def why_kept_out(project: Project, row: Row, note: dict[str, str]) -> str:
+    """Back in the queue it can be approved, in Telegram too, so it has to pass the same checks."""
+    if row.get("status").lower() != SKIPPED:
+        return f"its status is '{row.get('status') or 'empty'}', not '{SKIPPED}'"
+    return why_blocked(project, replace(row, values={**row.values, "status": WAITING}), note)
+
+
 def item(project: Project, row: Row, found: list[shorts.Short]) -> Item:
     posts = [(posting.PLATFORMS[p], posting.ID_URL[p] + row.get(c) if p in posting.ID_URL else "") for p, c in IDS.items() if row.get(c)]
     if len(found) != 1:
@@ -103,7 +112,8 @@ def item(project: Project, row: Row, found: list[shorts.Short]) -> Item:
             "tiktok_time": own["tiktok_time"] if own["tiktok_time"] != main else ""}
     at = posting.when(row.get("date"))
     return Item(row, d, listed(row), locked, why_blocked(project, row, d.meta), form, differs, posts,
-                late=at is not None and at.date() < posting.clock(project)[1].date())
+                late=at is not None and at.date() < posting.clock(project)[1].date(),
+                skipped=row.get("status").lower() == SKIPPED, kept_out=why_kept_out(project, row, d.meta))
 
 
 @dataclass(frozen=True)
@@ -201,7 +211,14 @@ def approve(project: Project, form: dict) -> Report:
     return Report(lines=[f"Approved: {title}. n8n posts it at its time. Do not approve it again in Telegram."])
 
 
-ACTIONS = {"save": save, "caption": send_caption, "approve": approve}
+def requeue(project: Project, form: dict) -> Report:
+    title = form.get("title", "")
+    d = short_of(project, title)
+    sheet.change(project, title, form.get("seen", ""), {"status": WAITING}, lambda row: why_kept_out(project, row, d.meta))
+    return Report(lines=[f"Back in the queue: {title}. You can edit it again, and n8n asks for your OK at its next run."])
+
+
+ACTIONS = {"requeue": requeue, "save": save, "caption": send_caption, "approve": approve}
 
 
 def backup_folder(project: Project) -> Path:

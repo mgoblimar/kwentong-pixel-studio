@@ -31,7 +31,7 @@ The call runs in the background: 10 seconds at most, tried again once if there i
 
 ## The Schedule tab
 
-It shows the Sheet's rows. While a row is `exported` and nothing is posted, Save changes its date, times and platforms in the Sheet and in the note, Send caption copies the text of `post.md` to it, and Approve sets it to `approved`, which is what n8n waits for. Everything else is view only. Each button looks at the row again first and stops if it changed.
+It shows the Sheet's rows. While a row is `exported` and nothing is posted, Save changes its date, times and platforms in the Sheet and in the note, Send caption copies the text of `post.md` to it, and Approve sets it to `approved`, which is what n8n waits for. A `skipped` row has Put back in queue, which makes it `exported` again; it is refused when something is posted already. Everything else is view only. Each button looks at the row again first and stops if it changed.
 
 Approve is refused while a platform is ticked that the studio itself has uploaded to, because n8n would post it a second time. The other way round the studio cannot warn you: after n8n posted a short, do not upload it on the short's page as well.
 

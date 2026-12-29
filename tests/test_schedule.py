@@ -207,3 +207,28 @@ def test_a_failed_backup_keeps_the_old_one_and_never_stops_the_studio(project, f
     fake.status = 500
     assert not schedule.backup_if_due(project.root) and "not backed up" in caplog.text and "PRIVATE KEY" not in caplog.text
     assert not schedule.backup_folder(load_project(project.root)).exists()
+
+
+def test_a_skipped_row_goes_back_in_the_queue(client, project, fake):
+    fake.put("status", "skipped")
+    page = client.get("/schedule").text
+    assert 'data-action="requeue"' in page and 'data-action="save"' not in page
+    before = [v if c != "status" else "exported" for c, v in zip(COLUMNS, fake.lines[1], strict=True)]
+    assert client.post("/schedule/requeue", data={"title": "01 Test", "seen": seen(project)}).json()["ok"]
+    assert fake.lines[1] == before and 'data-action="save"' in client.get("/schedule").text
+
+
+@pytest.mark.parametrize("change", [{"status": "approved"}, {"status": "posted"}, {"status": "exported"}, {"status": "skipped", "facebook_id": "77"}])
+def test_only_a_skipped_row_without_a_post_goes_back(client, project, fake, change):
+    for column, value in change.items():
+        fake.put(column, value)
+    assert 'data-action="requeue"' not in client.get("/schedule").text
+    assert not client.post("/schedule/requeue", data={"title": "01 Test", "seen": seen(project)}).json()["ok"] and not fake.writes
+
+
+def test_what_the_studio_sent_stays_out_of_the_queue(client, project, fake):
+    path = project.root / "vault" / "Demo Series" / "Shorts" / "01 Test.md"
+    path.write_text(NOTE.replace("status: animated", "status: animated\nyoutube_id: abc\nyoutube_status: private"), encoding="utf-8")
+    fake.put("status", "skipped")
+    assert "already sent it to YouTube" in client.get("/schedule").text
+    assert not client.post("/schedule/requeue", data={"title": "01 Test", "seen": seen(project)}).json()["ok"] and not fake.writes
