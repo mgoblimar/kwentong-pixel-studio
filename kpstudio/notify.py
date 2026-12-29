@@ -47,10 +47,11 @@ def times(project: Project, note: dict[str, str]) -> dict[str, str]:
     cfg = youtube.settings(project)
     main = youtube.planned_at(note, cfg)
     fb = youtube.planned_at(note, cfg, *facebook.when_keys(note))
-    tt = youtube.planned_at(note, cfg, hour_key="tiktok_time" if note.get("tiktok_time") else "planned_time")
+    tt = youtube.planned_at(note, cfg, "tiktok_date" if note.get("tiktok_date") else "planned_date",
+                            "tiktok_time" if note.get("tiktok_time") else "planned_time")
     return {"date": f"{main:%Y-%m-%d}" if main else "", "youtube_time": f"{main:%H:%M}" if main else "",
             "facebook_date": f"{fb:%Y-%m-%d}" if fb else "", "facebook_time": f"{fb:%H:%M}" if fb else "",
-            "tiktok_time": f"{tt:%H:%M}" if tt else ""}
+            "tiktok_date": f"{tt:%Y-%m-%d}" if tt else "", "tiktok_time": f"{tt:%H:%M}" if tt else ""}
 
 
 def fields(project: Project, d: shorts.Details, file_name: str) -> dict[str, str]:

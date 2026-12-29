@@ -33,25 +33,16 @@
       data-confirm="Put {{ r.get("title") }} back in the queue? This changes its status in the Sheet from skipped to exported. Nothing is posted until you approve it.">Put back in queue</button></div>
     {% else %}<p class="small muted">View only: {{ i.kept_out if i.skipped else i.locked }}.</p>{% endif %}
     {% else %}
-    <div class="fields">
-      <label class="field">Date<input type="date" name="date" value="{{ i.form.date }}" required></label>
-      <label class="field">Time<input type="time" name="time" value="{{ i.form.time }}"></label>
+    {% if i.manual %}<input type="hidden" name="manual" value="on">{% endif %}
+    {% for a in i.lines %}
+    <div class="app-line" role="group" aria-label="{{ a.name }}">
+      {% if i.manual %}<span class="app-name">{{ a.name }}</span>
+      {% else %}<label class="check app-name"><input type="checkbox" name="to_{{ a.platform }}"{% if a.on %} checked{% elif a.sent %} disabled{% endif %}> {{ a.name }}</label>{% endif %}
+      <input type="date" name="{{ a.platform }}_date" value="{{ a.date }}" aria-label="{{ a.name }} date">
+      <input type="time" name="{{ a.platform }}_time" value="{{ a.time }}" aria-label="{{ a.name }} time">
+      {% if a.sent %}<span class="small muted">Already sent from the studio</span>{% endif %}
     </div>
-    <details id="own-{{ key }}"{% if i.form.facebook_date or i.form.facebook_time or i.form.tiktok_time %} open{% endif %}>
-      <summary>Separate times</summary>
-      <div class="fields">
-        <label class="field">Facebook date<input type="date" name="facebook_date" value="{{ i.form.facebook_date }}"></label>
-        <label class="field">Facebook time<input type="time" name="facebook_time" value="{{ i.form.facebook_time }}"></label>
-        <label class="field">TikTok time<input type="time" name="tiktok_time" value="{{ i.form.tiktok_time }}"></label>
-      </div>
-      <p class="small muted">Empty means the same as the date and time above.</p>
-    </details>
-    {% if i.manual %}<input type="hidden" name="manual" value="on">
-    {% else %}
-    <div class="actions gap" role="group" aria-label="Platforms">
-      {% for p, name in platforms.items() %}<label class="check"><input type="checkbox" name="to_{{ p }}"{% if p in i.platforms %} checked{% endif %}> {{ name }}</label>{% endfor %}
-    </div>
-    {% endif %}
+    {% endfor %}
     {% if i.differs %}<details id="differs-{{ key }}"><summary>{{ i.differs|length }} difference{{ "s" if i.differs|length != 1 }} from the note</summary>
       <ul class="small">{% for x in i.differs %}<li>{{ x }}</li>{% endfor %}</ul></details>{% endif %}
     {% if i.blocked %}<p class="small failed">Cannot be approved: {{ i.blocked }}.</p>{% endif %}
@@ -59,7 +50,7 @@
       <button data-action="save" data-label="Save {{ r.get("title") }}" data-keep-on-fail>Save</button>
       <button data-action="caption" data-label="Send caption">Send caption</button>
       {% if not i.blocked %}<button class="primary" data-action="approve" data-label="Approve {{ r.get("title") }}"
-        data-confirm="Approve {{ r.get("title") }} for {{ r.get("platforms") }} on {{ r.get("date") }}? n8n then posts it for real.{% if i.late %} Its date has passed, so it may go out right away.{% endif %} Changes you did not save are not used.">Approve</button>{% endif %}
+        data-confirm="Approve {{ r.get("title") }} as saved in the Sheet? {% for a in i.lines if a.on %}{{ a.name }} {{ a.date }} {{ a.time }}. {% endfor %}n8n then posts it for real.{% if i.late %} Its date has passed, so it may go out right away.{% endif %} Changes you did not save are not used.">Approve</button>{% endif %}
     </div>
     {% endif %}
     <details id="caption-{{ key }}"><summary>Caption and file</summary>

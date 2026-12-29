@@ -141,8 +141,9 @@ def read(project: Project) -> Table:
     return Table(columns, rows)
 
 
-def change(project: Project, title: str, seen: str, values: dict[str, str], check: Callable[[Row], str]) -> None:
+def change(project: Project, title: str, seen: str, values: dict[str, str], check: Callable[[Row], str], optional: tuple[str, ...] = ()) -> None:
     """Write some cells of the row with this title. seen is the version() the page showed, and check says why not, or ''.
+    optional columns may be missing from the Sheet.
     Both look at the row as it is right now, because n8n and the owner's phone change it too."""
     table = read(project)
     found = [r for r in table.rows if r.get("title") == title]
@@ -153,6 +154,7 @@ def change(project: Project, title: str, seen: str, values: dict[str, str], chec
         raise SheetError("this row was changed in the meantime, so nothing was saved; look at it again")
     if why := check(row):
         raise SheetError(why)
+    values = {c: v for c, v in values.items() if c in table.columns or c not in optional}
     if missing := [c for c in values if c not in table.columns]:
         raise SheetError(f"the Sheet has no column {', '.join(missing)} yet; add it to row 1")
     # RAW: '09:00' stays that text; otherwise Google makes a clock value of it that n8n reads differently

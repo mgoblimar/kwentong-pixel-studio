@@ -563,3 +563,6 @@ section.panel + section.panel { margin-top: 18px; }
   a.draft-link, .grid a:not(.pip) { padding: 10px 0; display: inline-block; }
 }
 .caption-text { white-space: pre-line; overflow-wrap: anywhere; }
+.app-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 0; }
+.app-name { min-width: 140px; font: 16px/1.15 var(--ui); }
+@media (max-width: 560px) { .app-name { flex-basis: 100%; } }

@@ -18,7 +18,9 @@ from kpstudio.web.app import create_app
 COLUMNS = ["title", "date", "time", "platforms", "caption", "file_name", "status", "youtube_id", "facebook_id", "tiktok_sent", "sound",
            "youtube_time", "facebook_date", "facebook_time", "tiktok_time"]
 NOTE = ("---\nseries: demo\nslug: 01-test\nstatus: animated\nplanned_date: 2027-01-05\nplanned_time: \"09:00\"\nfacebook_time: \"10:00\"\n---\n# 01 Test\n")
-FORM = {"title": "01 Test", "date": "2027-01-07", "time": "08:00", "to_youtube": "on", "to_tiktok": "on", "tiktok_time": "12:00"}
+FORM = {"title": "01 Test", "to_youtube": "on", "youtube_date": "2027-01-07", "youtube_time": "08:00", "facebook_date": "2027-01-07", "facebook_time": "08:00",
+        "to_tiktok": "on", "tiktok_date": "2027-01-07", "tiktok_time": "12:00"}
+TIMES = {"youtube_time": "09:00", "facebook_date": "2027-01-05", "facebook_time": "10:00", "tiktok_time": "09:00"}
 PEM = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
     serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
 
@@ -117,13 +119,16 @@ def test_a_row_that_n8n_changed_meanwhile_is_left_alone(client, project, fake, c
     assert not fake.writes and note_of(project)["planned_date"] == "2027-01-05"
 
 
-@pytest.mark.parametrize("wrong", [{"date": ""}, {"date": "soon"}, {"time": "25:00"}, {"to_youtube": "", "to_tiktok": ""}, {"title": "Other"}])
+@pytest.mark.parametrize("wrong", [{"youtube_date": ""}, {"tiktok_time": ""}, {"youtube_date": "soon"}, {"youtube_time": "25:00"}, {"to_youtube": "", "to_tiktok": ""}, {"title": "Other"}])
 def test_a_wrong_form_changes_nothing(client, project, fake, wrong):
     assert not client.post("/schedule/save", data={**FORM, "seen": seen(project), **wrong}).json()["ok"]
     assert not fake.writes and note_of(project)["planned_date"] == "2027-01-05"
 
 
 def test_approve_only_sets_the_status(client, project, fake):
+    assert "press Save first" in client.post("/schedule/approve", data={"title": "01 Test", "seen": seen(project)}).json()["text"]
+    for column, value in TIMES.items():
+        fake.put(column, value)
     before = list(fake.lines[1])
     assert client.post("/schedule/approve", data={"title": "01 Test", "seen": seen(project)}).json()["ok"]
     assert fake.cell("status") == "approved"
@@ -154,7 +159,7 @@ def test_missing_columns_and_double_titles_stop_a_save(client, project, fake):
 
 def test_a_manual_row_stays_manual(client, project, fake):
     fake.put("platforms", "manual")
-    form = {"title": "01 Test", "date": "2027-01-08", "time": "09:00", "manual": "on", "seen": seen(project)}
+    form = {**FORM, "youtube_date": "2027-01-08", "tiktok_date": "2027-01-08", "manual": "on", "seen": seen(project)}
     assert client.post("/schedule/save", data=form).json()["ok"]
     assert fake.cell("platforms") == "manual" and fake.cell("date") == "2027-01-08" and "skip_platforms" not in note_of(project)
 
@@ -232,3 +237,35 @@ def test_what_the_studio_sent_stays_out_of_the_queue(client, project, fake):
     fake.put("status", "skipped")
     assert "already sent it to YouTube" in client.get("/schedule").text
     assert not client.post("/schedule/requeue", data={"title": "01 Test", "seen": seen(project)}).json()["ok"] and not fake.writes
+
+
+def test_every_line_is_filled_in(client, project, fake):
+    page = client.get("/schedule").text
+    boxes = dict(re.findall(r'name="(\w+_(?:date|time))" value="([^"]*)"', page))
+    assert boxes == {"youtube_date": "2027-01-05", "youtube_time": "09:00", "facebook_date": "2027-01-05", "facebook_time": "10:00",
+                     "tiktok_date": "2027-01-05", "tiktok_time": "09:00"}
+    ticks = {f"to_{p}": "on" for p in ("youtube", "facebook", "tiktok")}
+    assert client.post("/schedule/save", data={"title": "01 Test", "seen": seen(project), **ticks, **boxes}).json()["ok"]      # saved as shown
+    assert {c: fake.cell(c) for c in TIMES} == TIMES and fake.cell("date") == "2027-01-05"
+    note = note_of(project)
+    assert (note["planned_time"], note["facebook_time"]) == ("09:00", "10:00") and "tiktok_time" not in note
+
+
+def test_tiktok_on_another_day_needs_its_column(client, project, fake):
+    other = {**FORM, "tiktok_date": "2027-01-09"}
+    assert "no tiktok_date column" in client.post("/schedule/save", data={**other, "seen": seen(project)}).json()["text"] and not fake.writes
+    for line, value in zip(fake.lines, ("tiktok_date", ""), strict=True):
+        line.append(value)
+    done = client.post("/schedule/save", data={**other, "seen": seen(project)}).json()
+    assert done["ok"] and fake.lines[1][-1] == "2027-01-09" and note_of(project)["tiktok_date"] == "2027-01-09"
+
+
+def test_without_youtube_the_main_date_is_the_other_apps(client, project, fake):
+    form = {**FORM, "to_youtube": "", "youtube_date": "2027-02-01", "youtube_time": ""}
+    assert client.post("/schedule/save", data={**form, "seen": seen(project)}).json()["ok"]
+    assert (fake.cell("date"), fake.cell("youtube_time"), fake.cell("tiktok_time"), fake.cell("platforms")) == ("2027-01-07", "12:00", "12:00", "tiktok")
+
+
+def test_without_its_column_tiktok_shows_the_day_of_the_sheet(client, project, fake):
+    fake.put("date", "2027-01-20")
+    assert 'name="tiktok_date" value="2027-01-20"' in client.get("/schedule").text

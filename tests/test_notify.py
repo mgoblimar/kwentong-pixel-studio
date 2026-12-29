@@ -73,7 +73,7 @@ def test_a_finished_export_sends_the_fields(ready, project, n8n, caplog):
     (headers, body), = n8n.seen
     assert headers["X-KP-Token"] == SECRET and headers["Content-Type"] == "application/json"
     assert body == {"title": "01 Test", "date": "2027-01-05", "youtube_time": "18:00", "facebook_date": "2027-01-05",
-                    "facebook_time": "18:00", "tiktok_time": "18:00", "platforms": "youtube, facebook, tiktok",
+                    "facebook_time": "18:00", "tiktok_date": "2027-01-05", "tiktok_time": "18:00", "platforms": "youtube, facebook, tiktok",
                     "caption": "Hoy\n\nSalamat po.\n\n#pixelart", "file_name": "01-test.mp4"}
     assert not caplog.records
 
