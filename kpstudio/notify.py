@@ -14,12 +14,11 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date
 
 from kpstudio import post, posting, shorts, vault
 from kpstudio.config import Project, ProjectError
 from kpstudio.schema import Scene
-from kpstudio.upload import UploadError, secrets, sound
+from kpstudio.upload import UploadError, facebook, secrets, sound, youtube
 
 TOKEN = "N8N_EXPORT_TOKEN"
 TIMEOUT_S = 10
@@ -38,16 +37,27 @@ def by_hand(d: shorts.Details) -> bool:
     return d.meta.get("post_by_hand", "").lower() in ("true", "yes") or sound.needs_song(d)
 
 
+def sent(project: Project, note: dict[str, str], platform: str) -> bool:
+    """The studio itself has uploaded or scheduled it there, so n8n must not."""
+    return posting.on_platform(project, note, platform).name != posting.NOT_UPLOADED
+
+
+def times(project: Project, note: dict[str, str]) -> dict[str, str]:
+    """The day and hour per platform, as the studio's own uploads would take them; '' without a planned_date."""
+    cfg = youtube.settings(project)
+    main = youtube.planned_at(note, cfg)
+    fb = youtube.planned_at(note, cfg, *facebook.when_keys(note))
+    tt = youtube.planned_at(note, cfg, hour_key="tiktok_time" if note.get("tiktok_time") else "planned_time")
+    return {"date": f"{main:%Y-%m-%d}" if main else "", "youtube_time": f"{main:%H:%M}" if main else "",
+            "facebook_date": f"{fb:%Y-%m-%d}" if fb else "", "facebook_time": f"{fb:%H:%M}" if fb else "",
+            "tiktok_time": f"{tt:%H:%M}" if tt else ""}
+
+
 def fields(project: Project, d: shorts.Details, file_name: str) -> dict[str, str]:
-    """The five fields n8n reads; one the studio does not know is ''."""
-    planned = d.meta.get("planned_date", "")
-    try:
-        planned = date.fromisoformat(planned).isoformat()
-    except ValueError:
-        planned = ""
+    """What n8n reads; a field the studio does not know is ''."""
     going = posting.targets(project, d.meta)
-    return {"title": d.short.title, "date": planned,
-            "platforms": "manual" if by_hand(d) else ", ".join(p for p in posting.PLATFORMS if p in going),
+    return {"title": d.short.title, **times(project, d.meta),
+            "platforms": "manual" if by_hand(d) else ", ".join(p for p in posting.PLATFORMS if p in going and not sent(project, d.meta, p)),
             "caption": post.caption(d.files["post"].read_text(encoding="utf-8")) if "post" in d.files else "", "file_name": file_name}
 
 
@@ -66,10 +76,13 @@ def exported(project: Project, scene: Scene, file_name: str) -> str:
         d = shorts.details_of(project, shorts.from_note(project, vault.find_note(project, scene)))
         if d.short.status == "posted" or posting.done(project, d.meta):
             return "n8n not told: this short is already posted"
+        going = [p for p in posting.targets(project, d.meta) if p in posting.PLATFORMS]
+        if going and all(sent(project, d.meta, p) for p in going):
+            return "n8n not told: the studio already sent this short everywhere it goes"
         body = fields(project, d, file_name)
     except (vault.VaultError, ProjectError, UploadError, OSError, ValueError) as exc:
         return f"WARN n8n not told: {exc}"
-    if missing := [name for name, value in body.items() if not value]:
+    if missing := [name for name in ("date", "platforms", "caption") if not body[name]]:
         return f"WARN n8n not told: no {' or '.join(missing)} for this short, and an empty one would clear it in the Sheet"
     # not a daemon: the CLI ends right after an export, and Python then waits for the call
     threading.Thread(target=tell, args=(url, token, body), name=THREAD).start()

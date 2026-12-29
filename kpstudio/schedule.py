@@ -1,0 +1,251 @@
+"""The Schedule tab: the rows of n8n's Sheet next to the notes, with Save, Send caption and Approve.
+
+A row can be changed only while n8n has not started on it: status "exported" and no post in it. Save also writes the note,
+because the next export sends the note's times again. Approve only sets the status; n8n then posts. The studio never posts
+from here. Only the web page may call save, send_caption and approve: they are the owner's buttons.
+"""
+
+from __future__ import annotations
+
+import csv
+import logging
+import os
+import re
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from kpstudio import make, notify, post, posting, series, sheet, shorts, vault
+from kpstudio.config import Project, ProjectError, load_project
+from kpstudio.make import Report
+from kpstudio.sheet import Row, SheetError
+from kpstudio.upload import UploadError, youtube
+
+WAITING, APPROVED, MANUAL = "exported", "approved", "manual"
+IDS = {"youtube": "youtube_id", "facebook": "facebook_id", "tiktok": "tiktok_sent"}      # n8n fills these in
+NEW = ("youtube_time", "facebook_date", "facebook_time", "tiktok_time")
+LABELS = {"date": "Date", "youtube_time": "YouTube time", "facebook_date": "Facebook date", "facebook_time": "Facebook time",
+          "tiktok_time": "TikTok time", "platforms": "Platforms"}
+KEEP_DAYS = 14
+CHECK_EVERY_S = 3600
+log = logging.getLogger(__name__)
+HEADINGS = {WAITING: "Waiting for your OK", APPROVED: "Approved"}
+
+
+@dataclass(frozen=True)
+class Item:
+    row: Row
+    details: shorts.Details | None       # None when no note, or more than one, has the row's title
+    platforms: list[str]
+    locked: str = ""                     # why it cannot be edited
+    blocked: str = ""                    # why it cannot be approved
+    form: dict[str, str] = field(default_factory=dict)
+    differs: list[str] = field(default_factory=list)
+    posts: list[tuple[str, str]] = field(default_factory=list)      # (platform, link or '')
+    late: bool = False
+
+    @property
+    def manual(self) -> bool:
+        return self.row.get("platforms") == MANUAL
+
+
+def clock(value: str) -> str:
+    """'9:00' as Google may show it -> '09:00'."""
+    return value.zfill(5) if ":" in value else value
+
+
+def listed(row: Row) -> list[str]:
+    given = [p.strip().lower() for p in row.get("platforms").split(",")]
+    return [p for p in posting.PLATFORMS if p in given]
+
+
+def why_locked(row: Row) -> str:
+    if done := [posting.PLATFORMS[p] for p, column in IDS.items() if row.get(column)]:
+        return f"already posted on {', '.join(done)}"
+    return "" if row.get("status") == WAITING else f"its status is '{row.get('status') or 'empty'}', not '{WAITING}'"
+
+
+def why_blocked(project: Project, row: Row, note: dict[str, str]) -> str:
+    """The studio's own uploads are not in the Sheet, so n8n would post those a second time."""
+    if why := why_locked(row):
+        return why
+    if not listed(row) and row.get("platforms") != MANUAL:
+        return "it has no platform"
+    if not row.get("date"):
+        return "it has no date"
+    sent = [posting.PLATFORMS[p] for p in listed(row) if notify.sent(project, note, p)]
+    return f"the studio already sent it to {', '.join(sent)}; untick that first" if sent else ""
+
+
+def item(project: Project, row: Row, found: list[shorts.Short]) -> Item:
+    posts = [(posting.PLATFORMS[p], posting.ID_URL[p] + row.get(c) if p in posting.ID_URL else "") for p, c in IDS.items() if row.get(c)]
+    if len(found) != 1:
+        why = "no note has this title" if not found else "more than one note has this title"
+        return Item(row, None, listed(row), why, why, posts=posts)
+    d = shorts.details_of(project, found[0], strict=False)
+    try:
+        ours, differs = notify.fields(project, d, row.get("file_name")), []
+    except (UploadError, OSError, ValueError) as exc:
+        ours, differs = {}, [str(exc)]
+    locked = why_locked(row)
+    if ours and not locked:
+        for key, label in LABELS.items():
+            here, there = ours[key], clock(row.get(key)) if key.endswith("_time") else row.get(key)
+            if there != here and not (key == "platforms" and set(listed(row)) == set(here.split(", "))):
+                differs.append(f"{label}: Sheet {there or 'empty'}, note {here or 'empty'}")
+        if "".join(row.get("caption").split()) != "".join(ours["caption"].split()):
+            differs.append("Caption: not the same as in post.md")
+    main = clock(row.get("youtube_time") or row.get("time")) or ours.get("youtube_time", "")
+    own = {k: clock(row.get(k)) or ours.get(k, "") for k in ("facebook_date", "facebook_time", "tiktok_time")}
+    other_day = own["facebook_date"] != row.get("date")
+    form = {"date": row.get("date"), "time": main, "facebook_date": own["facebook_date"] if other_day else "",
+            "facebook_time": own["facebook_time"] if other_day or own["facebook_time"] != main else "",
+            "tiktok_time": own["tiktok_time"] if own["tiktok_time"] != main else ""}
+    at = posting.when(row.get("date"))
+    return Item(row, d, listed(row), locked, why_blocked(project, row, d.meta), form, differs, posts,
+                late=at is not None and at.date() < posting.clock(project)[1].date())
+
+
+@dataclass(frozen=True)
+class Page:
+    groups: dict[str, list[Item]]
+    missing: list[str]                   # columns to add to the Sheet
+
+
+def page(project: Project) -> Page:
+    table = sheet.read(project)
+    by_title: dict[str, list[shorts.Short]] = {}
+    for s in shorts.all_shorts(project):
+        by_title.setdefault(s.title, []).append(s)
+    groups: dict[str, list[Item]] = {WAITING: [], APPROVED: []}
+    for row in sorted(table.rows, key=lambda r: (r.get("date") or "9999", r.get("youtube_time") or r.get("time"), r.number)):
+        groups.setdefault(row.get("status"), []).append(item(project, row, by_title.get(row.get("title"), [])))
+    return Page({HEADINGS.get(k, k.capitalize() or "No status"): v for k, v in groups.items() if v}, [c for c in NEW if c not in table.columns])
+
+
+def short_of(project: Project, title: str) -> shorts.Details:
+    found = [s for s in shorts.all_shorts(project) if s.title == title]
+    if len(found) != 1:
+        raise SheetError(f"{len(found)} notes are called '{title}'; it needs exactly one")
+    return shorts.details_of(project, found[0], strict=False)
+
+
+def wanted(project: Project, form: dict) -> dict[str, str]:
+    """The form's day and times as the Sheet gets them. An empty box means the same as the main one."""
+    given = {k: form.get(k, "").strip() for k in ("date", "time", "facebook_date", "facebook_time", "tiktok_time")}
+    for key, value in given.items():
+        series.clean(project, {"date": "planned_date", "time": "planned_time"}.get(key, key), value)       # raises for a wrong one
+    if not given["date"]:
+        raise SheetError("the date cannot be empty")
+    main = given["time"] or str(youtube.settings(project)["publish_time"])
+    return {"date": given["date"], "youtube_time": main, "facebook_date": given["facebook_date"] or given["date"],
+            "facebook_time": given["facebook_time"] or main, "tiktok_time": given["tiktok_time"] or main}
+
+
+def for_note(note: dict[str, str], new: dict[str, str]) -> dict[str, str]:
+    """The same for the note, where a platform's own field is there only when it differs."""
+    other_day = new["facebook_date"] != new["date"]
+    values = {"planned_date": new["date"], "planned_time": new["youtube_time"], "facebook_date": new["facebook_date"] if other_day else "",
+              "facebook_time": new["facebook_time"] if other_day or new["facebook_time"] != new["youtube_time"] else "",
+              "tiktok_time": new["tiktok_time"] if new["tiktok_time"] != new["youtube_time"] else ""}
+    return {k: vault.scalar(v) for k, v in values.items() if v != note.get(k, "")}
+
+
+def save(project: Project, form: dict) -> Report:
+    """The day, times and platforms, first in the Sheet and then in the note."""
+    title = form.get("title", "")
+    d = short_of(project, title)
+    new = wanted(project, form)
+    note = for_note(d.meta, new)
+    if form.get("manual") != "on":
+        going = [p for p in posting.PLATFORMS if form.get(f"to_{p}") == "on"]
+        if not going:
+            raise SheetError("choose at least one platform")
+        if sent := [posting.PLATFORMS[p] for p in going if notify.sent(project, d.meta, p)]:
+            raise SheetError(f"the studio already sent it to {', '.join(sent)}; untick that, or n8n posts it twice")
+        before = posting.skipped(d.meta)
+        skip = [p for p in before if p not in going] + [
+            p for p in posting.PLATFORMS if p not in going and p not in before and p in posting.platforms(project) and not notify.sent(project, d.meta, p)]
+        new["platforms"] = ", ".join(going)
+        if skip != before:
+            note["skip_platforms"] = f"[{', '.join(skip)}]" if skip else ""
+
+    def check(row: Row) -> str:
+        if (row.get("platforms") == MANUAL) != (form.get("manual") == "on"):
+            return "this row changed between manual and automatic; look at it again"
+        return why_locked(row)
+    sheet.change(project, title, form.get("seen", ""), new, check)
+    report = Report(lines=[f"Sheet: saved {title}, {new['date']} {new['youtube_time']}"])
+    try:
+        changed = posting.save(project, d.short, note, f"docs: {d.short.slug} schedule", report) if note else []
+    except (vault.VaultError, OSError) as exc:
+        return report.fail(f"The Sheet is saved, but the note is not: {exc}. The next export would send the old times.")
+    report.add(f"{make.rel(project, d.short.note)}: " + (f"set {', '.join(changed)}" if changed else "unchanged"))
+    return report
+
+
+def send_caption(project: Project, form: dict) -> Report:
+    title = form.get("title", "")
+    d = short_of(project, title)
+    text = post.caption(d.files["post"].read_text(encoding="utf-8")) if "post" in d.files else ""
+    if not text:
+        raise SheetError("post.md has no text yet")
+    sheet.change(project, title, form.get("seen", ""), {"caption": text}, why_locked)
+    return Report(lines=[f"Sheet: the caption of {title} is now the one in post.md"])
+
+
+def approve(project: Project, form: dict) -> Report:
+    title = form.get("title", "")
+    d = short_of(project, title)
+    sheet.change(project, title, form.get("seen", ""), {"status": APPROVED}, lambda row: why_blocked(project, row, d.meta))
+    return Report(lines=[f"Approved: {title}. n8n posts it at its time. Do not approve it again in Telegram."])
+
+
+ACTIONS = {"save": save, "caption": send_caption, "approve": approve}
+
+
+def backup_folder(project: Project) -> Path:
+    """In exports/: not in git, and copied to Google Drive with the videos."""
+    return project.path("exports") / "sheet-backup"
+
+
+def backup(project: Project) -> Report:
+    """Today's copy of the Sheet as CSV; the newest KEEP_DAYS copies stay."""
+    table = sheet.read(project)
+    folder = backup_folder(project)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{posting.clock(project)[1]:%Y-%m-%d}.csv"
+    part = path.with_name(path.name + ".part")
+    with part.open("w", encoding="utf-8-sig", newline="") as f:      # the mark makes Excel show emoji
+        out = csv.writer(f)
+        columns = [c for c in table.columns if c]
+        out.writerow(columns)
+        out.writerows([row.get(c) for c in columns] for row in table.rows)
+    os.replace(part, path)
+    copies = sorted(p for p in folder.iterdir() if re.fullmatch(r"\d{4}-\d\d-\d\d\.csv", p.name))
+    for old in copies[:-KEEP_DAYS]:
+        old.unlink()
+    return Report(lines=[f"{make.rel(project, path)}: {len(table.rows)} row(s); the newest {KEEP_DAYS} copies are kept"])
+
+
+def backup_if_due(root: Path) -> bool:
+    """Once a day. A Sheet that cannot be reached is a line in the log, and the next check tries again."""
+    try:
+        project = load_project(root)
+        if not sheet.enabled(project) or (backup_folder(project) / f"{posting.clock(project)[1]:%Y-%m-%d}.csv").is_file():
+            return False
+        backup(project)
+        return True
+    except (ProjectError, UploadError, OSError, ValueError) as exc:
+        log.warning("the Sheet was not backed up: %s", exc)
+        return False
+
+
+def keep_backed_up(root: Path) -> None:
+    """Checks at the start and every hour while the web page runs, as the VM is not on all day."""
+    def work() -> None:
+        while True:
+            backup_if_due(root)
+            pause.wait(CHECK_EVERY_S)
+    pause = threading.Event()
+    threading.Thread(target=work, name="sheet-backup", daemon=True).start()

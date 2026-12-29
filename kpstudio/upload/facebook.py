@@ -260,10 +260,14 @@ def count(project: Project, page_id: str) -> None:
     secrets.save(project, SENT, {**every, page_id: [*recent(project, page_id), youtube.now().timestamp()]})
 
 
-def publish_at(note: dict[str, str], cfg: dict) -> datetime | None:
+def when_keys(note: dict[str, str]) -> tuple[str, str]:
     """Facebook's own date and time, each only when the note has it. The planned time never goes with Facebook's own date."""
     own_day, own_hour = bool(note.get("facebook_date")), bool(note.get("facebook_time"))
-    return youtube.publish_at(note, cfg, "facebook_date" if own_day else "planned_date", "facebook_time" if own_day or own_hour else "planned_time")
+    return "facebook_date" if own_day else "planned_date", "facebook_time" if own_day or own_hour else "planned_time"
+
+
+def publish_at(note: dict[str, str], cfg: dict) -> datetime | None:
+    return youtube.publish_at(note, cfg, *when_keys(note))
 
 
 def plan(project: Project, d: shorts.Details, again: str = "") -> Plan:

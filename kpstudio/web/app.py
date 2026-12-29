@@ -31,7 +31,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import Image, ImageDraw
 from starlette.concurrency import run_in_threadpool
 
-from kpstudio import art, artmake, assetformat, assets, assetview, board, dance, dance_check, drafts, gallery, hook, make, post, posting, review, series, shorts, vault, workflow
+from kpstudio import art, artmake, assetformat, assets, assetview, board, dance, dance_check, drafts, gallery, hook, make, post, posting, review, schedule, series, sheet, shorts, vault, workflow
 from kpstudio.art import ArtError
 from kpstudio.artmake import number
 from kpstudio.audio import AudioError
@@ -183,7 +183,7 @@ def create_app(root: Path) -> FastAPI:
     web_host, allowed_login = access()
     app = FastAPI(title="Kwentong Pixel Studio", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
-    pages = Jinja2Templates(directory=HERE / "templates", context_processors=[lambda request: {"look": themes.look(project()), "waiting": waiting_count()}])
+    pages = Jinja2Templates(directory=HERE / "templates", context_processors=[lambda request: {"look": themes.look(project()), "waiting": waiting_count(), "scheduled": sheet.enabled(project())}])
     pages.env.filters.update(querystring=querystring, viewer_items=viewer_items,
                              options=lambda values, names={}: [(v, names.get(v, v)) for v in values])
     pages.env.globals["assets_version"] = int(max(f.stat().st_mtime for f in (HERE / "static").rglob("*")))
@@ -553,6 +553,24 @@ def create_app(root: Path) -> FastAPI:
         service = platform(name)
         return await run_action(request, f"disconnect {name}", lambda p, form: service.disconnect(p))
 
+    @app.get("/schedule")
+    def schedule_page(request: Request):
+        p, problem, found = project(), "", None
+        try:
+            if not sheet.enabled(p):
+                raise sheet.SheetError("[sheet] id is not set in kpstudio.toml. Steps: docs/n8n.md in the studio.")
+            found = schedule.page(p)
+        except ERRORS as exc:
+            problem = str(exc)
+        return pages.TemplateResponse(request, "schedule.html", {
+            "page": found, "problem": problem, "platforms": posting.PLATFORMS, "sheet_link": sheet.link(p) if sheet.enabled(p) else ""})
+
+    @app.post("/schedule/{name}")
+    async def schedule_action(request: Request, name: str):
+        if name not in schedule.ACTIONS or not sheet.enabled(project()):
+            raise HTTPException(404, f"unknown action '{name}'")
+        return await run_action(request, f"schedule {name}", schedule.ACTIONS[name])
+
     @app.get("/series")
     def series_list(request: Request):
         p = project()
@@ -635,6 +653,7 @@ def serve(root: Path, port: int, open_browser: bool = False) -> None:
     import uvicorn
 
     app = create_app(root)
+    schedule.keep_backed_up(root)
     url = f"http://127.0.0.1:{port}/"
     print(f"Kwentong Pixel Studio on {url} (Ctrl+C to stop)")
     if open_browser:
