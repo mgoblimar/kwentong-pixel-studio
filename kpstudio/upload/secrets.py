@@ -29,7 +29,8 @@ RUN_KEY = Path("/run/kpstudio") / CREDENTIAL
 CLIENT = ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET")
 TEMPLATE = ("# From Google Cloud: Google Auth Platform > Clients. Steps: docs/youtube.md in the studio.\n"
             "# Paste each value after the = sign. Never share this file.\n" + "".join(f"{k}=\n" for k in CLIENT) +
-            "# From the Meta app: App settings > Basic. Steps: docs/facebook.md in the studio.\nFACEBOOK_APP_ID=\nFACEBOOK_APP_SECRET=\n")
+            "# From the Meta app: App settings > Basic. Steps: docs/facebook.md in the studio.\nFACEBOOK_APP_ID=\nFACEBOOK_APP_SECRET=\n"
+            "# Only if n8n is told about exports: docs/n8n.md in the studio.\nN8N_EXPORT_TOKEN=\n")
 _lock = threading.Lock()
 
 
@@ -90,9 +91,9 @@ def prepare(project: Project) -> Path:
     return path
 
 
-def client(project: Project, names: tuple[str, str] = CLIENT) -> tuple[str, str]:
-    """An app's ID and secret from secrets.env; names are their lines there."""
-    path, found = folder(project) / ENV, {}
+def lines(path: Path) -> dict[str, str]:
+    """secrets.env as {name: value}; empty when it is missing or cannot be read."""
+    found = {}
     try:
         text = path.read_text(encoding="utf-8-sig")     # Notepad may add a BOM
     except (OSError, ValueError):
@@ -100,6 +101,18 @@ def client(project: Project, names: tuple[str, str] = CLIENT) -> tuple[str, str]
     for line in text.splitlines():
         name, _, value = line.partition("=")
         found[name.strip()] = value.strip().strip("\"'")
+    return found
+
+
+def value(project: Project, name: str) -> str:
+    """One line of secrets.env, '' when it is not filled in."""
+    return lines(folder(project) / ENV).get(name, "")
+
+
+def client(project: Project, names: tuple[str, str] = CLIENT) -> tuple[str, str]:
+    """An app's ID and secret from secrets.env; names are their lines there."""
+    path = folder(project) / ENV
+    found = lines(path)
     if missing := [k for k in names if not found.get(k)]:
         raise SecretsError(f"{' and '.join(missing)} missing in {path}")
     return found[names[0]], found[names[1]]

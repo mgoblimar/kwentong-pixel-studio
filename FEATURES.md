@@ -179,7 +179,7 @@ Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. Al
 | `list_sounds` | music, moods and sound effects | `sounds` | Assets (files only) |
 | `validate_scene` | checks `scene.json`, renders nothing | `validate` | Validate |
 | `render_frames` | frames and the contact sheet | `frames` | Render frames |
-| `make_short` | the whole video; commits unless `commit=false` | `make` | Make video |
+| `make_short` | the whole video; commits unless `commit=false`; tells n8n if that is set up (`notify.py`, `docs/n8n.md`) | `make` | Make video |
 | `write_post` | rewrites `post.md` with Haiku | `post` | Write post |
 | `set_status` | sets the note's status; commits | `status` | Set status |
 | `set_posted` | marks a short as posted on one platform, undoes that, or skips the platform; commits | `posted` | Mark posted, Undo, Not posting here |
