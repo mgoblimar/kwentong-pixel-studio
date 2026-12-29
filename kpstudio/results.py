@@ -20,7 +20,8 @@ from kpstudio.make import Report
 from kpstudio.sheet import Row, Table
 from kpstudio.upload import UploadError
 
-APPROVED = "approved"
+APPROVED = "approved"                    # n8n sets it once it has taken an approval
+IN_STUDIO = "approved in studio"         # what Approve writes; n8n looks for exactly this
 IDS = {"youtube": "youtube_id", "facebook": "facebook_id", "tiktok": "tiktok_sent"}      # n8n fills these in
 CELLS = {"youtube": ("date", "youtube_time"), "facebook": ("facebook_date", "facebook_time"), "tiktok": ("tiktok_date", "tiktok_time")}
 COPIED = "n8n_copied"
@@ -132,7 +133,7 @@ def held(note: dict[str, str], row: Row) -> dict[str, str]:
         if row.get(IDS[p]):
             if mark(row, p) not in done:
                 out[p] = "n8n has already uploaded it there. Press Check n8n's results on the Schedule tab to show that here."
-        elif row.get("status").lower() == APPROVED and p in listed(row):
+        elif row.get("status").lower() in (APPROVED, IN_STUDIO) and p in listed(row):
             at = due(row, p)
             out[p] = f"Approved: n8n will post it{f' on {posting.said(at)}' if at else ''}. To post it from here instead, first set its status to skipped in the Sheet."
     return out

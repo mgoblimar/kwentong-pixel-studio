@@ -33,7 +33,7 @@ The call runs in the background: 10 seconds at most, tried again once if there i
 
 One line per app: a tick, a date and a time. `date` is YouTube's day in the Sheet; without YouTube it is the first other app's. TikTok can have its own day once the Sheet has a `tiktok_date` column; add it only when n8n reads it.
 
-It shows the Sheet's rows. While a row is `exported` and nothing is posted, Save changes its date, times and platforms in the Sheet and in the note, Send caption copies the text of `post.md` to it, and Approve sets it to `approved`, which is what n8n waits for. A `skipped` row has Put back in queue, which makes it `exported` again; it is refused when something is posted already. Everything else is view only. Each button looks at the row again first and stops if it changed.
+It shows the Sheet's rows. While a row is `exported` and nothing is posted, Save changes its date, times and platforms in the Sheet and in the note, Send caption copies the text of `post.md` to it, and Approve sets it to `approved in studio`, which is what n8n looks for; it must be spelled exactly so. An approval in Telegram is n8n's own and gives `approved`. The studio treats both the same. A `skipped` row has Put back in queue, which makes it `exported` again; it is refused when something is posted already. Everything else is view only. Each button looks at the row again first and stops if it changed.
 
 Approve is refused while a platform is ticked that the studio itself has uploaded to, because n8n would post it a second time. The other way round, the short's page holds back YouTube and Facebook while the row is approved, and after n8n uploaded there. To post it from the studio after all, first set its status to `skipped` in the Sheet.
 

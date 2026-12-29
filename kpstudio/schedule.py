@@ -19,7 +19,7 @@ from pathlib import Path
 from kpstudio import make, notify, post, posting, results, series, sheet, shorts, vault
 from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.make import Report
-from kpstudio.results import APPROVED, CELLS, IDS, clock, listed
+from kpstudio.results import APPROVED, CELLS, IDS, IN_STUDIO, clock, listed
 from kpstudio.sheet import Row, SheetError
 from kpstudio.upload import UploadError
 
@@ -173,6 +173,8 @@ def page(project: Project) -> Page:
     for row in sorted(table.rows, key=lambda r: (r.get("date") or "9999", r.get("youtube_time") or r.get("time"), r.number)):
         status = row.get("status")
         key = status.lower() if status.lower() in ABOUT.keys() - {WAITING, APPROVED} else status      # why_locked and n8n want these two spelled exactly
+        if key.lower() == IN_STUDIO:
+            key = APPROVED
         groups.setdefault(key, []).append(item(project, row, by_title.get(row.get("title"), [])))
     order = [*ABOUT, *sorted(k for k in groups if k not in ABOUT)]
     return Page([Group(k, groups[k]) for k in order if k in groups], [c for c in NEW if c not in table.columns])
@@ -259,7 +261,7 @@ def send_caption(project: Project, form: dict) -> Report:
 def approve(project: Project, form: dict) -> Report:
     title = form.get("title", "")
     d = short_of(project, title)
-    sheet.change(project, title, form.get("seen", ""), {"status": APPROVED}, lambda row: why_blocked(project, row, d.meta) or why_unsaved(row))
+    sheet.change(project, title, form.get("seen", ""), {"status": IN_STUDIO}, lambda row: why_blocked(project, row, d.meta) or why_unsaved(row))
     return Report(lines=[f"Approved: {title}. n8n posts it at its time. Do not approve it again in Telegram."])
 
 

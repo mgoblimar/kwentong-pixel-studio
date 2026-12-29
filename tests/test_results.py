@@ -70,8 +70,9 @@ def test_what_the_note_has_is_never_replaced(project, fake):  # noqa: F811
     assert values["facebook_id"] == "7" and "posted_facebook" not in values and "facebook_status" not in values
 
 
-def test_an_approved_short_cannot_be_uploaded_here(client, project, fake, exported):  # noqa: F811
-    fake.put("status", "approved")
+@pytest.mark.parametrize("status", ["approved", "approved in studio"])
+def test_an_approved_short_cannot_be_uploaded_here(client, project, fake, exported, status):  # noqa: F811
+    fake.put("status", status)
     page = client.get("/short/demo/01-test").text
     assert page.count("With n8n") == 2 and "Approved: n8n will post it on Tue 05 Jan 2027, 09:00" in page
     form = {"asked": "on", "youtube": "on", "sound": "studio"}
