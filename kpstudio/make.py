@@ -141,6 +141,10 @@ def make(project: Project, ref: str, commit: bool = True, skip_hook: bool = Fals
     paths = Paths.of(project, scene)
     encode_all(project, scene, paths, report)
     report.add(post.write(project, scene, paths.exports, force=False)[1])
+    if report.ok:            # not when the MP4 is locked and still the old one
+        from kpstudio import notify   # it imports shorts, which imports this module
+        if line := notify.exported(project, scene, f"{scene.id}.mp4"):
+            report.add(line)
     if "TODO" in dance.credit_line(scene.folder):
         report.add("WARN the dancer is not credited yet: kpstudio dance --dancer or --handle, and --link")
     for name in dance_check.unapproved(scene.folder):
