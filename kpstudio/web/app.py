@@ -653,6 +653,7 @@ def serve(root: Path, port: int, open_browser: bool = False) -> None:
     import uvicorn
 
     app = create_app(root)
+    schedule.keep_backed_up(root)
     url = f"http://127.0.0.1:{port}/"
     print(f"Kwentong Pixel Studio on {url} (Ctrl+C to stop)")
     if open_browser:

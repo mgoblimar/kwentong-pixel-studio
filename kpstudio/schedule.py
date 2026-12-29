@@ -7,10 +7,16 @@ from here. Only the web page may call save, send_caption and approve: they are t
 
 from __future__ import annotations
 
+import csv
+import logging
+import os
+import re
+import threading
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from kpstudio import make, notify, post, posting, series, sheet, shorts, vault
-from kpstudio.config import Project
+from kpstudio.config import Project, ProjectError, load_project
 from kpstudio.make import Report
 from kpstudio.sheet import Row, SheetError
 from kpstudio.upload import UploadError, youtube
@@ -20,6 +26,9 @@ IDS = {"youtube": "youtube_id", "facebook": "facebook_id", "tiktok": "tiktok_sen
 NEW = ("youtube_time", "facebook_date", "facebook_time", "tiktok_time")
 LABELS = {"date": "Date", "youtube_time": "YouTube time", "facebook_date": "Facebook date", "facebook_time": "Facebook time",
           "tiktok_time": "TikTok time", "platforms": "Platforms"}
+KEEP_DAYS = 14
+CHECK_EVERY_S = 3600
+log = logging.getLogger(__name__)
 HEADINGS = {WAITING: "Waiting for your OK", APPROVED: "Approved"}
 
 
@@ -193,3 +202,50 @@ def approve(project: Project, form: dict) -> Report:
 
 
 ACTIONS = {"save": save, "caption": send_caption, "approve": approve}
+
+
+def backup_folder(project: Project) -> Path:
+    """In exports/: not in git, and copied to Google Drive with the videos."""
+    return project.path("exports") / "sheet-backup"
+
+
+def backup(project: Project) -> Report:
+    """Today's copy of the Sheet as CSV; the newest KEEP_DAYS copies stay."""
+    table = sheet.read(project)
+    folder = backup_folder(project)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{posting.clock(project)[1]:%Y-%m-%d}.csv"
+    part = path.with_name(path.name + ".part")
+    with part.open("w", encoding="utf-8-sig", newline="") as f:      # the mark makes Excel show emoji
+        out = csv.writer(f)
+        columns = [c for c in table.columns if c]
+        out.writerow(columns)
+        out.writerows([row.get(c) for c in columns] for row in table.rows)
+    os.replace(part, path)
+    copies = sorted(p for p in folder.iterdir() if re.fullmatch(r"\d{4}-\d\d-\d\d\.csv", p.name))
+    for old in copies[:-KEEP_DAYS]:
+        old.unlink()
+    return Report(lines=[f"{make.rel(project, path)}: {len(table.rows)} row(s); the newest {KEEP_DAYS} copies are kept"])
+
+
+def backup_if_due(root: Path) -> bool:
+    """Once a day. A Sheet that cannot be reached is a line in the log, and the next check tries again."""
+    try:
+        project = load_project(root)
+        if not sheet.enabled(project) or (backup_folder(project) / f"{posting.clock(project)[1]:%Y-%m-%d}.csv").is_file():
+            return False
+        backup(project)
+        return True
+    except (ProjectError, UploadError, OSError, ValueError) as exc:
+        log.warning("the Sheet was not backed up: %s", exc)
+        return False
+
+
+def keep_backed_up(root: Path) -> None:
+    """Checks at the start and every hour while the web page runs, as the VM is not on all day."""
+    def work() -> None:
+        while True:
+            backup_if_due(root)
+            pause.wait(CHECK_EVERY_S)
+    pause = threading.Event()
+    threading.Thread(target=work, name="sheet-backup", daemon=True).start()

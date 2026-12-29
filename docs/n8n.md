@@ -37,6 +37,12 @@ Approve is refused while a platform is ticked that the studio itself has uploade
 
 If the Sheet is down, Approve cannot work: n8n reads it there. Upload on the short's page instead, and do not approve that short later.
 
+### Backup
+
+While the web page runs, the studio saves the tab once a day as `exports/sheet-backup/<date>.csv` and keeps the newest 14. `kpstudio sheet-backup` saves one right now. It only reads the Sheet. On the VM these files go to Google Drive with the videos, so there are three copies: the Sheet, the VM and the backup folder in Drive.
+
+For a small mistake, use File > Version history in the Sheet first. To restore from a file: open the Sheet, File > Import > Upload, choose **Insert new sheet(s)** and untick **Convert text to numbers, dates and formulas**, so the long post IDs stay whole. Then copy the rows you need. Do not replace the Queue tab while n8n is running.
+
 ### Setup, once
 
 The studio opens the Sheet as a service account, a robot user that sees only what you share with it.

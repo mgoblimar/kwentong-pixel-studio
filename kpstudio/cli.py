@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from kpstudio import __version__, art, audio, dance, dance_check, gallery, hook, make, posting, series, shorts, sprites, teaser, tidy
+from kpstudio import __version__, art, audio, dance, dance_check, gallery, hook, make, posting, schedule, series, shorts, sprites, teaser, tidy
 from kpstudio.art import ArtError
 from kpstudio.audio import AudioError
 from kpstudio.config import ProjectError, find_project, load_project
@@ -116,6 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     only.add_argument("--preview", action="store_true", help="only make ref/preview.mp4 again, after editing dance.json by hand")
     only.add_argument("--approve", action="store_true", help="only approve the dance its current preview shows")
     cmd.add_argument("--asked", choices=("yes", "no"), default="", help="credit: was the dancer asked")
+    sub.add_parser("sheet-backup", help="save the n8n Sheet as CSV in exports/sheet-backup; the web page does it daily")
     sub.add_parser("connections", help="make the secrets folder and show the YouTube sign-in; connecting is on the web page")
     sub.add_parser("mcp", help="run the MCP server on stdio")
     cmd = sub.add_parser("web", help="serve the local web page on 127.0.0.1")
@@ -141,6 +142,8 @@ def dispatch(project, args) -> make.Report:
         return make.frames(project, args.short)
     if args.command == "golden":
         return make.save_golden(project, args.short)
+    if args.command == "sheet-backup":
+        return schedule.backup(project)
     if args.command == "make":
         return make.make(project, args.short, commit=not args.no_commit, skip_hook=args.skip_hook)
     if args.command == "status":

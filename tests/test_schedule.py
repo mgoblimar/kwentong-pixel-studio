@@ -1,5 +1,6 @@
 """The Schedule tab against a Sheet that is only a list in this file."""
 
+import csv
 import json
 import re
 from urllib.parse import unquote
@@ -9,7 +10,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
-from kpstudio import sheet, vault
+from kpstudio import schedule, sheet, vault
 from kpstudio.config import load_project
 from kpstudio.upload import secrets, youtube
 from kpstudio.web.app import create_app
@@ -183,3 +184,26 @@ def test_without_the_setting_there_is_no_tab(project):
 
 def test_column_letters():
     assert [sheet.letter(i) for i in (0, 25, 26, 51, 52, 701, 702)] == ["A", "Z", "AA", "AZ", "BA", "ZZ", "AAA"]
+
+
+def test_a_daily_backup_keeps_the_newest_copies(client, project, fake):
+    p = load_project(project.root)
+    folder = schedule.backup_folder(p)
+    folder.mkdir(parents=True)
+    for day in range(1, 21):
+        (folder / f"2020-01-{day:02}.csv").write_text("old")
+    (folder / "mine.csv").write_text("the owner's")
+    fake.put("caption", "Isa 🔴\n\n\"dalawa\", tatlo")
+    fake.put("facebook_id", "2144302702883534")
+    assert schedule.backup_if_due(project.root) and not schedule.backup_if_due(project.root)
+    copies = sorted(f.name for f in folder.iterdir() if f.name[0] == "2")
+    assert len(copies) == schedule.KEEP_DAYS and copies[0] == "2020-01-08.csv" and (folder / "mine.csv").is_file()
+    with (folder / copies[-1]).open(encoding="utf-8-sig", newline="") as f:
+        assert list(csv.reader(f)) == fake.lines
+    assert not fake.writes
+
+
+def test_a_failed_backup_keeps_the_old_one_and_never_stops_the_studio(project, fake, caplog):
+    fake.status = 500
+    assert not schedule.backup_if_due(project.root) and "not backed up" in caplog.text and "PRIVATE KEY" not in caplog.text
+    assert not schedule.backup_folder(load_project(project.root)).exists()
