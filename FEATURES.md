@@ -211,3 +211,10 @@ Save idea and Save note, the marks on drafts, New batch, Copy to assets, Save as
 - **Costs:** each `/generate` spends Modal credits without asking the owner. One request at a time, at most 4 images. `/refs` uses no GPU.
 - **Style:** always `klein-plain` with 1 to 4 references, whatever `[art] model` says.
 - **Files:** `art_api.py` (checks, prompt, previews), `art_api_modal.py` (the deployed app; its GPU half is `art_modal.py`), `scripts/art_refs.py` (puts references and the palette in the Volume `kp-art-refs`)
+
+## Inbox (`scripts/pull_inbox.py`)
+
+- **Does:** pulls the repo in `[inbox] repo` (Hermes's idea notes) next to the content project and lists the notes not in the vault yet. `add` makes the vault note with status idea and the next number (or `--number`), the cleaned sprites and `scene.json`.
+- **Numbers:** `[vault] reserved = { tikbalang = "41-51" }` keeps numbers for shorts that have no note yet; the next number skips them, here and on the Write tab. Typing one still works.
+- **Commits nothing**, and never writes to the inbox. The note's Source line is how a note counts as already added.
+- **Files:** `scripts/pull_inbox.py`; it uses `drafts.py` (new note), `art.py` (cleanup) and `shorts.py` (`scene.json`). The steps Claude follows are the skill `hermes-inbox` in the content repo.

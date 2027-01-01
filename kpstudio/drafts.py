@@ -38,10 +38,29 @@ def series_folders(project: Project) -> dict[str, tuple[str, Path]]:
     return dict(sorted(out.items()))
 
 
+def reserved_numbers(project: Project, series: str) -> set[int]:
+    """Numbers the owner keeps for shorts still being planned, which have no note yet:
+    [vault] reserved = { tikbalang = "41-51, 60" } in kpstudio.toml."""
+    table = project.settings.get("vault", {}).get("reserved", {})
+    text = table.get(series, "") if isinstance(table, dict) else None
+    out: set[int] = set()
+    for part in text.split(",") if isinstance(text, str) else ["?"]:
+        if not part.strip():
+            continue
+        m = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+)\s*)?", part)
+        if not m:
+            raise ProjectError(f'[vault] reserved in kpstudio.toml: write {series} = "41-51" or "41, 43"')
+        out.update(range(int(m[1]), int(m[2] or m[1]) + 1))
+    return out
+
+
 def next_number(project: Project, series: str) -> str:
-    """The next free two-digit number in a series ('01' for a new one)."""
+    """The next free two-digit number in a series ('01' for a new one), past any reserved ones."""
     used = [int(s.number) for s in shorts.all_shorts(project) if s.series == series and s.number.isdigit()]
-    return f"{max(used, default=0) + 1:02d}"
+    reserved, number = reserved_numbers(project, series), max(used, default=0) + 1
+    while number in reserved:
+        number += 1
+    return f"{number:02d}"
 
 
 def clean_title(title: str) -> str:

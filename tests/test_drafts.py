@@ -106,3 +106,21 @@ def test_write_needs_the_tailnet_login(project, monkeypatch):
     ok = tablet.post("/write/new", data={"series": "new", "new_series": "X", "title": "Y", "hook": "z"},
                      headers={"Tailscale-User-Login": "me@example.com", "Origin": "https://studio.example.ts.net"})
     assert ok.json()["ok"]
+
+
+@pytest.mark.parametrize(("reserved", "expected"), [("3-5", "06"), ("3, 5", "04"), ("7-9", "03"), ("", "03")])
+def test_next_number_skips_reserved_numbers(project, reserved, expected):
+    add_note(project.root)                                       # demo part 02 exists
+    project.settings.setdefault("vault", {})["reserved"] = {"demo": reserved}
+    assert drafts.next_number(project, "demo") == expected
+    assert drafts.next_number(project, "other") == "01"
+
+
+def test_a_reserved_number_can_still_be_typed_and_a_bad_range_is_told(project):
+    add_note(project.root)
+    project.settings.setdefault("vault", {})["reserved"] = {"demo": "3-5"}
+    drafts.new_idea(project, {"series": "demo", "number": "3", "title": "Planned", "hook": "x"}, commit=False)
+    assert drafts.next_number(project, "demo") == "06"
+    project.settings["vault"]["reserved"] = {"demo": "three"}
+    with pytest.raises(ProjectError, match="reserved"):
+        drafts.next_number(project, "demo")

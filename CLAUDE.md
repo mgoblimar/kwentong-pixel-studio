@@ -8,6 +8,8 @@ Bug reports: find the tab or tool in `FEATURES.md`. How a part works: the text a
 
 A separate git repo, usually `../kwentong-pixel` (vault, assets, `shorts/<series>/<NN-slug>/`), found from its `kpstudio.toml` or `KP_PROJECT`, never from relative paths. Read content files only when the step needs them. New behaviour goes behind a setting in that file, so other projects can reuse the app.
 
+"Pull the Hermes inbox": follow `.claude/skills/hermes-inbox/SKILL.md` in the content repo.
+
 ## Ask first
 
 - Before every push.
