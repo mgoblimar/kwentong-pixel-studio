@@ -204,3 +204,10 @@ Reached through `kpstudio mcp`, registered in the content repo's `.mcp.json`. Al
 
 Only in the CLI: `sheet-backup` (the web page does it daily), `pixelize` (redo the cleanup of a raw image, free), `assets-tidy`, `migrate-posting`, `connections`, `web`, `mcp`. Only on the page: Upload, Check Facebook, Connect and Disconnect,
 Save idea and Save note, the marks on drafts, New batch, Copy to assets, Save as example and Save tags.
+
+## Art endpoint (Modal app `kp-art-api`)
+
+- **Does:** lets an agent on another computer (Hermes) request pixel art over HTTPS: `GET /refs`, `POST /generate`. Nothing is saved in the content project. Request and answer: README, "Art endpoint".
+- **Costs:** each `/generate` spends Modal credits without asking the owner. One request at a time, at most 4 images. `/refs` uses no GPU.
+- **Style:** always `klein-plain` with 1 to 4 references, whatever `[art] model` says.
+- **Files:** `art_api.py` (checks, prompt, previews), `art_api_modal.py` (the deployed app; its GPU half is `art_modal.py`), `scripts/art_refs.py` (puts references and the palette in the Volume `kp-art-refs`)

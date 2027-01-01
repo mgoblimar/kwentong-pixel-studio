@@ -226,6 +226,40 @@ Results go to `art-out/`. Copy the ones you like into a short with `kpstudio art
 
 Modal bills GPU time by use; see [modal.com/pricing](https://modal.com/pricing). Options, batch files, costs and model licenses are in [docs/art.md](docs/art.md).
 
+## Art endpoint
+
+An optional web endpoint, so an agent on another computer can request art. It uses `klein-plain` with your own sprites as style references.
+
+```sh
+python scripts/art_refs.py --project ../my-content --sprite hero_idle_0 --scene assets/backgrounds/room.png --upload
+modal deploy -m kpstudio.art_api_modal
+```
+
+Every request needs a Modal proxy auth token, made in the Modal dashboard, in the headers `Modal-Key` and `Modal-Secret`. Anyone with the token can spend your credits.
+
+`GET /refs` returns the reference names: `{"sprite": ["hero_idle_0"], "scene": ["room"]}`
+
+`POST /generate` takes JSON:
+
+| Field | Value |
+| --- | --- |
+| `prompt` | What to draw, up to 1000 characters. The style wording is added around it. |
+| `refs` | 1 to 4 names from `/refs` |
+| `count` | 1 to 4, default 2 |
+| `seed` | Optional; the images use `seed`, `seed + 1` and so on. Random when left out. |
+| `mode` | `"sprite"` (default; cut out, about 48 px wide) or `"scene"` (about 240 px wide) |
+
+It returns:
+
+```json
+{"model": "klein-plain", "mode": "sprite", "prompt": "<as sent to the model>", "refs": ["hero_idle_0"], "seeds": [7],
+ "preview_scale": 8, "images": [{"seed": 7, "raw_png": "<base64>", "preview_png": "<base64>", "width": 48, "height": 61}]}
+```
+
+`width` and `height` are the pixel art's own size; the preview is 8 times larger. `preview_png` is null if the cleanup failed. Errors have a `detail`: 422 for a bad field, 400 for an unknown reference, 502 when the GPU run failed.
+
+The first request after a pause waits about a minute for the model to load, and requests run one after another. Let the client follow redirects: Modal answers with one after 150 seconds. Both containers stop after 60 idle seconds.
+
 ## Tests
 
 ```sh
