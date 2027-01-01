@@ -64,7 +64,27 @@ def heading(text: str) -> str:
     found = re.search(r"^# (.+)$", text, re.M)
     if not found:
         raise ProjectError("the inbox note has no '# Title' line")
-    return found.group(1).strip()
+    return re.sub(r"^\d+\s+", "", found.group(1).strip())      # the number is ours to give
+
+
+TIMED = re.compile(r"^(\d+\.\s+)(.*?)\s*(\(\d+(?:\.\d+)?\s*-\s*\d+(?:\.\d+)?\s*s\))\s*:\s*(.+)$")
+
+
+def our_layout(text: str) -> str:
+    """Hermes also writes 'Script beats' with the time in mid-line, and the catch as a bold line. The vault, and so
+    scene.json, want '## Scenes' with '1. Text (0-3 s)' and '## The catch'. The words stay the same."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    out, in_scenes = [], False
+    for line in lines:
+        if line.startswith("## "):
+            in_scenes = bool(re.match(r"## (Script beats|Scenes)\b", line))
+            line = "## Scenes" if in_scenes else line
+        elif in_scenes and (m := TIMED.match(line)):
+            line = f"{m[1]}{m[2]}: {m[4].rstrip().rstrip('.')} {m[3]}"
+        elif m := re.match(r"\*\*The catch:\*\*\s*(.+)", line):
+            line, in_scenes = f"## The catch\n{m[1]}\n\n## Notes", False
+        out.append(line)
+    return "\n".join(out)
 
 
 def note_body(text: str, title: str, source: str, placed: dict[str, str]) -> str:
@@ -102,7 +122,7 @@ def add(project, inbox: Path, name: str, targets: dict[str, str], grid: int = GR
     note = next((n for n in new_notes(project, inbox) if n.name == name), None)
     if note is None:
         raise ProjectError(f"{name} is not a new note in the inbox")
-    text = vault.read(note)
+    text = our_layout(vault.read(note))
     sprites = check_art(project, art_of(inbox, note), targets)
     palette = art.load_palette(project)
     clean = {to: art.proper_pixelize(Image.open(file), grid, palette=palette) for file, to in sprites.items()}   # fails before anything is written
@@ -135,7 +155,7 @@ def add(project, inbox: Path, name: str, targets: dict[str, str], grid: int = GR
 def listing(inbox: Path, notes: list[Path]) -> list[str]:
     out = []
     for note in notes:
-        text = vault.read(note)
+        text = our_layout(vault.read(note))
         out += [f"{note.name}: {vault.fields(text).get('series', '?')}, {heading(text)}", f"  hook: {shorts.brief(text)['hook'] or '-'}",
                 f"  art: {', '.join(f.name for f in art_of(inbox, note)) or 'none'}"]
     return [*out, f"{len(notes)} new note(s) in {inbox.name}"]

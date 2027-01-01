@@ -104,6 +104,30 @@ def test_add_skips_reserved_numbers_or_takes_the_one_given(setup):
     assert "20 Mud two.md" in pull_inbox.add(p, inbox, "2027-01-01-mud.md", other, number="20")[0]
 
 
+def test_the_other_layout_hermes_writes_is_read_too(setup):
+    p, inbox = setup
+    (inbox / "notes" / "2027-01-02-41-jog.md").write_text("""---
+series: Demo
+number: 41
+---
+# 41 Jog
+
+**Hook (first second):** They all jog.
+
+## Script beats (7 s, vertical)
+1. Day one (0-3.5 s): he joins.
+2. Alone (3.5-7 s): he leads.
+
+**The catch:** Everyone quit.
+
+**On-screen text:** day one
+""", encoding="utf-8")
+    pull_inbox.add(p, inbox, "2027-01-02-41-jog.md", {}, number="41")
+    d = shorts.details(p, "41-jog")
+    assert d.short.title == "41 Jog" and d.brief["catch"] == "Everyone quit."
+    assert d.scene and [(s.end_s, s.note) for s in d.scene.shots] == [(3.5, "Day one: he joins"), (7.0, "Alone: he leads")]
+
+
 def test_a_missing_setting_is_told(project):
     with pytest.raises(ProjectError, match="inbox"):
         pull_inbox.inbox_dir(project)
