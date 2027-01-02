@@ -187,5 +187,9 @@ def save_golden(project: Project, ref: str) -> Report:
         return report
     paths = Paths.of(project, scene)
     audio.mix(scene, project, paths.mix)
-    report.add(f"golden saved to {rel(project, golden.save(scene, paths.frames, paths.mix, paths.exports / f'{scene.id}.mp4'))}")
+    from kpstudio import workflow   # it imports shorts, which imports this module
+    video = paths.exports / f"{scene.id}.mp4"
+    known = video.is_file() and not workflow.outdated(scene.folder, video)      # else the video is older than the sources
+    sources = golden.sources_hash(workflow.sources(scene.folder)) if known else ""
+    report.add(f"golden saved to {rel(project, golden.save(scene, paths.frames, paths.mix, video, sources))}")
     return report

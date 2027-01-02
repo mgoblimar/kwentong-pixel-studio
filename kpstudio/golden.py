@@ -1,6 +1,6 @@
-"""Golden output for approved shorts: a short hash per native frame, one for the mix and one for the exported video.
+"""Golden output for approved shorts: a short hash per native frame, one for the mix, the exported video and its sources.
 After an engine change, compare frames and mix to prove approved shorts did not change. The video's hash says
-which file was approved, on any machine: git and copying change file times, not contents."""
+which file was approved, and the sources' hash what it was made from, on any machine: git and copying change file times, not contents."""
 
 from __future__ import annotations
 
@@ -41,13 +41,32 @@ def video_hash(path: Path) -> str:
     return _file_hash(path, found.st_mtime_ns, found.st_size)
 
 
-def approved_video(folder: Path) -> str | None:
-    """Hash of the video that was approved; None when golden.json does not say (saved before it was stored)."""
+def sources_hash(paths: list[Path]) -> str:
+    """One hash for the files a video is made from. Line ends do not count: git may change them per computer."""
+    found = hashlib.sha256()
+    for path in paths:
+        if path.is_file():
+            data = path.read_bytes().replace(b"\r\n", b"\n")
+            found.update(f"{path.name}:{len(data)}:".encode() + data)
+    return found.hexdigest()[:16]
+
+
+def _saved(folder: Path, key: str) -> str | None:
     try:
-        saved = json.loads((folder / GOLDEN_FILE).read_text(encoding="utf-8")).get("video")
+        saved = json.loads((folder / GOLDEN_FILE).read_text(encoding="utf-8")).get(key)
     except (OSError, ValueError, AttributeError):
         return None
     return saved if isinstance(saved, str) else None
+
+
+def approved_video(folder: Path) -> str | None:
+    """Hash of the video that was approved; None when golden.json does not say (saved before it was stored)."""
+    return _saved(folder, "video")
+
+
+def approved_sources(folder: Path) -> str | None:
+    """Hash of what the approved video was made from; None when golden.json does not say."""
+    return _saved(folder, "sources")
 
 
 def snapshot(scene: Scene, frames_dir: Path, mix: Path) -> dict:
@@ -55,9 +74,11 @@ def snapshot(scene: Scene, frames_dir: Path, mix: Path) -> dict:
             "audio": audio_hash(mix)}
 
 
-def save(scene: Scene, frames_dir: Path, mix: Path, video: Path) -> Path:
+def save(scene: Scene, frames_dir: Path, mix: Path, video: Path, sources: str = "") -> Path:
+    """sources: sources_hash of what the video was made from; empty when that is not certain."""
     path = scene.folder / GOLDEN_FILE
-    path.write_text(json.dumps({**snapshot(scene, frames_dir, mix), "video": video_hash(video)}, indent=0) + "\n", encoding="utf-8")
+    saved = {**snapshot(scene, frames_dir, mix), "video": video_hash(video), **({"sources": sources} if sources else {})}
+    path.write_text(json.dumps(saved, indent=0) + "\n", encoding="utf-8")
     return path
 
 

@@ -121,7 +121,7 @@ def look(project: Project, d: shorts.Details, runs: list[Path] | None = None) ->
     if s.status != "posted" and open_items and (s.status != "idea" or to_approve):      # not ideas nobody started
         found.append(Reason("checklist", f"{KEYS['checklist']} {len(open_items)}", "note"))
     return Waiting(reasons=found, shot_list=table(shorts.section(text, "Shot list")), hook_level=level, hook_lines=hook_reasons(d), open_items=open_items,
-                   outdated=bool(video) and any(workflow.newer(p, video) for p in workflow.sources(s.folder)))
+                   outdated=bool(video) and workflow.outdated(s.folder, video))
 
 
 def reasons(project: Project, short: shorts.Short) -> list[Reason]:

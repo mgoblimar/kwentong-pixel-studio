@@ -12,7 +12,7 @@ A separate git repo, usually `../kwentong-pixel` (vault, assets, `shorts/<series
 
 ## Ask first
 
-- Before every push.
+- Before pushing anything but tested, finished work to `main`. That one is pushed without asking, then `kp-setup update` on the VM (`ssh azureuser@kp-cloud`), so the VM stays up to date. If it fails, say so at once.
 - Before anything that costs Modal credits.
 - Before `--send` / `send_to_modal`: it sends the dancer's picture off this computer, so the owner must say yes to that very clip.
 - Before adding to the exceptions in `pyproject.toml`, or turning a lint or type rule off.

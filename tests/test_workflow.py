@@ -84,3 +84,23 @@ def test_approval_follows_the_video_not_file_times(project, make_short):
     assert not approved(video_age=300)                                      # approved before any video was exported
     saved.write_text("{}", encoding="utf-8")
     assert approved(video_age=300) and not approved(video_age=100)          # an older golden.json: file times
+
+
+def test_a_git_pull_does_not_make_an_approved_video_old(project, make_short):
+    folder = make_short()
+    video = project.root / "exports" / "demo" / "01-test" / "01-test.mp4"
+    video.parent.mkdir(parents=True, exist_ok=True)
+    video.write_bytes(b"video")
+    os.utime(video, (1_800_000_000 - 300,) * 2)
+    os.utime(folder / "scene.json", (1_800_000_000,) * 2)                  # a pull: newer than the video, same content
+    assert workflow.outdated(folder, video)                                # not approved: only file times to go by
+    saved = {"video": golden.video_hash(video), "sources": golden.sources_hash(workflow.sources(folder))}
+    (folder / "golden.json").write_text(json.dumps(saved), encoding="utf-8")
+    assert not workflow.outdated(folder, video)
+    scene = folder / "scene.json"
+    text = scene.read_bytes().replace(b"\r\n", b"\n")
+    scene.write_bytes(text.replace(b"\n", b"\r\n"))                        # other line ends are no change
+    assert not workflow.outdated(folder, video)
+    scene.write_bytes(text + b"\n")                                       # a real edit is
+    os.utime(scene, (1_800_000_000 - 900,) * 2)
+    assert workflow.outdated(folder, video)

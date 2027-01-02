@@ -54,6 +54,15 @@ def sources(folder: Path) -> list[Path]:
     return [folder / "scene.json", folder / "effects.py", *dance.files(folder)]
 
 
+def outdated(folder: Path, video: Path) -> bool:
+    """A source changed after this video was made. An approved video is compared by content, because git pull dates every
+    file it writes to now; any other video by file times."""
+    made_from = golden.approved_sources(folder)
+    if made_from and golden.approved_video(folder) == golden.video_hash(video):
+        return made_from != golden.sources_hash(sources(folder))
+    return any(newer(p, video) for p in sources(folder))
+
+
 def open_text(left: dict[str, posting.State], names: dict[str, str]) -> str:
     """'Open: TikTok, Facebook. YouTube is scheduled for Sun 27 Dec 2026, 09:00.'"""
     waiting = [names[p] for p, s in left.items() if s.name != posting.SCHEDULED]
@@ -77,7 +86,7 @@ def flow(project: Project, details: Details, drafts: int = 0) -> Flow:
     left, posted, level = posting.still_open(project, details.meta), posting.done(project, details.meta), hook_level(details)
     out = short.status == "posted" or posting.started(project, details.meta)      # published somewhere, so only posting is left
     video = files.get("mp4")
-    changed = bool(video) and not out and any(newer(p, video) for p in sources(short.folder))
+    changed = video is not None and not out and outdated(short.folder, video)
     empty = empty_shots(scene) if scene else []
     drawn = bool(scene) and not empty
     ok = approved(details)
